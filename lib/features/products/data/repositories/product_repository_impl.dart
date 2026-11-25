@@ -15,6 +15,16 @@ class ProductRepositoryImpl implements ProductRepository {
   final ProductLocalDataSource localDataSource;
 
   @override
+  Future<int?> labelledStockCount(User user) {
+    return remoteDataSource.labelledStockCount(
+      token: user.token,
+      clientCode: user.clientCode,
+      roleId: user.roleId,
+      branchIds: user.roleId == 1 || user.branchId <= 0 ? const <int>[] : <int>[user.branchId],
+    );
+  }
+
+  @override
   Stream<ProductSyncProgress> syncProducts(User user) async* {
     final directory = await localDataSource.syncDirectory();
     await for (final event in remoteDataSource.sync(
@@ -89,5 +99,22 @@ class ProductRepositoryImpl implements ProductRepository {
   @override
   Future<int> saveBulkProducts(List<Map<String, dynamic>> items) {
     return localDataSource.upsertProducts(items, source: productCatalogueBulk);
+  }
+
+  @override
+  Future<void> replaceStoredProduct({
+    required int serverId,
+    required String itemCode,
+    required Map<String, dynamic> item,
+  }) {
+    return localDataSource.replaceStoredProduct(serverId: serverId, itemCode: itemCode, item: item);
+  }
+
+  @override
+  Future<void> deleteStoredProduct({
+    required int serverId,
+    required String itemCode,
+  }) {
+    return localDataSource.deleteStoredProduct(serverId: serverId, itemCode: itemCode);
   }
 }

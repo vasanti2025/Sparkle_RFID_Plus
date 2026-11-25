@@ -14,6 +14,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/utils/result.dart';
 import '../../../home/presentation/pages/home_page.dart';
+import 'face_capture_page.dart';
 import '../../data/models/user_model.dart';
 import '../../domain/usecases/login.dart';
 
@@ -256,7 +257,9 @@ class _LoginPageState extends State<LoginPage> {
                           ),
                         ),
                         IconButton(
-                          onPressed: () {},
+                          onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute<void>(builder: (_) => const FaceCapturePage(register: false)),
+                          ),
                           icon: const Icon(
                             Icons.face_retouching_natural,
                             size: 22,

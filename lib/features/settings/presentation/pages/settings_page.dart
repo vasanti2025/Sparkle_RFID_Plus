@@ -7,6 +7,7 @@ import '../../../../core/di/injection.dart';
 import '../../../../core/locale/feature_strings.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../auth/presentation/pages/face_capture_page.dart';
 import '../settings_controller.dart';
 
 class SettingsPage extends StatefulWidget {
@@ -104,6 +105,14 @@ class _SettingsPageState extends State<SettingsPage> {
                 const SnackBar(content: Text(AppStrings.onlineModeOn)),
               );
             },
+          ),
+        ),
+        const SizedBox(height: 12),
+        _tile(
+          title: tx('faceData', AppStrings.faceData),
+          subtitle: tx('addFaceLoginData', AppStrings.addFaceLoginData),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => const FaceCapturePage(register: true)),
           ),
         ),
         const SizedBox(height: 12),

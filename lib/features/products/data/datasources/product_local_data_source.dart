@@ -38,6 +38,17 @@ abstract class ProductLocalDataSource {
     String source = productCatalogueSheet,
     void Function(int written)? onProgress,
   });
+
+  Future<void> replaceStoredProduct({
+    required int serverId,
+    required String itemCode,
+    required Map<String, dynamic> item,
+  });
+
+  Future<void> deleteStoredProduct({
+    required int serverId,
+    required String itemCode,
+  });
 }
 
 const productCatalogueSourceKey = 'product_catalogue_source';
@@ -381,6 +392,51 @@ class ProductLocalDataSourceImpl implements ProductLocalDataSource {
       'record_count': written,
     }, conflictAlgorithm: ConflictAlgorithm.replace);
     return written;
+  }
+
+  @override
+  Future<void> replaceStoredProduct({
+    required int serverId,
+    required String itemCode,
+    required Map<String, dynamic> item,
+  }) async {
+    final rowId = await _storedRowId(serverId, itemCode);
+    if (rowId == null) return;
+    final database = await _open();
+    await database.update(
+      'synced_records',
+      _row(StoredRecord.kindProduct, item),
+      where: 'id = ?',
+      whereArgs: [rowId],
+    );
+  }
+
+  @override
+  Future<void> deleteStoredProduct({
+    required int serverId,
+    required String itemCode,
+  }) async {
+    final rowId = await _storedRowId(serverId, itemCode);
+    if (rowId == null) return;
+    final database = await _open();
+    await database.delete('synced_records', where: 'id = ?', whereArgs: [rowId]);
+  }
+
+  Future<int?> _storedRowId(int serverId, String itemCode) async {
+    final database = await _open();
+    final rows = await database.query(
+      'synced_records',
+      columns: ['id', 'payload'],
+      where: 'kind = ? AND item_code = ?',
+      whereArgs: [StoredRecord.kindProduct, itemCode],
+    );
+    for (final row in rows) {
+      final decoded = jsonDecode(row['payload'] as String? ?? '{}');
+      if (decoded is! Map) continue;
+      final id = int.tryParse('${decoded['Id'] ?? decoded['id'] ?? decoded['BulkItemId']}') ?? 0;
+      if (id == serverId) return row['id'] as int?;
+    }
+    return null;
   }
 
   @override

@@ -5,6 +5,8 @@ import '../entities/stored_record.dart';
 abstract class ProductRepository {
   Stream<ProductSyncProgress> syncProducts(User user);
 
+  Future<int?> labelledStockCount(User user);
+
   Future<List<StoredRecord>> searchStored({
     String kind = StoredRecord.kindProduct,
     String query = '',
@@ -27,4 +29,15 @@ abstract class ProductRepository {
   Future<int> importProducts(List<Map<String, dynamic>> items, {void Function(int written)? onProgress});
 
   Future<int> saveBulkProducts(List<Map<String, dynamic>> items);
+
+  Future<void> replaceStoredProduct({
+    required int serverId,
+    required String itemCode,
+    required Map<String, dynamic> item,
+  });
+
+  Future<void> deleteStoredProduct({
+    required int serverId,
+    required String itemCode,
+  });
 }

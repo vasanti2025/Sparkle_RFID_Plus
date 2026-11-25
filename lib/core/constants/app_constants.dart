@@ -65,6 +65,8 @@ abstract final class AppConstants {
   static const consolidatedStockReport =
       '/api/ProductMaster/GetConsolidationStockVerificationReport';
   static const insertLabelledStock = '/api/ProductMaster/InsertLabelledStock';
+  static const updateLabeledStock = '/api/ProductMaster/UpdateLabeledStock';
+  static const deleteLabeledStock = '/api/ProductMaster/DeleteLabeledStock';
   static const uploadProductImage = '/api/ProductMaster/UploadImagesByClientCode';
   static const getAllCategory = '/api/ProductMaster/GetAllCategory';
   static const getAllProductMaster = '/api/ProductMaster/GetAllProductMaster';
@@ -72,4 +74,6 @@ abstract final class AppConstants {
   static const getAllPurity = '/api/ProductMaster/GetAllPurity';
   static const getAllPartyDetails = '/api/ProductMaster/GetAllPartyDetails';
   static const getAllSku = '/api/ProductMaster/GetAllSKU';
+  static const addFace = '/api/FaceLogin/AddFace';
+  static const getAllFaceLogin = '/api/FaceLogin/GetAllFaceLogin';
 }

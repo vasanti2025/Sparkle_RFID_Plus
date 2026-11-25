@@ -13,6 +13,8 @@ class ProductSyncController extends ChangeNotifier {
   ProductSyncProgress? progress;
   bool visible = false;
   bool _running = false;
+
+  bool get running => _running;
   User? _user;
 
   Future<void> start(User user) async {

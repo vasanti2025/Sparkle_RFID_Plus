@@ -47,6 +47,19 @@ class CataloguePiece {
     this.netMg,
     this.origin = 'reference',
     this.imagePath = '',
+    this.status = '',
+    this.serverId = 0,
+    this.gross = '',
+    this.net = '',
+    this.stone = '',
+    this.diamond = '',
+    this.makingGram = '',
+    this.makingPercent = '',
+    this.fixedMaking = '',
+    this.fixedWastage = '',
+    this.stoneAmount = '',
+    this.diamondAmount = '',
+    this.source = const {},
   });
 
   final String id;
@@ -62,13 +75,58 @@ class CataloguePiece {
   final int? netMg;
   final String origin;
   final String imagePath;
+  final String status;
+  final int serverId;
+  final String gross;
+  final String net;
+  final String stone;
+  final String diamond;
+  final String makingGram;
+  final String makingPercent;
+  final String fixedMaking;
+  final String fixedWastage;
+  final String stoneAmount;
+  final String diamondAmount;
+  final Map<String, dynamic> source;
+
+  String get statusKey => status.toLowerCase().replaceAll(RegExp(r'\s+'), '');
+
+  bool get canMaintain => statusKey == 'active' && serverId > 0;
+
+  bool get showMaintain => status.trim().isNotEmpty;
+
+  ProductDraft toDraft() {
+    final draft = ProductDraft()
+      ..id = id
+      ..epc = epc
+      ..vendor = vendor
+      ..sku = sku
+      ..rfid = rfid
+      ..category = category
+      ..name = name
+      ..design = design
+      ..purity = purity
+      ..gross = gross
+      ..stone = stone
+      ..diamond = diamond
+      ..net = net
+      ..makingGram = makingGram
+      ..makingPercent = makingPercent
+      ..fixedMaking = fixedMaking
+      ..fixedWastage = fixedWastage
+      ..stoneAmount = stoneAmount
+      ..diamondAmount = diamondAmount
+      ..imagePath = imagePath;
+    return draft;
+  }
 }
 
 class SyncActivity {
-  const SyncActivity({required this.methodId, required this.count});
+  const SyncActivity({required this.methodId, required this.count, this.demo = true});
 
   final String methodId;
   final int count;
+  final bool demo;
 }
 
 class SyncMethod {
@@ -154,6 +212,9 @@ class ProductDemoSession {
     List<CataloguePiece> extra = const [],
     bool catalogue = true,
     bool sharedCodes = false,
+    String exceptId = '',
+    String exceptEpc = '',
+    String exceptRfid = '',
   }) {
     final id = input.id.trim().toUpperCase();
     final epc = input.epc.trim().toUpperCase();
@@ -164,15 +225,18 @@ class ProductDemoSession {
     if (input.name.trim().isEmpty) errors.add(AppStrings.chooseAProduct);
     if (input.design.trim().isEmpty) errors.add(AppStrings.chooseADesign);
     final pool = [...(catalogue ? items : const <CataloguePiece>[]), ...extra];
-    if (!sharedCodes && id.isNotEmpty && pool.any((item) => item.id.toUpperCase() == id)) {
+    final skipId = exceptId.trim().toUpperCase();
+    final skipEpc = exceptEpc.trim().toUpperCase();
+    final skipRfid = exceptRfid.trim().toUpperCase();
+    if (!sharedCodes && id.isNotEmpty && pool.any((item) => item.id.toUpperCase() == id && item.id.toUpperCase() != skipId)) {
       errors.add(AppStrings.itemCodeUsed);
     }
-    if (epc.isNotEmpty && pool.any((item) => item.epc.toUpperCase() == epc)) {
+    if (epc.isNotEmpty && pool.any((item) => item.epc.toUpperCase() == epc && item.epc.toUpperCase() != skipEpc)) {
       errors.add(AppStrings.epcUsed);
     }
     if (!sharedCodes &&
         rfid.isNotEmpty &&
-        pool.any((item) => item.rfid.toUpperCase() == rfid)) {
+        pool.any((item) => item.rfid.toUpperCase() == rfid && item.rfid.toUpperCase() != skipRfid)) {
       errors.add(AppStrings.rfidUsed);
     }
     if (epc.isNotEmpty && !RegExp(r'^[A-F0-9]+$').hasMatch(epc)) {

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -16,6 +17,14 @@ abstract class ProductRemoteDataSource {
     required List<int> branchIds,
     required Directory directory,
   });
+
+  /// Reads TotalCount from the start of the catalogue response, then stops.
+  Future<int?> labelledStockCount({
+    required String token,
+    required String clientCode,
+    required int roleId,
+    required List<int> branchIds,
+  });
 }
 
 class ProductRemoteDataSourceImpl implements ProductRemoteDataSource {
@@ -32,6 +41,58 @@ class ProductRemoteDataSourceImpl implements ProductRemoteDataSource {
           );
 
   final Dio _dio;
+
+  @override
+  Future<int?> labelledStockCount({
+    required String token,
+    required String clientCode,
+    required int roleId,
+    required List<int> branchIds,
+  }) async {
+    final cancel = CancelToken();
+    int? count;
+    try {
+      _dio.options.baseUrl = ApiHost.base;
+      final response = await _dio.post<ResponseBody>(
+        AppConstants.productSyncPath,
+        data: {
+          'ClientCode': clientCode,
+          'RoleId': roleId,
+          'ReturnAll': true,
+          if (roleId != 1 && branchIds.isNotEmpty) 'branchIds': branchIds,
+        },
+        cancelToken: cancel,
+        options: Options(
+          responseType: ResponseType.stream,
+          headers: {
+            Headers.contentTypeHeader: Headers.jsonContentType,
+            if (token.isNotEmpty) 'Authorization': 'Bearer $token',
+          },
+          receiveTimeout: const Duration(seconds: 40),
+        ),
+      );
+      final body = response.data;
+      if (body == null) return null;
+      final buffer = StringBuffer();
+      await for (final bytes in body.stream) {
+        buffer.write(utf8.decode(bytes, allowMalformed: true));
+        final text = buffer.toString();
+        final match = RegExp(r'"TotalCount"\s*:\s*(\d+)').firstMatch(text);
+        if (match != null) {
+          count = int.tryParse(match.group(1) ?? '');
+          break;
+        }
+        if (text.length > 65536) break;
+      }
+    } on DioException {
+      return count;
+    } catch (_) {
+      return count;
+    } finally {
+      if (!cancel.isCancelled) cancel.cancel();
+    }
+    return count;
+  }
 
   @override
   Stream<ProductSyncProgress> sync({

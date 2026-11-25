@@ -14,6 +14,7 @@ import '../../../../core/di/injection.dart';
 import '../../../../core/locale/feature_strings.dart';
 import '../../../../core/rfid/rfid_service.dart';
 import '../../../../core/session/app_session.dart';
+import '../../../auth/domain/entities/user.dart';
 import '../../../inventory/data/inventory_stock.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../desktop/presentation/pages/scan_to_desktop_page.dart';
@@ -103,6 +104,9 @@ class _ProductsPageState extends State<ProductsPage> {
   StreamSubscription<RfidBarcodeInfo>? _barcodeSub;
   var _readTicket = 0;
   String _imagePath = '';
+  CataloguePiece? _editing;
+  var _liveSync = false;
+  String? _liveMessage;
   String? _error;
   Timer? _timer;
   StreamSubscription<List<RfidTagInfo>>? _readSub;
@@ -310,6 +314,7 @@ class _ProductsPageState extends State<ProductsPage> {
   }
 
   void _startSingle() {
+    _editing = null;
     _session.mode = 'single';
     _session.draft = ProductDraft();
     _session.dirty = false;
@@ -360,6 +365,7 @@ class _ProductsPageState extends State<ProductsPage> {
     }
     _suspend = false;
     _imagePath = '';
+    _editing = null;
     _session.discardDraft();
     _reloadRows();
     _goList();
@@ -735,7 +741,13 @@ class _ProductsPageState extends State<ProductsPage> {
   }
 
   void _reviewSingle() {
-    final errors = _session.validateSingle(_draft);
+    final editing = _editing;
+    final errors = _session.validateSingle(
+      _draft,
+      exceptId: editing?.id ?? '',
+      exceptEpc: editing?.epc ?? '',
+      exceptRfid: editing?.rfid ?? '',
+    );
     if (errors.isNotEmpty) {
       setState(() => _error = errors.join('\n'));
       return;
@@ -757,6 +769,11 @@ class _ProductsPageState extends State<ProductsPage> {
 
   Future<void> _saveSingle() async {
     if (_saving) return;
+    final editing = _editing;
+    if (editing != null) {
+      await _updateProduct(editing);
+      return;
+    }
     final errors = _session.validateSingle(_draft);
     if (errors.isNotEmpty) {
       setState(() => _error = errors.join('\n'));
@@ -796,6 +813,137 @@ class _ProductsPageState extends State<ProductsPage> {
     _suspend = false;
     _goList();
     _toast(result.imageSaved ? AppStrings.productAndPhotoSaved : AppStrings.productSavedLive);
+  }
+
+  void _openEdit(CataloguePiece item) {
+    if (!item.canMaintain) {
+      _blocked(item);
+      return;
+    }
+    _editing = item;
+    _session.mode = 'single';
+    _session.draft = item.toDraft();
+    _session.dirty = false;
+    _fillSingle();
+    _session.dirty = false;
+    setState(() {
+      _page = _ProductPage.single;
+      _error = null;
+    });
+  }
+
+  Future<void> _updateProduct(CataloguePiece editing) async {
+    final errors = _session.validateSingle(
+      _draft,
+      exceptId: editing.id,
+      exceptEpc: editing.epc,
+      exceptRfid: editing.rfid,
+    );
+    if (errors.isNotEmpty) {
+      setState(() => _error = errors.join('\n'));
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    final result = await updateSingleProduct(
+      draft: _draft,
+      imagePath: _imagePath,
+      source: editing.source,
+      serverId: editing.serverId,
+    );
+    if (!mounted) return;
+    if (result.error != null || result.payload.isEmpty) {
+      final message = result.error == null || result.error == AppStrings.couldNotSaveProduct
+          ? tx('couldNotUpdateProduct', AppStrings.couldNotUpdateProduct)
+          : result.error!;
+      setState(() {
+        _saving = false;
+        _error = message;
+      });
+      _toast(message);
+      return;
+    }
+    try {
+      await Injection.productRepository.replaceStoredProduct(
+        serverId: editing.serverId,
+        itemCode: editing.id,
+        item: result.payload,
+      );
+    } catch (_) {}
+    final updated = _pieceFromStored(
+      StoredRecord(kind: StoredRecord.kindProduct, payload: result.payload, itemCode: _draft.id, name: _draft.name),
+      editing.origin,
+    );
+    final index = _stored.indexWhere((piece) => piece.serverId == editing.serverId);
+    _editing = null;
+    _saving = false;
+    _imagePath = '';
+    _session.dirty = false;
+    _session.draft = null;
+    _suspend = true;
+    for (final controller in _fields.values) {
+      controller.clear();
+    }
+    _suspend = false;
+    if (index >= 0) _stored[index] = updated;
+    _goList();
+    _toast(tx('productUpdated', AppStrings.productUpdated));
+  }
+
+  void _blocked(CataloguePiece item) {
+    final message = item.statusKey == 'apiactive'
+        ? tx('apiActiveCannotEditDelete', AppStrings.apiActiveCannotEditDelete)
+        : tx('onlyActiveCanEdit', AppStrings.onlyActiveCanEdit);
+    _toast(message);
+  }
+
+  Future<void> _confirmDelete(CataloguePiece item) async {
+    if (!item.canMaintain) {
+      _blocked(item);
+      return;
+    }
+    final name = item.name.trim().isEmpty ? item.id : item.name;
+    final template = tx('confirmDeleteProduct', AppStrings.confirmDeleteProduct);
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: AppColors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(tx('deleteProductTitle', AppStrings.deleteProductTitle), style: _text(size: 18, weight: FontWeight.w700)),
+        content: Text(template.replaceAll('{name}', name).replaceAll('{code}', item.id), style: _text(size: 14, color: AppColors.muted)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(tx('cancel', AppStrings.cancel), style: _text(size: 14, color: AppColors.muted)),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: FilledButton.styleFrom(backgroundColor: _alertInk),
+            child: Text(tx('delete', AppStrings.delete)),
+          ),
+        ],
+      ),
+    );
+    if (accepted != true || !mounted) return;
+    setState(() => _saving = true);
+    final error = await deleteSingleProduct(item.serverId);
+    if (!mounted) return;
+    if (error != null) {
+      setState(() => _saving = false);
+      _toast(error == AppStrings.couldNotSaveProduct ? tx('couldNotDeleteProduct', AppStrings.couldNotDeleteProduct) : error);
+      return;
+    }
+    try {
+      await Injection.productRepository.deleteStoredProduct(serverId: item.serverId, itemCode: item.id);
+    } catch (_) {}
+    setState(() {
+      _saving = false;
+      _stored.removeWhere((piece) => piece.serverId == item.serverId);
+      if (_storedTotal > 0) _storedTotal--;
+    });
+    _toast(tx('productDeleted', AppStrings.productDeleted));
   }
 
   Future<void> _pickProductPhoto(ImageSource source) async {
@@ -1163,12 +1311,18 @@ class _ProductsPageState extends State<ProductsPage> {
   }
 
   Widget _header() {
-    final (title, subtitle) = switch (_page) {
+    final titles = switch (_page) {
       _ProductPage.list => (AppStrings.products, AppStrings.yourJewelleryCatalogue),
       _ProductPage.single => (AppStrings.addProductTitle, AppStrings.addProductSubtitle),
       _ProductPage.bulk => (AppStrings.addInBulk, AppStrings.bulkSubtitle),
       _ProductPage.sync => (AppStrings.dataSync, AppStrings.dataSyncSubtitle),
     };
+    final title = _page == _ProductPage.single && _editing != null
+        ? tx('editProduct', AppStrings.editProduct)
+        : titles.$1;
+    final subtitle = _page == _ProductPage.single && _editing != null
+        ? tx('editProductSubtitle', AppStrings.editProductSubtitle)
+        : titles.$2;
     return DecoratedBox(
       decoration: const BoxDecoration(
         border: Border(bottom: BorderSide(color: _headLine)),
@@ -1284,19 +1438,40 @@ class _ProductsPageState extends State<ProductsPage> {
       return (value * 1000).round();
     }
 
+    final gross = text(const ['GrossWt', 'grossWt', 'GrossWeight', 'grossWeight']) ?? '';
+    final net = text(const ['NetWt', 'netWt', 'NetWeight', 'netWeight']) ?? '';
+    final stone = text(const ['TotalStoneWeight', 'StoneWeight', 'stoneWeight']) ?? '';
+    final diamond = text(const ['TotalDiamondWeight', 'DiamondWeight', 'diamondWeight']) ?? '';
+    final images = text(const ['Images', 'images', 'ImageUrl', 'imageUrl']) ?? '';
+    final image = images.split(RegExp(r'[,|]')).map((part) => part.trim()).firstWhere((part) => part.isNotEmpty, orElse: () => '');
+    final serverId = int.tryParse(text(const ['Id', 'id', 'BulkItemId']) ?? '') ?? 0;
     return CataloguePiece(
       id: text(const ['ItemCode', 'itemCode']) ?? record.itemCode ?? '',
       name: text(const ['ProductName', 'productName', 'ItemName']) ?? record.name ?? '',
-      epc: text(const ['EPC', 'Epc', 'epc']) ?? '',
-      rfid: text(const ['RFIDCode', 'RfidCode', 'RFID']) ?? '',
+      epc: text(const ['EPC', 'Epc', 'epc', 'TIDNumber']) ?? '',
+      rfid: text(const ['RFIDCode', 'RfidCode', 'RFID']) ?? record.rfid ?? '',
       category: text(const ['CategoryName']) ?? '',
       design: text(const ['DesignName']) ?? '',
       purity: text(const ['PurityName']) ?? '',
-      vendor: text(const ['VendorName']) ?? '',
-      sku: text(const ['SKU', 'Sku']) ?? '',
-      grossMg: milligrams(text(const ['GrossWeight'])),
-      netMg: milligrams(text(const ['NetWeight'])),
+      vendor: text(const ['VendorName', 'FirmName']) ?? '',
+      sku: text(const ['SKU', 'Sku', 'CollectionNameSKU']) ?? '',
+      grossMg: milligrams(gross),
+      netMg: milligrams(net),
       origin: origin,
+      imagePath: image,
+      status: text(const ['Status', 'status']) ?? '',
+      serverId: serverId,
+      gross: gross,
+      net: net,
+      stone: stone,
+      diamond: diamond,
+      makingGram: text(const ['MakingPerGram', 'makingPerGram']) ?? '',
+      makingPercent: text(const ['MakingPercentage', 'makingPercentage']) ?? '',
+      fixedMaking: text(const ['MakingFixedAmt', 'makingFixedAmt']) ?? '',
+      fixedWastage: text(const ['MakingFixedWastage', 'makingFixedWastage']) ?? '',
+      stoneAmount: text(const ['TotalStoneAmount', 'StoneAmount']) ?? '',
+      diamondAmount: text(const ['TotalDiamondAmount', 'DiamondAmount']) ?? '',
+      source: Map<String, dynamic>.from(record.payload),
     );
   }
 
@@ -1537,13 +1712,55 @@ class _ProductsPageState extends State<ProductsPage> {
                                     : AppStrings.referenceItemDemo,
                     style: _text(size: 10, color: _status),
                   ),
+                  if (item.status.trim().isNotEmpty)
+                    Text(
+                      item.status,
+                      style: _text(size: 10, weight: FontWeight.w700, color: item.canMaintain ? const Color(0xFF3E6B4E) : _alertInk),
+                    ),
                 ],
               ),
             ),
-            const Icon(Icons.chevron_right, size: 17, color: _chevron),
+            if (item.showMaintain)
+              Column(
+                children: [
+                  _maintainButton(
+                    icon: Icons.edit_outlined,
+                    tooltip: tx('edit', AppStrings.edit),
+                    enabled: item.canMaintain && !_saving,
+                    onPressed: () => _openEdit(item),
+                  ),
+                  _maintainButton(
+                    icon: Icons.delete_outline,
+                    tooltip: tx('delete', AppStrings.delete),
+                    enabled: item.canMaintain && !_saving,
+                    danger: true,
+                    onPressed: () => unawaited(_confirmDelete(item)),
+                  ),
+                ],
+              )
+            else
+              const Icon(Icons.chevron_right, size: 17, color: _chevron),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _maintainButton({
+    required IconData icon,
+    required String tooltip,
+    required bool enabled,
+    required VoidCallback onPressed,
+    bool danger = false,
+  }) {
+    final color = enabled ? (danger ? _alertInk : _ink) : AppColors.muted;
+    return IconButton(
+      tooltip: tooltip,
+      onPressed: _saving ? null : onPressed,
+      visualDensity: VisualDensity.compact,
+      padding: EdgeInsets.zero,
+      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+      icon: Icon(icon, size: 20, color: color),
     );
   }
 
@@ -1558,7 +1775,7 @@ class _ProductsPageState extends State<ProductsPage> {
               Row(
                 children: [
                   Text(
-                    AppStrings.newProduct,
+                    _editing == null ? AppStrings.newProduct : tx('editProduct', AppStrings.editProduct),
                     style: _text(size: 10, weight: FontWeight.w600, color: _demoInk),
                   ),
                   const Spacer(),
@@ -1667,7 +1884,7 @@ class _ProductsPageState extends State<ProductsPage> {
           ),
         ),
         _footer(
-          label: AppStrings.reviewProduct,
+          label: _editing == null ? AppStrings.reviewProduct : tx('updateProduct', AppStrings.updateProduct),
           icon: Icons.arrow_forward,
           onPressed: _reviewSingle,
           note: AppStrings.tagFillsIdentity,
@@ -1956,7 +2173,7 @@ class _ProductsPageState extends State<ProductsPage> {
   Widget _sync() {
     final method = _session.methodById(_session.syncMethod);
     final phase = _session.syncPhase;
-    final active = phase == 'running' || phase == 'paused' || phase == 'complete';
+    final active = phase == 'running' || phase == 'paused' || phase == 'complete' || (_liveSync && phase == 'failed');
     return Column(
       children: [
         Expanded(
@@ -1998,7 +2215,7 @@ class _ProductsPageState extends State<ProductsPage> {
                           backgroundColor: _track,
                         ),
                       ),
-                      if (phase == 'complete') ...[
+                      if (phase == 'complete' && !_liveSync) ...[
                         const SizedBox(height: 8),
                         Text(AppStrings.noLiveDataChanged, style: _text(size: 12, color: AppColors.muted)),
                       ],
@@ -2043,24 +2260,28 @@ class _ProductsPageState extends State<ProductsPage> {
                 for (final activity in _session.history.take(3))
                   _summaryLine(
                     _session.methodById(activity.methodId)?.name ?? activity.methodId,
-                    '${activity.count} · ${AppStrings.demoTag}',
+                    activity.demo ? '${activity.count} · ${AppStrings.demoTag}' : '${activity.count}',
                   ),
             ],
           ),
         ),
         _footer(
-          label: phase == 'running'
+          label: _liveSync
+              ? AppStrings.backToProducts
+              : phase == 'running'
               ? AppStrings.pauseSync
               : phase == 'paused'
               ? AppStrings.resumeDemoSync
               : AppStrings.backToProducts,
-          icon: phase == 'running'
+          icon: !_liveSync && phase == 'running'
               ? Icons.pause
-              : phase == 'paused'
+              : !_liveSync && phase == 'paused'
               ? Icons.play_arrow
               : Icons.arrow_back,
           onPressed: () {
-            if (phase == 'running') {
+            if (_liveSync) {
+              _goList();
+            } else if (phase == 'running') {
               setState(_pauseSync);
             } else if (phase == 'paused') {
               _runSync(_session.syncMethod ?? 'data', resume: true);
@@ -2068,13 +2289,24 @@ class _ProductsPageState extends State<ProductsPage> {
               _goList();
             }
           },
-          note: AppStrings.syncSimulated,
+          note: _liveSync
+              ? (phase == 'complete'
+                  ? AppStrings.syncComplete
+                  : phase == 'failed'
+                      ? (_liveMessage ?? AppStrings.syncFailed)
+                      : tx('syncingFromServer', AppStrings.syncingFromServer))
+              : AppStrings.syncSimulated,
         ),
       ],
     );
   }
 
   String _syncCaption(String phase) {
+    if (_liveSync) {
+      if (phase == 'failed') return _liveMessage ?? AppStrings.syncFailed;
+      if (phase == 'complete') return AppStrings.syncComplete;
+      return _liveMessage ?? tx('syncingFromServer', AppStrings.syncingFromServer);
+    }
     return switch (phase) {
       'complete' => AppStrings.demoCompleted,
       'paused' => AppStrings.pausedProgressKept,
@@ -2403,7 +2635,7 @@ class _ProductsPageState extends State<ProductsPage> {
           minimumSize: const Size.fromHeight(48),
         ),
         icon: const Icon(Icons.save_outlined),
-        label: Text(bulk ? AppStrings.saveDemoBatch : AppStrings.saveProduct),
+        label: Text(bulk ? AppStrings.saveDemoBatch : (_editing == null ? AppStrings.saveProduct : tx('updateProduct', AppStrings.updateProduct))),
       ),
       if (bulk) ...[
         const SizedBox(height: 8),
@@ -2418,7 +2650,137 @@ class _ProductsPageState extends State<ProductsPage> {
     }));
   }
 
+  Future<void> _serverSyncSheet() async {
+    if (!Injection.ready) return;
+    final user = await Injection.restoreSession();
+    if (!mounted) return;
+    if (user == null || user.clientCode.isEmpty) {
+      _toast(AppStrings.signInToSaveProduct);
+      return;
+    }
+    var loading = true;
+    int? count;
+    StateSetter? refresh;
+    unawaited(() async {
+      final value = await Injection.productRepository.labelledStockCount(user);
+      if (!mounted) return;
+      count = value;
+      loading = false;
+      refresh?.call(() {});
+    }());
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: _surface,
+      builder: (context) {
+        return Directionality(
+          textDirection: featureDirection,
+          child: StatefulBuilder(
+            builder: (context, setSheetState) {
+              refresh = setSheetState;
+              final countText = loading
+                  ? tx('loadingProductCount', AppStrings.loadingProductCount)
+                  : count == null
+                      ? tx('productCountUnavailable', AppStrings.productCountUnavailable)
+                      : '$count ${tx('productRecords', AppStrings.productRecords)}';
+              return Padding(
+                padding: EdgeInsets.fromLTRB(20, 16, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(AppStrings.syncData, style: _text(size: 18, weight: FontWeight.w700)),
+                    const SizedBox(height: 8),
+                    Text(tx('syncFromServerNote', AppStrings.syncFromServerNote), style: _text(size: 14, color: AppColors.muted, height: 1.35)),
+                    const SizedBox(height: 8),
+                    _summaryLine(tx('serverProductCount', AppStrings.serverProductCount), countText),
+                    const SizedBox(height: 12),
+                    FilledButton.icon(
+                      onPressed: () {
+                        Navigator.pop(context);
+                        unawaited(_runServerSync(user));
+                      },
+                      style: FilledButton.styleFrom(
+                        backgroundColor: _ink,
+                        minimumSize: const Size.fromHeight(48),
+                      ),
+                      icon: const Icon(Icons.sync),
+                      label: Text(tx('syncFromServer', AppStrings.syncFromServer)),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _runServerSync(User user) async {
+    if (_liveSync) return;
+    if (Injection.productSync.running) {
+      _toast(AppStrings.syncingProducts);
+      return;
+    }
+    _timer?.cancel();
+    _timer = null;
+    _session.syncMethod = 'data';
+    _session.syncPhase = 'running';
+    _session.syncDone = 0;
+    _session.syncTotal = 0;
+    setState(() {
+      _page = _ProductPage.sync;
+      _liveSync = true;
+      _liveMessage = tx('syncingFromServer', AppStrings.syncingFromServer);
+    });
+    try {
+      await for (final event in Injection.productRepository.syncProducts(user)) {
+        if (!mounted) return;
+        final saving = event.message.startsWith(AppStrings.savingProducts) || event.message.startsWith(AppStrings.savingRfid);
+        setState(() {
+          _liveMessage = event.message;
+          if (event.failed) {
+            _session.syncPhase = 'failed';
+          } else if (event.completed) {
+            _session.syncPhase = 'complete';
+          } else if (saving && event.total > 0) {
+            _session.syncDone = event.received;
+            _session.syncTotal = event.total;
+          } else {
+            final percent = ((event.fraction ?? 0) * 100).round().clamp(0, 100);
+            _session.syncDone = percent;
+            _session.syncTotal = 100;
+          }
+        });
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _session.syncPhase = 'failed';
+        _liveMessage = AppStrings.syncFailed;
+      });
+      return;
+    }
+    if (!mounted || _session.syncPhase == 'failed') return;
+    await _reloadStored();
+    if (!mounted) return;
+    final total = _storedTotal;
+    setState(() {
+      _session.syncDone = total;
+      _session.syncTotal = total;
+      _session.syncPhase = 'complete';
+      _liveMessage = AppStrings.syncComplete;
+      _session.history.insert(0, SyncActivity(methodId: 'data', count: total, demo: false));
+    });
+  }
+
   void _syncMethodSheet(SyncMethod method) {
+    if (method.id == 'data') {
+      unawaited(_serverSyncSheet());
+      return;
+    }
     _pauseSync();
     setState(() {});
     _sheet(method.name, [
@@ -2535,6 +2897,12 @@ class _ProductsPageState extends State<ProductsPage> {
     ]);
   }
 
+  List<String> _withValue(List<String> options, String current) {
+    final value = current.trim();
+    if (value.isEmpty || options.contains(value)) return options;
+    return [value, ...options];
+  }
+
   Widget _classDropdowns({
     required String category,
     required String name,
@@ -2548,7 +2916,7 @@ class _ProductsPageState extends State<ProductsPage> {
         _drop(
           AppStrings.category,
           category,
-          _session.masters['category']!,
+          _withValue(_session.masters['category']!, category),
           true,
           (value) => onChanged('category', value),
           addLabel: AppStrings.addNewCategory,
@@ -2563,7 +2931,7 @@ class _ProductsPageState extends State<ProductsPage> {
         _drop(
           AppStrings.product,
           name,
-          _session.masters['name']!,
+          _withValue(_session.masters['name']!, name),
           category.isNotEmpty,
           (value) => onChanged('name', value),
           addLabel: AppStrings.addNewProduct,
@@ -2580,7 +2948,7 @@ class _ProductsPageState extends State<ProductsPage> {
         _drop(
           AppStrings.design,
           design,
-          _session.masters['design']!,
+          _withValue(_session.masters['design']!, design),
           name.isNotEmpty,
           (value) => onChanged('design', value),
           addLabel: AppStrings.addNewDesign,
@@ -2598,7 +2966,7 @@ class _ProductsPageState extends State<ProductsPage> {
           _drop(
             AppStrings.purity,
             purity,
-            _session.masters['purity']!,
+            _withValue(_session.masters['purity']!, purity),
             design.isNotEmpty,
             (value) => onChanged('purity', value),
             addLabel: AppStrings.addNewPurity,

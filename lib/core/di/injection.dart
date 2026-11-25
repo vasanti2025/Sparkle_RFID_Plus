@@ -2,6 +2,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../features/auth/data/datasources/auth_local_data_source.dart';
+import '../../features/auth/data/models/user_model.dart';
 import '../../features/auth/data/datasources/auth_remote_data_source.dart';
 import '../../features/auth/data/repositories/auth_repository_impl.dart';
 import '../../features/auth/domain/repositories/auth_repository.dart';
@@ -44,6 +45,9 @@ class Injection {
   static late final SearchStoredRecords searchStoredRecords;
   static late final RestoreStoredRecords restoreStoredRecords;
   static late final ProductRepository productRepository;
+  static late final AuthLocalDataSource _session;
+
+  static Future<void> adoptSession(UserModel user) => _session.saveSession(user);
 
   static Future<void> init() async {
     final preferences = await SharedPreferences.getInstance();
@@ -59,6 +63,7 @@ class Injection {
       ),
     );
     final local = AuthLocalDataSourceImpl(preferences, secure);
+    _session = local;
     final AuthRepository repository = AuthRepositoryImpl(
       remoteDataSource: remote,
       localDataSource: local,

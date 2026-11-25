@@ -9,11 +9,12 @@ import '../../../core/session/app_session.dart';
 import '../presentation/demo/product_demo_session.dart';
 
 class SingleProductSaveResult {
-  const SingleProductSaveResult({this.error, this.imageSaved = false, this.imageUrl = ''});
+  const SingleProductSaveResult({this.error, this.imageSaved = false, this.imageUrl = '', this.payload = const {}});
 
   final String? error;
   final bool imageSaved;
   final String imageUrl;
+  final Map<String, dynamic> payload;
 }
 
 /// Saves one product with [InsertLabelledStock], then the photo with
@@ -94,7 +95,7 @@ Future<SingleProductSaveResult> saveSingleProduct({
       'Images': images,
       'Status': 'Active',
     };
-    final error = await _insert(payload);
+    final error = await _postRows(AppConstants.insertLabelledStock, [payload]);
     if (error != null) return SingleProductSaveResult(error: error);
     return SingleProductSaveResult(imageSaved: images.isNotEmpty, imageUrl: images);
   } catch (_) {
@@ -208,20 +209,124 @@ String _imageUrl(String body) {
   return '';
 }
 
-Future<String?> _insert(Map<String, dynamic> payload) async {
+Future<SingleProductSaveResult> updateSingleProduct({
+  required ProductDraft draft,
+  required String imagePath,
+  required Map<String, dynamic> source,
+  required int serverId,
+}) async {
+  final clientCode = AppSession.clientCode.trim();
+  if (clientCode.isEmpty || serverId <= 0) {
+    return const SingleProductSaveResult(error: AppStrings.signInToSaveProduct);
+  }
+  try {
+    final masters = await _masters(clientCode);
+    final sku = _sku(masters.skus, draft.sku, draft.vendor);
+    final categoryId = _prefer(sku?['CategoryId'], _prefer(_matchId(masters.categories, draft.category, const ['CategoryName', 'Name']), _asInt(source['CategoryId'])));
+    final productId = _prefer(sku?['ProductId'], _prefer(_matchId(masters.products, draft.name, const ['ProductName', 'Name']), _asInt(source['ProductId'])));
+    final designId = _prefer(sku?['DesignId'], _prefer(_matchId(masters.designs, draft.design, const ['DesignName', 'Name']), _asInt(source['DesignId'])));
+    final purityId = _prefer(sku?['PurityId'], _prefer(_matchId(masters.purities, draft.purity, const ['PurityName', 'Name']), _asInt(source['PurityId'])));
+    final vendorId = _prefer(_matchId(masters.vendors, draft.vendor, const ['VendorName', 'Name']), _asInt(source['VendorId']));
+    final branchId = _prefer(source['BranchId'], _prefer(sku?['BranchId'], AppSession.branchId));
+    final employeeId = _prefer(source['EmployeeId'], _prefer(sku?['EmployeeId'], AppSession.employeeId));
+    final originalImages = _text(source['Images'] ?? source['images']);
+    final photo = imagePath.trim();
+    var images = originalImages;
+    if (photo.isEmpty) {
+      images = '';
+    } else if (!photo.startsWith('http')) {
+      final uploaded = await _uploadImage(clientCode, draft.id.trim(), photo);
+      if (uploaded.error != null) return SingleProductSaveResult(error: uploaded.error);
+      images = uploaded.url;
+    } else if (!originalImages.contains(photo)) {
+      images = photo;
+    }
+    final payload = Map<String, dynamic>.from(source);
+    payload.addAll({
+      'Id': serverId,
+      'CategoryId': categoryId,
+      'ProductId': productId,
+      'DesignId': designId,
+      'VendorId': vendorId,
+      'PurityId': purityId,
+      'RFIDCode': draft.rfid.trim(),
+      'ItemCode': draft.id.trim(),
+      'ProductCode': draft.id.trim(),
+      'GrossWt': draft.gross.trim(),
+      'NetWt': draft.net.trim(),
+      'TotalStoneWeight': draft.stone.trim(),
+      'StoneWeight': draft.stone.trim(),
+      'DiamondWeight': draft.diamond.trim(),
+      'TotalDiamondWeight': draft.diamond.trim(),
+      'MakingPercentage': draft.makingPercent.trim(),
+      'MakingPerGram': draft.makingGram.trim(),
+      'MakingFixedAmt': draft.fixedMaking.trim(),
+      'MakingFixedWastage': draft.fixedWastage.trim(),
+      'ProductTitle': draft.name.trim(),
+      'ProductName': draft.name.trim(),
+      'CategoryName': draft.category.trim(),
+      'DesignName': draft.design.trim(),
+      'PurityName': draft.purity.trim(),
+      'TotalStoneAmount': draft.stoneAmount.trim(),
+      'StoneAmount': draft.stoneAmount.trim(),
+      'TotalDiamondAmount': draft.diamondAmount.trim(),
+      'DiamondAmount': draft.diamondAmount.trim(),
+      'BranchId': branchId,
+      'BranchName': _text(source['BranchName']).isEmpty ? AppSession.branchName : _text(source['BranchName']),
+      'ClientCode': clientCode,
+      'EmployeeId': employeeId,
+      'EmployeeCode': employeeId,
+      'TIDNumber': draft.epc.trim().toUpperCase(),
+      'epc': draft.epc.trim().toUpperCase(),
+      'Images': images,
+      'Status': 'Active',
+      'SKU': draft.sku.trim(),
+      'CollectionNameSKU': draft.sku.trim(),
+    });
+    final error = await _postRows(AppConstants.updateLabeledStock, [payload]);
+    if (error != null) return SingleProductSaveResult(error: error);
+    return SingleProductSaveResult(imageSaved: images.isNotEmpty, imageUrl: images, payload: payload);
+  } catch (_) {
+    return const SingleProductSaveResult(error: AppStrings.couldNotUpdateProduct);
+  }
+}
+
+Future<String?> deleteSingleProduct(int serverId) async {
+  final clientCode = AppSession.clientCode.trim();
+  if (clientCode.isEmpty || serverId <= 0) return AppStrings.signInToSaveProduct;
+  try {
+    return await _postRows(AppConstants.deleteLabeledStock, [
+      {'Id': serverId, 'ClientCode': clientCode},
+    ]);
+  } catch (_) {
+    return AppStrings.couldNotDeleteProduct;
+  }
+}
+
+String _text(Object? value) => value?.toString().trim() ?? '';
+
+Future<String?> _postRows(String path, List<Map<String, dynamic>> rows) async {
   final token = AppSession.token.trim();
   final response = await http
       .post(
-        Uri.parse('${ApiHost.base}${AppConstants.insertLabelledStock}'),
+        Uri.parse('${ApiHost.base}$path'),
         headers: {
           'Content-Type': 'application/json',
           if (token.isNotEmpty) 'Authorization': 'Bearer $token',
         },
-        body: jsonEncode([payload]),
+        body: jsonEncode(rows),
       )
       .timeout(const Duration(seconds: 40));
-  if (response.statusCode >= 200 && response.statusCode < 300) return null;
+  if (response.statusCode >= 200 && response.statusCode < 300 && !_failed(response.body)) return null;
   return _serverMessage(response.body) ?? AppStrings.couldNotSaveProduct;
+}
+
+bool _failed(String body) {
+  try {
+    final decoded = jsonDecode(body);
+    if (decoded is Map && decoded['StatusType'] == false) return true;
+  } catch (_) {}
+  return false;
 }
 
 String? _serverMessage(String body) {
