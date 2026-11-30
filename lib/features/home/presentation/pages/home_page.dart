@@ -11,6 +11,7 @@ import '../../../find/presentation/pages/find_jewellery_page.dart';
 import '../../../inventory/presentation/pages/inventory_page.dart';
 import '../../../orders/presentation/orders_entry.dart';
 import '../../../products/presentation/pages/products_page.dart';
+import '../../../grn/presentation/pages/grn_page.dart';
 import '../../../tools/presentation/workspace_flow.dart';
 import '../../../transfers/presentation/pages/transfer_page.dart';
 import '../../../reports/presentation/pages/stock_report_page.dart';
@@ -658,6 +659,10 @@ void _openTool(BuildContext context, String label) {
     case AppStrings.orders:
       Navigator.of(context).push(
         MaterialPageRoute<void>(builder: (_) => ordersScreen()),
+      );
+    case AppStrings.grn:
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => const GrnPage()),
       );
     case AppStrings.transfers:
       Navigator.of(context).push(

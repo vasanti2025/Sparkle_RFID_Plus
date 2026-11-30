@@ -388,3 +388,21 @@ int signalBars(String rssi) {
   final clamped = value.clamp(-85, -35);
   return (((clamped + 85) / 5).round()).clamp(1, 10);
 }
+
+/// Old unmatched-search range. -40 is 100% and -80 is 0%, stepped by 5.
+/// A missing RSSI returns -1 so the current bars stay where they are.
+int proximityPercent(String rssi) {
+  final match = RegExp(r'-?\d+(?:\.\d+)?').firstMatch(rssi);
+  if (match == null) return -1;
+  final value = double.tryParse(match.group(0)!);
+  if (value == null || value == 0) return -1;
+  final magnitude = value.abs();
+  final raw = (((80 - magnitude).clamp(0.0, 40.0)) * 100 / 40).toInt().clamp(0, 100);
+  return ((raw / 5).round() * 5).clamp(0, 100);
+}
+
+/// Ten bar-graph lines. Each 10% lights one more line.
+int barsFromPercent(int percent) {
+  if (percent <= 0) return 0;
+  return (percent / 10).round().clamp(1, 10);
+}

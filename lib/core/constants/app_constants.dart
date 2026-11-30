@@ -42,6 +42,8 @@ abstract final class AppConstants {
   static const rfidSyncPath = '/api/ProductMaster/GetAllRFID';
   static const addStockVerification =
       '/api/ProductMaster/AddStockVerificationBySession';
+  static const addStockVerificationFile =
+      '/api/ProductMaster/AddStockVerificationWithBatchFile';
   static const stockTransferTypes = '/api/ProductMaster/GetStockTransferTypes';
   static const addStockTransfer = '/api/ProductMaster/AddStockTransfer';
   static const allStockTransfers = '/api/ProductMaster/GetAllStockTransfers';
@@ -73,6 +75,16 @@ abstract final class AppConstants {
   static const getAllDesign = '/api/ProductMaster/GetAllDesign';
   static const getAllPurity = '/api/ProductMaster/GetAllPurity';
   static const getAllPartyDetails = '/api/ProductMaster/GetAllPartyDetails';
+  static const getAllDynamicColumnSelection = '/api/ProductMaster/GetAllDynamicColumnSelection';
+  static const addPartyDetails = '/api/ProductMaster/AddPartyDetails';
+  static const getAllRdPurchase = '/api/Invoice/GetAllRDPurchase';
+  static const addRdPurchaseOnly = '/api/Invoice/AddRdPurchaseOnly';
+  static const updateRdPurchaseOnly = '/api/Invoice/UpdateRDPurchaseOnly';
+  static const addRdPurchaseItem = '/api/Invoice/AddRdPurchaseItem';
+  static const updateRdPurchaseItem = '/api/Invoice/UpdateRdPurchaseItem';
+  static const getRdPurchaseById = '/api/Invoice/GetRDPurchaseById';
+  static const getRdPurchaseItems = '/api/Invoice/GetRDPurchaseItemByPurchaseId';
+  static const lastLotNumber = '/api/Invoice/LastLotNumber';
   static const getAllSku = '/api/ProductMaster/GetAllSKU';
   static const addFace = '/api/FaceLogin/AddFace';
   static const getAllFaceLogin = '/api/FaceLogin/GetAllFaceLogin';

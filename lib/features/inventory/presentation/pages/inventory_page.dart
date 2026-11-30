@@ -7,16 +7,16 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 import 'package:rfid_flutter_android/rfid_flutter_android.dart';
 
-import '../../../../core/constants/app_constants.dart';
 import '../../../../core/constants/app_strings.dart';
 import '../../../../core/error/exceptions.dart';
-import '../../../../core/network/api_client.dart';
 import '../../../../core/rfid/rfid_service.dart';
 import '../../../../core/rfid/scan_sound.dart';
 import '../../../../core/session/app_session.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../data/inventory_scan_store.dart';
 import '../../data/inventory_stock.dart';
+import '../../data/inventory_verification.dart';
 import '../../domain/inventory_catalog.dart';
 
 enum _InvPage { scopes, setup, list, search, locate, details, save, saved }
@@ -60,10 +60,15 @@ class _InventoryPageState extends State<InventoryPage> {
   _InvPage _detailBack = _InvPage.list;
   _InvPage _locateBack = _InvPage.list;
   int _signal = 0;
+  int _searchPercent = 0;
   bool _searching = false;
   bool _multiSearching = false;
   final Map<String, int> _signals = {};
+  final Map<String, int> _percents = {};
+  final Set<String> _found = {};
   Timer? _timer;
+  final _scanStore = InventoryScanStore();
+  InventoryScanSnapshot? _snapshot;
   final _noteController = TextEditingController();
   final _listQuery = TextEditingController();
   final _findQuery = TextEditingController();
@@ -129,9 +134,11 @@ class _InventoryPageState extends State<InventoryPage> {
 
   Future<void> _loadStock() async {
     await InventoryStock.instance.load();
+    final snapshot = await _scanStore.load(AppSession.clientCode);
     if (!mounted) return;
     setState(() {
       _loadingStock = false;
+      _snapshot = snapshot;
       _categories
         ..clear()
         ..addAll(_categoryOptions);
@@ -201,17 +208,33 @@ class _InventoryPageState extends State<InventoryPage> {
     for (final tag in batch) {
       final id = _matchedId(tag);
       final bars = signalBars(tag.rssi);
+      final percent = proximityPercent(tag.rssi);
       final target = _searching ? _piece(_searchId) : null;
       if (target != null && _hears(target, tag.epc, tag.tid)) {
-        if (bars > _signal) {
-          _signal = bars;
+        final next = signalBars(tag.rssi);
+        final shown = (next * 10).clamp(0, 100);
+        if (next != _signal || shown != _searchPercent) {
+          _signal = next;
+          _searchPercent = shown;
           changed = true;
         }
         unawaited(ScanSound.playForRssi(tag.rssi));
       }
       if (id != null && expectedIds.contains(id)) {
-        if (_multiSearching) unawaited(ScanSound.playForRssi(tag.rssi));
-        if (_status == 'scanning' && !_searching && _reads.add(id)) {
+        if (_multiSearching && !_reads.contains(id)) {
+          final next = signalBars(tag.rssi);
+          final shown = (next * 10).clamp(0, 100);
+          if (_found.add(id) || (_signals[id] ?? 0) != next || (_percents[id] ?? -1) != shown) {
+            _signals[id] = next;
+            _percents[id] = shown;
+            changed = true;
+          }
+          unawaited(ScanSound.playForRssi(tag.rssi));
+        } else if (!_multiSearching && (_signals[id] ?? 0) != bars) {
+          _signals[id] = bars;
+          changed = true;
+        }
+        if (_status == 'scanning' && !_searching && !_multiSearching && _reads.add(id)) {
           changed = true;
           stillOpen -= 1;
           if (!_multiSearching) unawaited(ScanSound.beep());
@@ -222,11 +245,11 @@ class _InventoryPageState extends State<InventoryPage> {
             _toast(AppStrings.allItemsMatchedScanStopped);
           }
         }
-        if ((_signals[id] ?? 0) != bars) {
-          _signals[id] = bars;
+        if (_searchId == id && percent > 0 && (_signal != barsFromPercent(percent) || _searchPercent != percent)) {
+          _signal = barsFromPercent(percent);
+          _searchPercent = percent;
           changed = true;
-        }
-        if (_searchId == id && _signal != bars) {
+        } else if (_searchId == id && percent < 0 && _signal != bars) {
           _signal = bars;
           changed = true;
         }
@@ -285,7 +308,9 @@ class _InventoryPageState extends State<InventoryPage> {
       return;
     }
     await RfidService.instance.stopIfRunning();
-    await RfidService.instance.setInventoryMode(1);
+    final searching = _searching || _multiSearching;
+    await RfidService.instance.setInventoryMode(searching ? kEpcInventoryMode : 1);
+    if (searching) await ScanSound.prepare();
     final error = await RfidService.instance.startInventory();
     if (!mounted) return;
     if (error != null) {
@@ -325,7 +350,10 @@ class _InventoryPageState extends State<InventoryPage> {
       _acknowledged = false;
       _ackError = null;
       _signal = 0;
+      _searchPercent = 0;
       _signals.clear();
+      _percents.clear();
+      _found.clear();
       _searchId = null;
       _detailId = null;
       _page = _InvPage.setup;
@@ -396,36 +424,21 @@ class _InventoryPageState extends State<InventoryPage> {
     }
     setState(() => _saving = true);
     unawaited(RfidService.instance.stopIfRunning());
+    final snapshot = _currentSnapshot();
     try {
-      final items = [
-        for (final item in _expected)
-          {
-            'ItemCode': item.id,
-            'Status': _reads.contains(item.id) ? 'match' : 'unmatch',
-            'GrossWeight': item.milligrams / 1000,
-            'NetWeight': (item.netMilligrams ?? 0) / 1000,
-            'Quantity': 1,
-            'CounterName': item.counter ?? '',
-            'CategoryName': item.category ?? '',
-            'ProductName': item.product ?? '',
-            'DesignName': item.design ?? '',
-            'PurityName': item.purity ?? '',
-            'BranchName': item.branch ?? _scope,
-          },
-      ];
-      const batch = 400;
-      for (var start = 0; start < items.length; start += batch) {
-        final end = math.min(start + batch, items.length);
-        await ApiClient().post(
-          AppConstants.addStockVerification,
-          {
-            'ClientCode': clientCode,
-            'Items': items.sublist(start, end),
-          },
-          timeout: const Duration(minutes: 2),
-        );
-        if (!mounted) return;
-      }
+      await _scanStore.save(snapshot);
+      if (mounted) setState(() => _snapshot = snapshot);
+    } catch (_) {}
+    if (!mounted) return;
+    try {
+      await InventoryVerification().upload(
+        clientCode: clientCode,
+        items: _expected,
+        reads: _reads,
+        branchId: AppSession.branchId,
+        branchName: AppSession.branchName,
+      );
+      if (!mounted) return;
       setState(() {
         _saving = false;
         _note = _noteController.text.trim();
@@ -951,27 +964,39 @@ class _InventoryPageState extends State<InventoryPage> {
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
           child: Column(
             children: [
-              _searchBox(
-                _listQuery,
-                AppStrings.searchItems,
-                (value) => setState(() {
-                  _query = value;
-                  _limit = 20;
-                }),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  _tab(AppStrings.matched, 'matched'),
-                  _tab(AppStrings.unmatched, 'unmatched'),
-                  _tab(AppStrings.unlabelled, 'unlabelled'),
-                ],
+              if (_listTab != 'search') ...[
+                _searchBox(
+                  _listQuery,
+                  AppStrings.searchItems,
+                  (value) => setState(() {
+                    _query = value;
+                    _limit = 20;
+                  }),
+                ),
+                const SizedBox(height: 12),
+              ],
+              SizedBox(
+                height: 44,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  children: [
+                    _serialTab(AppStrings.matched, 'matched'),
+                    _serialTab(AppStrings.unmatched, 'unmatched'),
+                    _serialTab(AppStrings.unmatchSearch, 'search'),
+                    _serialTab(AppStrings.resumeScan, 'resume'),
+                    _serialTab(AppStrings.unlabelled, 'unlabelled'),
+                  ],
+                ),
               ),
             ],
           ),
         ),
         Expanded(
-          child: items.isEmpty
+          child: _listTab == 'search'
+              ? _searchMany()
+              : _listTab == 'resume'
+              ? _resumeBody()
+              : items.isEmpty
               ? _empty(Icons.search, _emptyTitle(), _emptyBody())
               : ListView(
                   padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
@@ -994,26 +1019,124 @@ class _InventoryPageState extends State<InventoryPage> {
                       Padding(
                         padding: const EdgeInsets.only(top: 8),
                         child: OutlinedButton.icon(
-                          onPressed: () => _open(_InvPage.search),
+                          onPressed: () => setState(() => _listTab = 'search'),
                           icon: const Icon(Icons.search),
-                          label: const Text(AppStrings.findUnmatched),
+                          label: const Text(AppStrings.unmatchSearch),
                         ),
                       ),
                   ],
                 ),
         ),
-        _footer(
-          primary: AppStrings.backToScan,
-          icon: Icons.arrow_back,
-          onPrimary: () => _open(_InvPage.setup),
-          tools: [
-            _tool(Icons.save_outlined, AppStrings.save, _openSave),
-            _tool(Icons.mail_outline, AppStrings.email, _emailReport),
-            _tool(Icons.replay, AppStrings.reset, _askReset, danger: true),
-          ],
+        if (_listTab != 'search')
+          _footer(
+            primary: AppStrings.backToScan,
+            icon: Icons.arrow_back,
+            onPrimary: () => _open(_InvPage.setup),
+            tools: [
+              _tool(Icons.save_outlined, AppStrings.save, _openSave),
+              _tool(Icons.mail_outline, AppStrings.email, _emailReport),
+              _tool(Icons.replay, AppStrings.reset, _askReset, danger: true),
+            ],
+          ),
+      ],
+    );
+  }
+
+  InventoryScanSnapshot _currentSnapshot() {
+    final filtersAll = _categories.length == _categoryOptions.length &&
+        _products.length == _productOptions.length &&
+        _designs.length == _designOptions.length;
+    return InventoryScanSnapshot(
+      savedAt: DateTime.now(),
+      clientCode: AppSession.clientCode,
+      mode: _mode,
+      scope: _scope,
+      filtersAll: filtersAll,
+      categories: _categories.toList(),
+      products: _products.toList(),
+      designs: _designs.toList(),
+      reads: _reads.toList(),
+      unlabelled: List<InventoryPiece>.of(_unlabelled),
+      note: _noteController.text.trim(),
+    );
+  }
+
+  Widget _resumeBody() {
+    final snapshot = _snapshot;
+    if (snapshot == null) {
+      return _empty(Icons.history, AppStrings.resumeScan, AppStrings.noSavedScan);
+    }
+    final when = _savedWhen(snapshot.savedAt);
+    final matched = snapshot.reads.length;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+      children: [
+        Text(AppStrings.savedScanOn, style: _text(size: 12, color: AppColors.muted)),
+        const SizedBox(height: 4),
+        Text(when, style: _text(size: 18, weight: FontWeight.w700)),
+        const SizedBox(height: 4),
+        Text('${snapshot.mode} · ${snapshot.scope}', style: _text(size: 13, color: AppColors.muted)),
+        const SizedBox(height: 14),
+        _summaryLine(AppStrings.matched, '$matched'),
+        _summaryLine(AppStrings.unlabelled, '${snapshot.unlabelled.length}'),
+        const SizedBox(height: 16),
+        FilledButton.icon(
+          onPressed: _loadingStock ? null : _applyResume,
+          icon: const Icon(Icons.play_arrow),
+          label: Text(AppStrings.resumeScan),
+          style: FilledButton.styleFrom(
+            backgroundColor: AppColors.charcoal,
+            minimumSize: const Size.fromHeight(52),
+          ),
         ),
       ],
     );
+  }
+
+  String _savedWhen(DateTime time) {
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    final hour = time.hour.toString().padLeft(2, '0');
+    final minute = time.minute.toString().padLeft(2, '0');
+    return '${time.day} ${months[time.month - 1]} ${time.year}  $hour:$minute';
+  }
+
+  Future<void> _applyResume() async {
+    final snapshot = _snapshot;
+    if (snapshot == null || _loadingStock) return;
+    final places = InventoryStock.instance.places(snapshot.mode);
+    final scope = snapshot.mode == 'Display' || places.contains(snapshot.scope)
+        ? snapshot.scope
+        : (places.isEmpty ? snapshot.scope : places.first);
+    setState(() {
+      _mode = snapshot.mode;
+      _scope = scope;
+      _categories
+        ..clear()
+        ..addAll(snapshot.filtersAll ? _categoryOptions : snapshot.categories.where(_categoryOptions.contains));
+      _products
+        ..clear()
+        ..addAll(snapshot.filtersAll ? _productOptions : snapshot.products.where(_productOptions.contains));
+      _designs
+        ..clear()
+        ..addAll(snapshot.filtersAll ? _designOptions : snapshot.designs.where(_designOptions.contains));
+      if (_categories.isEmpty) _categories.addAll(_categoryOptions);
+      if (_products.isEmpty) _products.addAll(_productOptions);
+      if (_designs.isEmpty) _designs.addAll(_designOptions);
+      _reads
+        ..clear()
+        ..addAll(snapshot.reads);
+      _unlabelled
+        ..clear()
+        ..addAll(snapshot.unlabelled);
+      _saved = true;
+      _status = 'paused';
+      _searching = false;
+      _multiSearching = false;
+      _page = _InvPage.setup;
+      _listTab = 'matched';
+    });
+    _toast(AppStrings.previousScanRestored);
+    await _startScan();
   }
 
   Widget _resultRow(InventoryPiece item) {
@@ -1036,6 +1159,10 @@ class _InventoryPageState extends State<InventoryPage> {
                 ),
               ),
             ),
+            if (!matched && (_percents[item.id] ?? 0) > 0) ...[
+              const SizedBox(width: 6),
+              _searchRange(_percents[item.id] ?? 0),
+            ],
             if (matched)
               const Icon(Icons.check_circle, color: AppColors.statusReady, size: 22)
             else
@@ -1060,7 +1187,16 @@ class _InventoryPageState extends State<InventoryPage> {
   }
 
   Widget _searchMany() {
-    final items = _filterQuery(_unmatched, _searchQuery);
+    final items = _filterQuery(_unmatched, _searchQuery).toList();
+    final order = <String, int>{for (var i = 0; i < items.length; i++) items[i].id: i};
+    items.sort((a, b) {
+      final aFound = _found.contains(a.id);
+      final bFound = _found.contains(b.id);
+      if (aFound != bFound) return aFound ? -1 : 1;
+      final byRange = (_percents[b.id] ?? 0).compareTo(_percents[a.id] ?? 0);
+      if (byRange != 0) return byRange;
+      return (order[a.id] ?? 0).compareTo(order[b.id] ?? 0);
+    });
     final responding = _unmatched.where((item) => (_signals[item.id] ?? 0) > 0).length;
     return Column(
       children: [
@@ -1118,13 +1254,16 @@ class _InventoryPageState extends State<InventoryPage> {
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: _card(
-                    onTap: () => _openLocate(item, _InvPage.search),
+                    onTap: () {
+                      _listTab = 'search';
+                      _openLocate(item, _InvPage.list);
+                    },
                     child: Row(
                       children: [
                         _thumb(item),
                         const SizedBox(width: 10),
                         Expanded(child: _itemInfo(item)),
-                        _miniSignal(_signals[item.id] ?? 0),
+                        _searchRange(_percents[item.id] ?? 0),
                       ],
                     ),
                   ),
@@ -1154,7 +1293,8 @@ class _InventoryPageState extends State<InventoryPage> {
   Widget _locate() {
     final item = _piece(_searchId);
     if (item == null) return _list();
-    final label = _signal >= 8
+    final shown = _searchPercent;
+    final label = shown >= 75
         ? AppStrings.strongerSignal
         : _signal > 0
         ? AppStrings.signalDetected
@@ -1222,7 +1362,9 @@ class _InventoryPageState extends State<InventoryPage> {
                       margin: const EdgeInsets.symmetric(horizontal: 3),
                       decoration: BoxDecoration(
                         color: i < _signal
-                            ? (_signal >= 8 ? AppColors.statusReady : AppColors.goldText)
+                            ? (shown > 0
+                                ? _rangeColor(shown)
+                                : (_signal >= 8 ? AppColors.statusReady : AppColors.goldText))
                             : const Color(0xFFE7E1D6),
                         borderRadius: BorderRadius.circular(3),
                       ),
@@ -1230,6 +1372,15 @@ class _InventoryPageState extends State<InventoryPage> {
                 ],
               ),
               const SizedBox(height: 14),
+              Text(
+                '$shown%',
+                textAlign: TextAlign.center,
+                style: _text(
+                  size: 22,
+                  weight: FontWeight.w700,
+                  color: shown > 0 ? _rangeColor(shown) : AppColors.charcoal,
+                ),
+              ),
               Text(label, textAlign: TextAlign.center, style: _text(size: 18, weight: FontWeight.w700)),
               Text(
                 _signal > 0 ? AppStrings.moveSlowly : AppStrings.startSearchToLook,
@@ -1556,7 +1707,8 @@ class _InventoryPageState extends State<InventoryPage> {
     setState(() {
       _searchId = item.id;
       _locateBack = from;
-      _signal = _signals[item.id] ?? 0;
+      _searchPercent = _percents[item.id] ?? 0;
+      _signal = _searchPercent > 0 ? barsFromPercent(_searchPercent) : (_signals[item.id] ?? 0);
       _page = _InvPage.locate;
     });
   }
@@ -2006,18 +2158,47 @@ class _InventoryPageState extends State<InventoryPage> {
     );
   }
 
-  Widget _miniSignal(int level) {
+  Widget _searchRange(int percent) {
+    final lines = barsFromPercent(percent);
+    const filled = Color(0xFF3D9A4A);
+    const empty = Color(0xFFE7E2D8);
     return Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        for (var i = 0; i < 6; i++)
+        for (var i = 0; i < 10; i++)
           Container(
-            width: 3,
-            height: 6 + i * 2,
-            margin: const EdgeInsets.only(left: 2),
-            color: i < (level / 2).ceil() ? AppColors.goldText : const Color(0xFFE7E1D6),
+            width: 7,
+            height: 8 + i * 2.4,
+            margin: const EdgeInsets.only(left: 3),
+            decoration: BoxDecoration(
+              color: i < lines ? filled : empty,
+              borderRadius: BorderRadius.circular(2.5),
+            ),
           ),
+        const SizedBox(width: 8),
+        SizedBox(
+          width: 38,
+          child: Text(
+            '$percent%',
+            textAlign: TextAlign.left,
+            style: _text(
+              size: 13,
+              weight: FontWeight.w700,
+              color: percent > 0 ? filled : AppColors.charcoal,
+            ),
+          ),
+        ),
       ],
     );
+  }
+
+  Color _rangeColor(int percent) {
+    if (percent <= 0) return const Color(0xFFE7E1D6);
+    if (percent <= 25) return const Color(0xFFE53935);
+    if (percent <= 50) return const Color(0xFFF9A825);
+    if (percent <= 75) return const Color(0xFF1E88E5);
+    return const Color(0xFF43A047);
   }
 
   Widget _searchBox(
@@ -2041,25 +2222,29 @@ class _InventoryPageState extends State<InventoryPage> {
     );
   }
 
-  Widget _tab(String label, String value) {
+  Widget _serialTab(String label, String value) {
     final active = _listTab == value;
-    return Expanded(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 3),
-        child: TextButton(
-          onPressed: () => setState(() {
-            _listTab = value;
-            _limit = 20;
-          }),
-          style: TextButton.styleFrom(
-            backgroundColor: active ? AppColors.charcoal : AppColors.white,
-            foregroundColor: active ? AppColors.white : AppColors.charcoal,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-              side: const BorderSide(color: _line),
-            ),
+    return Padding(
+      padding: const EdgeInsets.only(right: 6),
+      child: TextButton(
+        onPressed: () => setState(() {
+          if (_listTab == 'search' && value != 'search') _pauseScan();
+          _listTab = value;
+          _limit = 20;
+        }),
+        style: TextButton.styleFrom(
+          backgroundColor: active ? AppColors.charcoal : AppColors.white,
+          foregroundColor: active ? AppColors.white : AppColors.charcoal,
+          minimumSize: const Size(0, 40),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: const BorderSide(color: _line),
           ),
-          child: Text(label, style: _text(size: 12, weight: FontWeight.w600, color: active ? AppColors.white : AppColors.charcoal)),
+        ),
+        child: Text(
+          label,
+          style: _text(size: 12, weight: FontWeight.w600, color: active ? AppColors.white : AppColors.charcoal),
         ),
       ),
     );
