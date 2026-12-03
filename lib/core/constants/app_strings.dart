@@ -103,6 +103,9 @@ abstract final class AppStrings {
   static const startScan = 'Start scan';
   static const pauseScan = 'Pause scan';
   static const resumeScan = 'Resume scan';
+  static const previousScanRestored = 'Previous scan restored. Scanning continues.';
+  static const noSavedScan = 'No saved scan yet. Save a scan to resume it later.';
+  static const savedScanOn = 'Last saved scan';
   static const results = 'Results';
   static const save = 'Save';
   static const email = 'Email';
@@ -136,6 +139,7 @@ abstract final class AppStrings {
   static const saveReport = 'Save report';
   static const saveWithExceptions = 'Save with exceptions';
   static const findUnmatched = 'Find unmatched';
+  static const unmatchSearch = 'Unmatch search';
   static const findJewelleryTitle = 'Find jewellery';
   static const itemDetails = 'Item details';
   static const pauseSearch = 'Pause search';
@@ -244,6 +248,15 @@ abstract final class AppStrings {
   static const quotations = 'Quotations';
   static const estimations = 'Estimations';
   static const grn = 'GRN';
+  static const newGrn = 'New GRN';
+  static const saveGrn = 'Save GRN';
+  static const addVendor = 'Add vendor';
+  static const grnSaved = 'GRN saved.';
+  static const grnUpdated = 'GRN updated.';
+  static const signInForGrn = 'Sign in to load GRN.';
+  static const grnListEmpty = 'No GRN entries yet.';
+  static const chooseVendor = 'Choose a vendor.';
+  static const grnNeedsItem = 'Scan or add at least one item.';
   static const transfers = 'Transfers';
   static const reports = 'Reports';
   static const stockVerification = 'Stock verification';

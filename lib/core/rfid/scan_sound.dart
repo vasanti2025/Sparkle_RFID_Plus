@@ -33,8 +33,14 @@ class ScanSound {
   }
 
   /// Search tone for the current RSSI bucket. Loops until the range changes.
-  static Future<void> playForRssi(String rssi) async {
-    final id = soundIdForRssi(rssi);
+  static Future<void> playForRssi(String rssi) => _playSearch(soundIdForRssi(rssi));
+
+  /// Unmatched-search tones. The closest and third range sounds are swapped,
+  /// matching the old unmatched list, and the percent is used when RSSI is gone.
+  static Future<void> playForUnmatched(String rssi, int percent) =>
+      _playSearch(soundIdForUnmatched(rssi, percent));
+
+  static Future<void> _playSearch(int id) async {
     if (id < 0) return;
     if (id == _lastSearchId) {
       _armQuiet();
@@ -73,4 +79,20 @@ int soundIdForRssi(String rssi) {
   if (magnitude < 60) return 2;
   if (magnitude < 70) return 5;
   return 1;
+}
+
+/// Old unmatched list: closest plays found2, the third range plays fourty.
+int soundIdForUnmatched(String rssi, int percent) {
+  final match = RegExp(r'-?\d+(?:\.\d+)?').firstMatch(rssi);
+  final value = double.tryParse(match?.group(0) ?? '');
+  final magnitude = value?.abs() ?? 0;
+  if (magnitude > 0 && magnitude < 50) return 5;
+  if (magnitude > 50 && magnitude < 60) return 2;
+  if (magnitude > 60 && magnitude < 70) return 4;
+  if (magnitude > 70) return 1;
+  if (percent >= 75) return 5;
+  if (percent >= 50) return 2;
+  if (percent >= 25) return 4;
+  if (percent > 0) return 1;
+  return -1;
 }

@@ -43,6 +43,26 @@ class ApiClient {
     return jsonDecode(response.body);
   }
 
+  /// One multipart JSON file. Used for a full stock-verification list.
+  Future<void> postFile(
+    String path,
+    String filePath,
+    Map<String, String> fields, {
+    Duration timeout = const Duration(minutes: 30),
+  }) async {
+    final host = ApiHost.base.replaceAll(RegExp(r'/+$'), '');
+    final request = http.MultipartRequest('POST', Uri.parse('$host$path'));
+    final token = AppSession.token;
+    if (token.isNotEmpty) request.headers['Authorization'] = 'Bearer $token';
+    request.fields.addAll(fields);
+    request.files.add(await http.MultipartFile.fromPath('jsonFile', filePath));
+    final streamed = await request.send().timeout(timeout);
+    final response = await http.Response.fromStream(streamed);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw ServerException('QA API ${response.statusCode}');
+    }
+  }
+
   Future<http.Response> _send(
     String path,
     Object body,

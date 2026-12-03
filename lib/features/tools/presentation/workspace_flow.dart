@@ -19,6 +19,7 @@ import '../../transfers/presentation/pages/transfer_page.dart';
 import '../../reports/presentation/pages/stock_report_page.dart';
 import '../../samples/presentation/pages/sample_page.dart';
 import '../../delivery/presentation/pages/delivery_challan_page.dart';
+import '../../grn/presentation/pages/grn_page.dart';
 
 class WorkspaceModule {
   const WorkspaceModule(this.name, this.icon, this.group);
@@ -75,6 +76,8 @@ void openSparkleModule(BuildContext context, String module, {bool replaceSheet =
       openPage(ordersScreen());
     case AppStrings.quotations:
       openPage(quotationScreen());
+    case AppStrings.grn:
+      openPage(const GrnPage());
     case AppStrings.transfers:
     case AppStrings.stockTransfer:
       openPage(const TransferPage());
