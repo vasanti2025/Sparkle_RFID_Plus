@@ -5,6 +5,7 @@ import '../../../../core/di/injection.dart';
 import '../../../../core/rfid/rfid_service.dart';
 import '../../../delivery/data/delivery_challan_api.dart';
 import '../../../../core/session/app_session.dart';
+import '../../../../core/theme/sheet_inset.dart';
 import '../../../../core/utils/result.dart';
 import '../../../inventory/data/inventory_stock.dart';
 import '../../../quotation/domain/entities/customer_record.dart';
@@ -452,7 +453,7 @@ class _DeliveryChallanFormPageState extends State<DeliveryChallanFormPage> {
     final selected = await showModalBottomSheet<CustomerRecord>(
       context: context,
       isScrollControlled: true,
-      builder: (context) => _CustomerSearchSheet(index: _customers, onCreate: _openProfile),
+      builder: (context) => SheetInset(child: _CustomerSearchSheet(index: _customers, onCreate: _openProfile)),
     );
     if (selected == null || !mounted) return;
     setState(() {
@@ -914,7 +915,7 @@ class _FieldsDialogState extends State<_FieldsDialog> {
           onTap: () async {
             final picked = await showModalBottomSheet<String>(
               context: context,
-              builder: (context) => _OptionList(title: field.label, options: options),
+              builder: (context) => SheetInset(child: _OptionList(title: field.label, options: options)),
             );
             if (picked == null) return;
             setState(() => controller.text = picked);

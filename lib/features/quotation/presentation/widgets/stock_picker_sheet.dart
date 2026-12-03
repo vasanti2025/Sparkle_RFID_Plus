@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/di/injection.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/sheet_inset.dart';
 import '../../domain/entities/stock_item.dart';
 
 Future<StockItem?> showStockPicker({
@@ -16,7 +17,7 @@ Future<StockItem?> showStockPicker({
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
     ),
-    builder: (context) => _StockPicker(clientCode: clientCode, initialQuery: initialQuery),
+    builder: (context) => SheetInset(child: _StockPicker(clientCode: clientCode, initialQuery: initialQuery)),
   );
 }
 

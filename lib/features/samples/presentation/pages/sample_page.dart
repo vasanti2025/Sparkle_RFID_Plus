@@ -9,11 +9,14 @@ import '../../../../core/rfid/rfid_service.dart';
 import '../../../../core/rfid/scan_sound.dart';
 import '../../../../core/session/app_session.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/sheet_inset.dart';
 import '../../../../core/utils/result.dart';
 import '../../../inventory/data/inventory_stock.dart';
 import '../../../inventory/domain/inventory_catalog.dart';
+import '../../../delivery/data/page_layout.dart';
 import '../../../quotation/domain/entities/customer_record.dart';
 import '../../data/sample_api.dart';
+import '../../data/sample_layout.dart';
 
 class SamplePage extends StatefulWidget {
   const SamplePage({super.key, required this.incoming});
@@ -32,8 +35,12 @@ class _SamplePageState extends State<SamplePage> {
   final _api = SampleApi();
   final _customerQuery = TextEditingController();
   final _returnDate = TextEditingController();
+  final _sampleInDate = TextEditingController();
   final _description = TextEditingController();
+  final _itemQuery = TextEditingController();
   final _selected = <String>{};
+  List<PageControl> _controls = const [];
+  String _layoutTitle = '';
   final _returned = <String>{};
   CustomerIndex? _customers;
   CustomerRecord? _customer;
@@ -48,7 +55,9 @@ class _SamplePageState extends State<SamplePage> {
   void initState() {
     super.initState();
     final today = DateTime.now();
-    _returnDate.text = '${today.year}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}';
+    final day = '${today.year}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}';
+    _returnDate.text = day;
+    _sampleInDate.text = day;
     _customerQuery.addListener(() {
       if (_customer != null && _customerQuery.text != _customer!.name) {
         _customer = null;
@@ -65,11 +74,18 @@ class _SamplePageState extends State<SamplePage> {
     unawaited(ScanSound.stopAll());
     _customerQuery.dispose();
     _returnDate.dispose();
+    _sampleInDate.dispose();
     _description.dispose();
+    _itemQuery.dispose();
     super.dispose();
   }
 
   Future<void> _load() async {
+    try {
+      final layout = await loadSampleLayout(incoming: widget.incoming);
+      _controls = layout.controls;
+      _layoutTitle = layout.title;
+    } catch (_) {}
     await InventoryStock.instance.load();
     if (!widget.incoming && Injection.ready && AppSession.clientCode.isNotEmpty) {
       final result = await Injection.quotations.loadCustomers(AppSession.clientCode);
@@ -156,7 +172,11 @@ class _SamplePageState extends State<SamplePage> {
         if (record == null) {
           error = AppStrings.chooseSampleOut;
         } else {
-          error = await _api.saveIn(record: record, returnedCodes: _returned);
+          error = await _api.saveIn(
+            record: record,
+            returnedCodes: _returned,
+            sampleInDate: _sampleInDate.text.trim(),
+          );
         }
       } else {
         final customer = _customer;
@@ -189,19 +209,65 @@ class _SamplePageState extends State<SamplePage> {
     if (mounted) setState(() => _out = null);
   }
 
+  List<PageControl> _place(String place) => sampleControlsIn(_controls, place);
+
+  PageControl? _button(String key) {
+    for (final control in _place('button')) {
+      if (control.key == key) return control;
+    }
+    return null;
+  }
+
   void _showRecords() {
+    final search = _place('samplelist').where((control) => control.key == 'search').toList();
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: _surface,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(23))),
-      builder: (context) => _RecordList(api: _api, incoming: widget.incoming),
+      builder: (context) => SheetInset(child: _RecordList(
+        api: _api,
+        incoming: widget.incoming,
+        title: _button('records')?.label ?? AppStrings.sampleList,
+        search: search.isEmpty ? null : search.first,
+        columns: [for (final control in _place('samplelist')) if (control.key != 'search') control],
+      )),
     );
+  }
+
+  void _applyTyped(String raw) {
+    final typed = raw.trim();
+    if (typed.isEmpty) return;
+    if (widget.incoming) {
+      final code = _matchIssue(typed, '', typed);
+      if (code == null) {
+        _toast(AppStrings.noOpenSamples);
+        return;
+      }
+      setState(() => _returned.add(code));
+      return;
+    }
+    final id = InventoryStock.instance.match(typed);
+    if (id == null) {
+      _toast('Item not in stock');
+      return;
+    }
+    setState(() => _selected.add(id));
+  }
+
+  Future<void> _pickDate(TextEditingController controller) async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(context: context, firstDate: DateTime(now.year - 2), lastDate: DateTime(now.year + 3), initialDate: now);
+    if (picked == null) return;
+    controller.text = '${picked.year}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')}';
+    if (mounted) setState(() {});
   }
 
   @override
   Widget build(BuildContext context) {
-    final title = widget.incoming ? AppStrings.sampleIn : AppStrings.sampleOut;
+    final title = _layoutTitle.trim().isEmpty
+        ? (widget.incoming ? AppStrings.sampleIn : AppStrings.sampleOut)
+        : _layoutTitle.trim();
     return Scaffold(
       backgroundColor: _surface,
       body: SafeArea(
@@ -216,10 +282,6 @@ class _SamplePageState extends State<SamplePage> {
                     icon: const Icon(Icons.arrow_back, size: 21, color: _ink),
                   ),
                   Expanded(child: Text(title, style: _text(size: 21, weight: FontWeight.w600))),
-                  IconButton(
-                    onPressed: _showRecords,
-                    icon: const Icon(Icons.list_alt, size: 21, color: _ink),
-                  ),
                 ],
               ),
             ),
@@ -228,7 +290,12 @@ class _SamplePageState extends State<SamplePage> {
                   ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
                   : ListView(
                       padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                      children: widget.incoming ? _incoming() : _outgoing(),
+                      children: [
+                        ..._topFields(),
+                        if (_lookup() != null) ...[const SizedBox(height: 12), _lookup()!],
+                        ..._summaryLines(),
+                        ..._itemRows(),
+                      ],
                     ),
             ),
             _footer(),
@@ -238,53 +305,157 @@ class _SamplePageState extends State<SamplePage> {
     );
   }
 
-  List<Widget> _outgoing() {
-    final matches = _customers?.search(_customerQuery.text) ?? const <CustomerRecord>[];
-    final chosen = InventoryStock.instance.pieces.where((piece) => _selected.contains(piece.id));
-    final pieces = InventoryStock.instance.pieces.take(40);
-    return [
-      TextField(
-        controller: _customerQuery,
-        decoration: _field(AppStrings.searchCustomer),
-      ),
-      if (_customer != null)
+  List<Widget> _topFields() {
+    final fields = <Widget>[];
+    for (final control in _place('top')) {
+      if (fields.isNotEmpty) fields.add(const SizedBox(height: 8));
+      fields.add(_topControl(control));
+      if (control.key == 'customerName') fields.addAll(_customerHits());
+      if (control.key == 'SampleOutNo' && _out == null) {
+        fields.add(const SizedBox(height: 8));
+        fields.add(Text(AppStrings.noOpenSamples, style: _text(size: 13, color: _muted)));
+      }
+    }
+    return fields;
+  }
+
+  Widget _topControl(PageControl control) {
+    switch (control.key) {
+      case 'customerName':
+        return TextField(
+          controller: _customerQuery,
+          readOnly: control.readOnly,
+          decoration: _field(control.label, control.placeholder),
+        );
+      case 'CustomerName':
+        return InputDecorator(
+          decoration: _field(control.label, control.placeholder),
+          child: Text(_out?.customerName ?? '', style: _text(size: 14, weight: FontWeight.w600)),
+        );
+      case 'ReturnDate':
+        return _dateField(control, _returnDate);
+      case 'SampleInDate':
+        return _dateField(control, _sampleInDate);
+      case 'Description':
+        return TextField(
+          controller: _description,
+          readOnly: control.readOnly,
+          decoration: _field(control.label, control.placeholder),
+        );
+      case 'SampleOutNo':
+        final chosen = _out == null ? (control.placeholder.isEmpty ? AppStrings.chooseSampleOut : control.placeholder) : '${_out!.number} · ${_out!.customerName}';
+        return OutlinedButton(
+          onPressed: control.readOnly ? null : _pickOut,
+          child: Align(alignment: Alignment.centerLeft, child: Text('${control.label}: $chosen')),
+        );
+      default:
+        return const SizedBox.shrink();
+    }
+  }
+
+  List<Widget> _customerHits() {
+    if (_customer != null) {
+      return [
         Padding(
           padding: const EdgeInsets.only(top: 8),
           child: Text(_customer!.name, style: _text(size: 14, weight: FontWeight.w700)),
-        )
-      else
-        for (final customer in matches.take(6))
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(customer.name, style: _text(size: 13, weight: FontWeight.w600)),
-            subtitle: Text(customer.mobile, style: _text(size: 12, color: _muted)),
-            onTap: () => setState(() {
-              _customer = customer;
-              _customerQuery.text = customer.name;
-            }),
-          ),
-      const SizedBox(height: 8),
-      TextField(controller: _returnDate, decoration: _field(AppStrings.returnDate)),
-      const SizedBox(height: 8),
-      TextField(controller: _description, decoration: _field(AppStrings.description)),
-      const SizedBox(height: 12),
-      Text('${AppStrings.selectedPieces}: ${_selected.length}', style: _text(size: 12, color: _muted)),
-      const SizedBox(height: 8),
-      for (final piece in {...chosen, ...pieces}) _pieceRow(piece),
+        ),
+      ];
+    }
+    final matches = _customers?.search(_customerQuery.text) ?? const <CustomerRecord>[];
+    return [
+      for (final customer in matches.take(6))
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(customer.name, style: _text(size: 13, weight: FontWeight.w600)),
+          subtitle: Text(customer.mobile, style: _text(size: 12, color: _muted)),
+          onTap: () => setState(() {
+            _customer = customer;
+            _customerQuery.text = customer.name;
+          }),
+        ),
     ];
   }
 
-  List<Widget> _incoming() {
-    return [
-      OutlinedButton(
-        onPressed: _pickOut,
-        child: Text(_out == null ? AppStrings.chooseSampleOut : '${_out!.number} · ${_out!.customerName}'),
+  Widget _dateField(PageControl control, TextEditingController controller) {
+    return TextField(
+      controller: controller,
+      readOnly: control.readOnly,
+      decoration: _field(control.label, control.placeholder).copyWith(
+        suffixIcon: IconButton(
+          onPressed: control.readOnly ? null : () => _pickDate(controller),
+          icon: const Icon(Icons.calendar_today, size: 18),
+        ),
       ),
-      const SizedBox(height: 12),
-      if (_out == null)
-        Text(AppStrings.noOpenSamples, style: _text(size: 13, color: _muted))
-      else
-        for (final item in _out!.items) _issueRow(item),
+    );
+  }
+
+  Widget? _lookup() {
+    final fields = _place('lookup');
+    if (fields.isEmpty) return null;
+    final scan = fields.where((control) => control.key == 'scan').toList();
+    final input = fields.where((control) => control.key != 'scan').toList();
+    return Row(
+      children: [
+        if (input.isNotEmpty)
+          Expanded(
+            child: TextField(
+              controller: _itemQuery,
+              readOnly: input.first.readOnly,
+              decoration: _field(input.first.label, input.first.placeholder),
+              onChanged: (_) => setState(() {}),
+              onSubmitted: _applyTyped,
+            ),
+          ),
+        if (scan.isNotEmpty) ...[
+          if (input.isNotEmpty) const SizedBox(width: 8),
+          FilledButton.icon(
+            onPressed: _saving ? null : _toggleScan,
+            icon: Icon(_scanning ? Icons.pause : Icons.crop_free, size: 18),
+            label: Text(_scanning ? AppStrings.pause : scan.first.label),
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFEEE5D1),
+              foregroundColor: const Color(0xFF85652C),
+              minimumSize: const Size(0, 52),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  List<Widget> _summaryLines() {
+    final lines = <Widget>[];
+    for (final control in _place('summary')) {
+      lines.add(const SizedBox(height: 12));
+      lines.add(Text('${control.label}: ${_summaryValue(control.key)}', style: _text(size: 12, color: _muted)));
+    }
+    if (lines.isNotEmpty) lines.add(const SizedBox(height: 8));
+    return lines;
+  }
+
+  String _summaryValue(String key) {
+    if (key == 'returnedCount') return '${_returned.length}';
+    return '${_selected.length}';
+  }
+
+  List<Widget> _itemRows() {
+    if (widget.incoming) {
+      final record = _out;
+      if (record == null) return const [];
+      final needle = _itemQuery.text.trim().toLowerCase();
+      return [
+        for (final item in record.items)
+          if (needle.isEmpty || '${item['ItemCode'] ?? ''} ${item['ProductName'] ?? ''} ${item['RFIDCode'] ?? ''}'.toLowerCase().contains(needle))
+            _issueRow(item),
+      ];
+    }
+    final chosen = InventoryStock.instance.pieces.where((piece) => _selected.contains(piece.id));
+    final pieces = InventoryStock.instance.pieces.take(40);
+    final needle = _itemQuery.text.trim().toLowerCase();
+    return [
+      for (final piece in {...chosen, ...pieces})
+        if (needle.isEmpty || '${piece.id} ${piece.name} ${piece.rfid ?? ''}'.toLowerCase().contains(needle)) _pieceRow(piece),
     ];
   }
 
@@ -298,7 +469,8 @@ class _SamplePageState extends State<SamplePage> {
       backgroundColor: _surface,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(23))),
       builder: (context) {
-        return ListView(
+        return SheetInset(
+          child: ListView(
           children: [
             for (final record in _open)
               ListTile(
@@ -307,6 +479,7 @@ class _SamplePageState extends State<SamplePage> {
                 onTap: () => Navigator.pop(context, record),
               ),
           ],
+          ),
         );
       },
     );
@@ -318,45 +491,112 @@ class _SamplePageState extends State<SamplePage> {
     }
   }
 
+  List<PageControl> get _lineColumns {
+    return [
+      for (final control in _place('list'))
+        if (control.key != 'select' && control.key != 'returned') control,
+    ];
+  }
+
+  bool get _showTick {
+    if (_controls.isEmpty) return true;
+    final key = widget.incoming ? 'returned' : 'select';
+    return _place('list').any((control) => control.key == key);
+  }
+
+  String _pieceValue(InventoryPiece piece, String key) {
+    switch (key) {
+      case 'ItemCode':
+        return piece.id;
+      case 'ProductName':
+        return piece.name;
+      case 'GrossWt':
+        return '${InventoryCatalog.grams(piece.milligrams)} g';
+      case 'NetWt':
+        return piece.netMilligrams == null ? '' : '${InventoryCatalog.grams(piece.netMilligrams!)} g';
+      case 'RFIDCode':
+        return piece.rfid ?? piece.epc ?? '';
+      default:
+        return '';
+    }
+  }
+
+  String _issueValue(Map<String, dynamic> item, String key) {
+    final value = '${item[key] ?? ''}'.trim();
+    if (key == 'GrossWt' || key == 'NetWt') return value.isEmpty ? '' : '$value g';
+    return value;
+  }
+
   Widget _pieceRow(InventoryPiece piece) {
     final on = _selected.contains(piece.id);
+    final columns = _lineColumns;
     return CheckboxListTile(
       contentPadding: EdgeInsets.zero,
       value: on,
       activeColor: const Color(0xFF8A682C),
-      onChanged: (_) => setState(() {
-        if (on) {
-          _selected.remove(piece.id);
-        } else {
-          _selected.add(piece.id);
-        }
-      }),
-      title: Text('${piece.id} · ${piece.name}', style: _text(size: 13, weight: FontWeight.w600)),
-      subtitle: Text('${InventoryCatalog.grams(piece.milligrams)} g', style: _text(size: 12, color: _muted)),
+      controlAffinity: ListTileControlAffinity.leading,
+      onChanged: _showTick
+          ? (_) => setState(() {
+                if (on) {
+                  _selected.remove(piece.id);
+                } else {
+                  _selected.add(piece.id);
+                }
+              })
+          : null,
+      title: Text(
+        columns.isEmpty ? '${piece.id} · ${piece.name}' : columns.map((control) => _pieceValue(piece, control.key)).where((value) => value.isNotEmpty).take(2).join(' · '),
+        style: _text(size: 13, weight: FontWeight.w600),
+      ),
+      subtitle: Text(
+        columns.isEmpty
+            ? '${InventoryCatalog.grams(piece.milligrams)} g'
+            : [
+                for (final control in columns.skip(2))
+                  if (_pieceValue(piece, control.key).isNotEmpty) '${control.label}: ${_pieceValue(piece, control.key)}',
+              ].join('  '),
+        style: _text(size: 12, color: _muted),
+      ),
     );
   }
 
   Widget _issueRow(Map<String, dynamic> item) {
     final code = '${item['ItemCode'] ?? ''}'.trim();
     final on = _returned.contains(code);
+    final columns = _lineColumns;
     return CheckboxListTile(
       contentPadding: EdgeInsets.zero,
       value: on,
       activeColor: const Color(0xFF8A682C),
-      onChanged: (_) => setState(() {
-        if (on) {
-          _returned.remove(code);
-        } else {
-          _returned.add(code);
-        }
-      }),
-      title: Text('$code · ${item['ProductName'] ?? ''}', style: _text(size: 13, weight: FontWeight.w600)),
-      subtitle: Text('${item['GrossWt'] ?? ''} g', style: _text(size: 12, color: _muted)),
+      onChanged: _showTick
+          ? (_) => setState(() {
+                if (on) {
+                  _returned.remove(code);
+                } else {
+                  _returned.add(code);
+                }
+              })
+          : null,
+      title: Text(
+        columns.isEmpty ? '$code · ${item['ProductName'] ?? ''}' : columns.map((control) => _issueValue(item, control.key)).where((value) => value.isNotEmpty).take(2).join(' · '),
+        style: _text(size: 13, weight: FontWeight.w600),
+      ),
+      subtitle: Text(
+        columns.isEmpty
+            ? '${item['GrossWt'] ?? ''} g'
+            : [
+                for (final control in columns.skip(2))
+                  if (_issueValue(item, control.key).isNotEmpty) '${control.label}: ${_issueValue(item, control.key)}',
+              ].join('  '),
+        style: _text(size: 12, color: _muted),
+      ),
     );
   }
 
   Widget _footer() {
     final count = widget.incoming ? _returned.length : _selected.length;
+    final buttons = _place('button');
+    if (buttons.isEmpty) return const SizedBox.shrink();
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
       decoration: const BoxDecoration(
@@ -365,38 +605,53 @@ class _SamplePageState extends State<SamplePage> {
       ),
       child: Row(
         children: [
-          Expanded(
-            child: FilledButton.icon(
-              onPressed: _saving ? null : _toggleScan,
-              icon: Icon(_scanning ? Icons.pause : Icons.crop_free, size: 18),
-              label: Text(_scanning ? AppStrings.pause : AppStrings.scan),
-              style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFFEEE5D1),
-                foregroundColor: const Color(0xFF85652C),
-                minimumSize: const Size.fromHeight(52),
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: FilledButton(
-              onPressed: count == 0 || _saving ? null : _save,
-              style: FilledButton.styleFrom(
-                backgroundColor: _ink,
-                foregroundColor: AppColors.white,
-                minimumSize: const Size.fromHeight(52),
-              ),
-              child: Text(widget.incoming ? AppStrings.sampleIn : AppStrings.sampleOut),
-            ),
-          ),
+          for (var index = 0; index < buttons.length; index++) ...[
+            if (index > 0) const SizedBox(width: 8),
+            Expanded(child: _actionButton(buttons[index], count)),
+          ],
         ],
       ),
     );
   }
 
-  InputDecoration _field(String label) {
+  Widget _actionButton(PageControl control, int count) {
+    switch (control.key) {
+      case 'records':
+        return OutlinedButton(
+          onPressed: _showRecords,
+          style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52), foregroundColor: _ink),
+          child: Text(control.label),
+        );
+      case 'save':
+        return FilledButton(
+          onPressed: count == 0 || _saving ? null : _save,
+          style: FilledButton.styleFrom(
+            backgroundColor: _ink,
+            foregroundColor: AppColors.white,
+            minimumSize: const Size.fromHeight(52),
+          ),
+          child: Text(_saving ? 'Saving' : control.label),
+        );
+      case 'scan':
+        return FilledButton.icon(
+          onPressed: _saving ? null : _toggleScan,
+          icon: Icon(_scanning ? Icons.pause : Icons.crop_free, size: 18),
+          label: Text(_scanning ? AppStrings.pause : control.label),
+          style: FilledButton.styleFrom(
+            backgroundColor: const Color(0xFFEEE5D1),
+            foregroundColor: const Color(0xFF85652C),
+            minimumSize: const Size.fromHeight(52),
+          ),
+        );
+      default:
+        return const SizedBox.shrink();
+    }
+  }
+
+  InputDecoration _field(String label, [String hint = '']) {
     return InputDecoration(
       labelText: label,
+      hintText: hint.isEmpty ? null : hint,
       filled: true,
       fillColor: AppColors.white,
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
@@ -405,16 +660,26 @@ class _SamplePageState extends State<SamplePage> {
 }
 
 class _RecordList extends StatefulWidget {
-  const _RecordList({required this.api, required this.incoming});
+  const _RecordList({
+    required this.api,
+    required this.incoming,
+    required this.title,
+    required this.columns,
+    required this.search,
+  });
 
   final SampleApi api;
   final bool incoming;
+  final String title;
+  final List<PageControl> columns;
+  final PageControl? search;
 
   @override
   State<_RecordList> createState() => _RecordListState();
 }
 
 class _RecordListState extends State<_RecordList> {
+  final _query = TextEditingController();
   var _loading = true;
   String? _error;
   List<SampleOutRecord> _outs = const [];
@@ -424,6 +689,12 @@ class _RecordListState extends State<_RecordList> {
   void initState() {
     super.initState();
     unawaited(_load());
+  }
+
+  @override
+  void dispose() {
+    _query.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -439,8 +710,15 @@ class _RecordListState extends State<_RecordList> {
     if (mounted) setState(() => _loading = false);
   }
 
+  bool _hit(String haystack) {
+    final needle = _query.text.trim().toLowerCase();
+    if (needle.isEmpty) return true;
+    return haystack.toLowerCase().contains(needle);
+  }
+
   @override
   Widget build(BuildContext context) {
+    final search = widget.search;
     return SizedBox(
       height: MediaQuery.sizeOf(context).height * 0.7,
       child: Padding(
@@ -451,25 +729,76 @@ class _RecordListState extends State<_RecordList> {
                 ? Text(_error!, style: _text(size: 13, color: const Color(0xFF964A32)))
                 : ListView(
                     children: [
-                      Text(AppStrings.sampleList, style: _text(size: 18, weight: FontWeight.w700)),
+                      Text(widget.title, style: _text(size: 18, weight: FontWeight.w700)),
+                      if (search != null) ...[
+                        const SizedBox(height: 10),
+                        TextField(
+                          controller: _query,
+                          decoration: InputDecoration(
+                            labelText: search.label,
+                            hintText: search.placeholder.isEmpty ? null : search.placeholder,
+                            filled: true,
+                            fillColor: AppColors.white,
+                            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                          ),
+                          onChanged: (_) => setState(() {}),
+                        ),
+                      ],
                       const SizedBox(height: 10),
                       if (widget.incoming)
                         for (final record in _ins)
-                          ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            title: Text('${record.itemCode} · ${record.name}', style: _text(size: 13, weight: FontWeight.w600)),
-                            subtitle: Text('${record.sampleOutNo} · ${record.customerName}', style: _text(size: 12, color: const Color(0xFF6D6B66))),
-                          )
+                          if (_hit('${record.itemCode} ${record.name} ${record.sampleOutNo} ${record.customerName}'))
+                            _recordTile(_inValues(record))
                       else
                         for (final record in _outs)
-                          ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            title: Text('${record.number} · ${record.customerName}', style: _text(size: 13, weight: FontWeight.w600)),
-                            subtitle: Text('${record.items.length} ${AppStrings.pieces} · ${record.date}', style: _text(size: 12, color: const Color(0xFF6D6B66))),
-                          ),
+                          if (_hit('${record.number} ${record.customerName} ${record.description} ${record.status}'))
+                            _recordTile(_outValues(record)),
                     ],
                   ),
       ),
+    );
+  }
+
+  Map<String, String> _outValues(SampleOutRecord record) {
+    return {
+      'SampleOutNo': record.number,
+      'CustomerName': record.customerName,
+      'Date': record.date,
+      'ReturnDate': record.returnDate,
+      'Description': record.description,
+      'SampleStatus': record.status,
+      'Pieces': '${record.items.length}',
+    };
+  }
+
+  Map<String, String> _inValues(SampleInRecord record) {
+    return {
+      'ItemCode': record.itemCode,
+      'ProductName': record.name,
+      'SampleOutNo': record.sampleOutNo,
+      'CustomerName': record.customerName,
+      'SampleInDate': record.date,
+      'GrossWt': record.gross,
+    };
+  }
+
+  Widget _recordTile(Map<String, String> values) {
+    final columns = widget.columns;
+    if (columns.isEmpty) {
+      final head = values.values.where((value) => value.isNotEmpty).take(2).join(' · ');
+      return ListTile(
+        contentPadding: EdgeInsets.zero,
+        title: Text(head, style: _text(size: 13, weight: FontWeight.w600)),
+      );
+    }
+    final shown = [
+      for (final control in columns)
+        if ((values[control.key] ?? '').isNotEmpty) '${control.label}: ${values[control.key]}',
+    ];
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      title: Text(shown.isEmpty ? '' : shown.first, style: _text(size: 13, weight: FontWeight.w600)),
+      subtitle: Text(shown.skip(1).join('\n'), style: _text(size: 12, color: const Color(0xFF6D6B66))),
     );
   }
 }

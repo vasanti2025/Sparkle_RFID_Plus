@@ -56,47 +56,57 @@ class QuotationRemoteDataSource {
     final parts = name.trim().split(RegExp(r'\s+'));
     final first = parts.first;
     final last = parts.length > 1 ? parts.sublist(1).join(' ') : '';
-    final body = await _api.post(AppConstants.addCustomer, {
-      'FirstName': first,
-      'MiddleName': '',
-      'LastName': last,
-      'Email': email,
-      'CustomerLoginId': email,
-      'Password': '',
-      'Gender': '',
-      'CustomerSlabId': 0,
-      'CreditPeriodId': 0,
-      'RateOfInterestId': 0,
-      'Mobile': mobile,
-      'OnlineStatus': 'Active',
-      'DateOfBirth': '',
-      'AdvanceAmount': '0',
-      'BalanceAmount': '0',
-      'CurrAddStreet': street,
-      'Area': '',
-      'PerAddTown': '',
-      'City': city,
-      'CurrAddState': state,
-      'CurrAddPincode': '',
-      'PerAddStreet': '',
-      'PerAddState': '',
-      'PerAddPincode': '',
-      'Country': country,
-      'PerAddCountry': '',
-      'AadharNo': '',
-      'Discount': '0',
-      'CreditPeriod': '0',
-      'PanNo': pan,
-      'FineGold': '0',
-      'FineSilver': '0',
-      'GstNo': gst,
-      'ClientCode': clientCode,
-      if (branchId > 0) 'BranchId': branchId,
-      'VendorId': 0,
-      'Remark': '',
-      'AddToVendor': false,
-      'Id': 0,
-    });
+    if (AppSession.token.isEmpty) {
+      throw const ServerException('Sign in to add a customer');
+    }
+    final body = await _api.post(
+      AppConstants.addCustomer,
+      {
+        'FirstName': first,
+        'MiddleName': '',
+        'LastName': last,
+        'Email': email,
+        'CustomerLoginId': email,
+        'Password': '',
+        'Gender': '',
+        'CustomerSlabId': 0,
+        'CreditPeriodId': 0,
+        'RateOfInterestId': 0,
+        'Mobile': mobile,
+        'OnlineStatus': 'Active',
+        'DateOfBirth': '',
+        'AdvanceAmount': '0',
+        'BalanceAmount': '0',
+        'CurrAddStreet': street,
+        'Area': '',
+        'PerAddTown': '',
+        'City': city,
+        'CurrAddState': state,
+        'CurrAddPincode': '',
+        'PerAddStreet': '',
+        'PerAddState': '',
+        'PerAddPincode': '',
+        'Country': country,
+        'PerAddCountry': '',
+        'AadharNo': '',
+        'Discount': '0',
+        'CreditPeriod': '0',
+        'PanNo': pan,
+        'FineGold': '0',
+        'FineSilver': '0',
+        'GstNo': gst,
+        'ClientCode': clientCode,
+        'BranchId': branchId,
+        'VendorId': 0,
+        'Remark': '',
+        'AddToVendor': false,
+        'Id': 0,
+      },
+      baseUrl: AppConstants.qaBaseUrl,
+    );
+    if (body is Map && body['StatusType'] == false) {
+      throw ServerException('${body['Message'] ?? 'Customer could not be added'}');
+    }
     if (body is Map) {
       final message = '${body['Message'] ?? body['message'] ?? ''}'.trim();
       final lower = message.toLowerCase();
@@ -104,7 +114,16 @@ class QuotationRemoteDataSource {
         throw ServerException(message);
       }
     }
-    return CustomerRecord(id: 0, name: name.trim(), mobile: mobile, email: email);
+    return CustomerRecord(id: _createdId(body), name: name.trim(), mobile: mobile, email: email);
+  }
+
+  int _createdId(dynamic body) {
+    if (body is! Map) return 0;
+    final direct = _int(body['Id'] ?? body['CustomerId']);
+    if (direct > 0) return direct;
+    final nested = body['Data'] ?? body['data'] ?? body['Customer'];
+    if (nested is Map) return _int(nested['Id'] ?? nested['CustomerId']);
+    return 0;
   }
 
   Future<List<({int id, String name})>> loadBranches(String clientCode) async {

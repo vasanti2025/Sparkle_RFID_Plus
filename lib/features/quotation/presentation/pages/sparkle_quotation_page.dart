@@ -10,6 +10,7 @@ import '../../../../core/di/injection.dart';
 import '../../../../core/rfid/rfid_service.dart';
 import '../../../../core/session/app_session.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/sheet_inset.dart';
 import '../../../../core/utils/result.dart';
 import '../../domain/entities/customer_record.dart';
 import '../../domain/entities/quotation_detail.dart';
@@ -1064,13 +1065,13 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
     final selected = await showModalBottomSheet<CustomerRecord>(
       context: context,
       isScrollControlled: true,
-      builder: (context) => oqDirection(_CustomerSheet(
+      builder: (context) => SheetInset(child: oqDirection(_CustomerSheet(
         index: _customers,
         clientCode: _clientCode,
         onCreated: (record) {
           setState(() => _customers = _customers.add(record));
         },
-      )),
+      ))),
     );
     if (selected != null) setState(() => _customer = selected);
   }
@@ -1085,7 +1086,8 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
       context: context,
       isScrollControlled: true,
       builder: (context) {
-        return StatefulBuilder(
+        return SheetInset(
+          child: StatefulBuilder(
           builder: (context, setSheet) {
             return oqDirection(Padding(
               padding: EdgeInsets.fromLTRB(20, 16, 20, 16 + MediaQuery.viewInsetsOf(context).bottom),
@@ -1149,6 +1151,7 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
               ),
             ));
           },
+          ),
         );
       },
     );
@@ -1177,7 +1180,7 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
       context: context,
       isScrollControlled: true,
       builder: (context) {
-        return oqDirection(Padding(
+        return SheetInset(child: oqDirection(Padding(
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -1215,7 +1218,7 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
               ),
             ],
           ),
-        ));
+        )));
       },
     );
   }

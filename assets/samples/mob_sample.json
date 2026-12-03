@@ -1,0 +1,85 @@
+[
+  {
+    "Modules": [
+      {
+        "PageName": "mob_sample_out",
+        "PageDisplayName": "Sample Out",
+        "PagePermission": "enable",
+        "Create": true,
+        "Edit": true,
+        "Delete": true,
+        "Full": true,
+        "isMobView": true,
+        "PageId": 128,
+        "PageControls": [
+          {"Id": 128001, "key": "customerName", "label": "Customer Name", "placeholder": "Search customer", "priority": 1, "type": "inputselect", "visibility": "ReadWrite", "place": "top"},
+          {"Id": 128002, "key": "ReturnDate", "label": "Return Date", "placeholder": "Date", "priority": 2, "type": "date", "visibility": "ReadWrite", "place": "top"},
+          {"Id": 128003, "key": "Description", "label": "Description", "placeholder": "Enter description", "priority": 3, "type": "input", "visibility": "ReadWrite", "place": "top"},
+
+          {"Id": 128010, "key": "ItemCode", "label": "Item Code / RFID", "placeholder": "Scan or search item", "priority": 1, "type": "inputselect", "visibility": "ReadWrite", "place": "lookup"},
+          {"Id": 128011, "key": "scan", "label": "Scan", "placeholder": "", "priority": 2, "type": "button", "visibility": "ReadWrite", "place": "lookup"},
+
+          {"Id": 128020, "key": "select", "label": "Select", "placeholder": "", "priority": 1, "type": "checkbox", "visibility": "ReadWrite", "place": "list"},
+          {"Id": 128021, "key": "ItemCode", "label": "Item Code", "placeholder": "", "priority": 2, "type": "input", "visibility": "ReadOnly", "place": "list"},
+          {"Id": 128022, "key": "ProductName", "label": "Product", "placeholder": "", "priority": 3, "type": "input", "visibility": "ReadOnly", "place": "list"},
+          {"Id": 128023, "key": "GrossWt", "label": "Gross Wt", "placeholder": "", "priority": 4, "type": "number", "visibility": "ReadOnly", "place": "list"},
+          {"Id": 128024, "key": "NetWt", "label": "Net Wt", "placeholder": "", "priority": 5, "type": "number", "visibility": "ReadOnly", "place": "list"},
+          {"Id": 128025, "key": "RFIDCode", "label": "RFID", "placeholder": "", "priority": 6, "type": "input", "visibility": "ReadOnly", "place": "list"},
+
+          {"Id": 128030, "key": "selectedCount", "label": "Selected Pieces", "placeholder": "", "priority": 1, "type": "number", "visibility": "ReadOnly", "place": "summary"},
+
+          {"Id": 128040, "key": "records", "label": "Saved records", "placeholder": "", "priority": 1, "type": "button", "visibility": "ReadWrite", "place": "button"},
+          {"Id": 128041, "key": "save", "label": "Sample out", "placeholder": "", "priority": 2, "type": "button", "visibility": "ReadWrite", "place": "button"},
+
+          {"Id": 128050, "key": "search", "label": "Search", "placeholder": "Sample out no or customer", "priority": 1, "type": "input", "visibility": "ReadWrite", "place": "samplelist"},
+          {"Id": 128051, "key": "SampleOutNo", "label": "Sample Out No", "placeholder": "", "priority": 2, "type": "input", "visibility": "ReadOnly", "place": "samplelist"},
+          {"Id": 128052, "key": "CustomerName", "label": "Customer Name", "placeholder": "", "priority": 3, "type": "input", "visibility": "ReadOnly", "place": "samplelist"},
+          {"Id": 128053, "key": "Date", "label": "Date", "placeholder": "", "priority": 4, "type": "date", "visibility": "ReadOnly", "place": "samplelist"},
+          {"Id": 128054, "key": "ReturnDate", "label": "Return Date", "placeholder": "", "priority": 5, "type": "date", "visibility": "ReadOnly", "place": "samplelist"},
+          {"Id": 128055, "key": "Description", "label": "Description", "placeholder": "", "priority": 6, "type": "input", "visibility": "ReadOnly", "place": "samplelist"},
+          {"Id": 128056, "key": "SampleStatus", "label": "Status", "placeholder": "", "priority": 7, "type": "input", "visibility": "ReadOnly", "place": "samplelist"},
+          {"Id": 128057, "key": "Pieces", "label": "Pieces", "placeholder": "", "priority": 8, "type": "number", "visibility": "ReadOnly", "place": "samplelist"}
+        ]
+      },
+      {
+        "PageName": "mob_sample_in",
+        "PageDisplayName": "Sample In",
+        "PagePermission": "enable",
+        "Create": true,
+        "Edit": true,
+        "Delete": true,
+        "Full": true,
+        "isMobView": true,
+        "PageId": 129,
+        "PageControls": [
+          {"Id": 129001, "key": "SampleOutNo", "label": "Sample Out", "placeholder": "Choose a sample out", "priority": 1, "type": "dropdown", "visibility": "ReadWrite", "place": "top"},
+          {"Id": 129002, "key": "CustomerName", "label": "Customer Name", "placeholder": "", "priority": 2, "type": "input", "visibility": "ReadOnly", "place": "top"},
+          {"Id": 129003, "key": "SampleInDate", "label": "Sample In Date", "placeholder": "Date", "priority": 3, "type": "date", "visibility": "ReadWrite", "place": "top"},
+
+          {"Id": 129010, "key": "ItemCode", "label": "Item Code / RFID", "placeholder": "Scan item", "priority": 1, "type": "inputselect", "visibility": "ReadWrite", "place": "lookup"},
+          {"Id": 129011, "key": "scan", "label": "Scan", "placeholder": "", "priority": 2, "type": "button", "visibility": "ReadWrite", "place": "lookup"},
+
+          {"Id": 129020, "key": "returned", "label": "Return", "placeholder": "", "priority": 1, "type": "checkbox", "visibility": "ReadWrite", "place": "list"},
+          {"Id": 129021, "key": "ItemCode", "label": "Item Code", "placeholder": "", "priority": 2, "type": "input", "visibility": "ReadOnly", "place": "list"},
+          {"Id": 129022, "key": "ProductName", "label": "Product", "placeholder": "", "priority": 3, "type": "input", "visibility": "ReadOnly", "place": "list"},
+          {"Id": 129023, "key": "GrossWt", "label": "Gross Wt", "placeholder": "", "priority": 4, "type": "number", "visibility": "ReadOnly", "place": "list"},
+          {"Id": 129024, "key": "NetWt", "label": "Net Wt", "placeholder": "", "priority": 5, "type": "number", "visibility": "ReadOnly", "place": "list"},
+          {"Id": 129025, "key": "RFIDCode", "label": "RFID", "placeholder": "", "priority": 6, "type": "input", "visibility": "ReadOnly", "place": "list"},
+
+          {"Id": 129030, "key": "returnedCount", "label": "Returned Pieces", "placeholder": "", "priority": 1, "type": "number", "visibility": "ReadOnly", "place": "summary"},
+
+          {"Id": 129040, "key": "records", "label": "Saved records", "placeholder": "", "priority": 1, "type": "button", "visibility": "ReadWrite", "place": "button"},
+          {"Id": 129041, "key": "save", "label": "Sample in", "placeholder": "", "priority": 2, "type": "button", "visibility": "ReadWrite", "place": "button"},
+
+          {"Id": 129050, "key": "search", "label": "Search", "placeholder": "Item code or customer", "priority": 1, "type": "input", "visibility": "ReadWrite", "place": "samplelist"},
+          {"Id": 129051, "key": "ItemCode", "label": "Item Code", "placeholder": "", "priority": 2, "type": "input", "visibility": "ReadOnly", "place": "samplelist"},
+          {"Id": 129052, "key": "ProductName", "label": "Product", "placeholder": "", "priority": 3, "type": "input", "visibility": "ReadOnly", "place": "samplelist"},
+          {"Id": 129053, "key": "SampleOutNo", "label": "Sample Out No", "placeholder": "", "priority": 4, "type": "input", "visibility": "ReadOnly", "place": "samplelist"},
+          {"Id": 129054, "key": "CustomerName", "label": "Customer Name", "placeholder": "", "priority": 5, "type": "input", "visibility": "ReadOnly", "place": "samplelist"},
+          {"Id": 129055, "key": "SampleInDate", "label": "Sample In Date", "placeholder": "", "priority": 6, "type": "date", "visibility": "ReadOnly", "place": "samplelist"},
+          {"Id": 129056, "key": "GrossWt", "label": "Gross Wt", "placeholder": "", "priority": 7, "type": "number", "visibility": "ReadOnly", "place": "samplelist"}
+        ]
+      }
+    ]
+  }
+]

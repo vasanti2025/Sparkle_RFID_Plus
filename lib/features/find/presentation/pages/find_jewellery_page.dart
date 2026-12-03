@@ -7,6 +7,7 @@ import '../../../../core/constants/app_strings.dart';
 import '../../../../core/rfid/rfid_service.dart';
 import '../../../../core/rfid/scan_sound.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/sheet_inset.dart';
 import '../../../inventory/data/inventory_stock.dart';
 
 enum _FindStep { ask, searching, verify }
@@ -20,7 +21,7 @@ Future<void> showFindJewellery(BuildContext context) {
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(23)),
     ),
-    builder: (context) => const _FindJewellerySheet(),
+    builder: (context) => const SheetInset(child: _FindJewellerySheet()),
   );
 }
 

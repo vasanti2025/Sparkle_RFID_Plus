@@ -96,6 +96,8 @@ flutter:
   assets:
     - assets/branding/
     - assets/dummy/delivery_challan.json
+    - assets/invoice/invoice_entry_new.json
+    - assets/samples/mob_sample.json
     - assets/mobile_face_net.tflite
 
   fonts:

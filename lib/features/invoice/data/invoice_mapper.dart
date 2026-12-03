@@ -1,0 +1,208 @@
+import 'dart:convert';
+
+import '../domain/invoice_calc.dart';
+import '../domain/invoice_form.dart';
+
+List<Map<String, dynamic>> invoiceRows(dynamic body) {
+  if (body is List) {
+    return [for (final row in body) if (row is Map) Map<String, dynamic>.from(row)];
+  }
+  if (body is Map) {
+    for (final key in const ['data', 'Data', 'items', 'Items', 'Result', 'result', 'Invoice']) {
+      final nested = body[key];
+      if (nested is List || nested is Map) {
+        final rows = invoiceRows(nested);
+        if (rows.isNotEmpty) return rows;
+      }
+    }
+    if (body['InvoiceNo'] != null || body['Id'] != null || body['InvoiceItem'] != null) {
+      return [Map<String, dynamic>.from(body)];
+    }
+  }
+  return const [];
+}
+
+/// Invoice list rows, including a list nested under an unknown key.
+List<Map<String, dynamic>> invoiceListRows(dynamic body) {
+  final lists = <List<Map<String, dynamic>>>[];
+  _gatherInvoiceLists(body, lists, 0);
+  for (final rows in lists) {
+    if (rows.any(_hasInvoiceNo)) return rows;
+  }
+  if (lists.isNotEmpty) return lists.first;
+  return invoiceRows(body);
+}
+
+void _gatherInvoiceLists(dynamic body, List<List<Map<String, dynamic>>> lists, int depth) {
+  if (body == null || depth > 5) return;
+  if (body is String) {
+    final text = body.trim();
+    if (!text.startsWith('{') && !text.startsWith('[')) return;
+    try {
+      _gatherInvoiceLists(jsonDecode(text), lists, depth + 1);
+    } catch (_) {}
+    return;
+  }
+  if (body is List) {
+    final maps = [for (final row in body) if (row is Map) Map<String, dynamic>.from(row)];
+    if (maps.isNotEmpty) {
+      lists.add(maps);
+      return;
+    }
+    for (final row in body) {
+      _gatherInvoiceLists(row, lists, depth + 1);
+    }
+    return;
+  }
+  if (body is Map) {
+    for (final value in body.values) {
+      _gatherInvoiceLists(value, lists, depth + 1);
+    }
+  }
+}
+
+bool _hasInvoiceNo(Map<String, dynamic> row) {
+  return row['InvoiceNo'] != null || row['invoiceNo'] != null || row['InvoiceNumber'] != null || row['InvoiceId'] != null;
+}
+
+InvoiceForm invoiceFormFromApi(Map<String, dynamic> row) {
+  final form = InvoiceForm();
+  form.source = Map<String, dynamic>.from(row);
+  form.id = _int(row['Id'] ?? row['InvoiceId']);
+  form.invoiceNumber = _text(row['InvoiceNo'] ?? row['invoiceNumber']);
+  form.customerId = _int(row['CustomerId']);
+  form.customerName = _text(row['CustomerName'] ?? row['customerName']);
+  form.mobile = _text(row['Mobile']);
+  form.customerPan = _text(row['PanNo'] ?? row['PAN']);
+  form.customerState = _text(row['CustomerState'] ?? row['State']);
+  form.branchId = _int(row['BranchId']);
+  form.branchName = _text(row['BranchName']);
+  form.branchState = _text(row['BranchState']);
+  form.soldBy = _text(row['SoldBy']);
+  form.gstCheckbox = _bool(row['GSTApplied'] ?? row['gstCheckbox'], fallback: true);
+  form.gstCheckboxConfirm = _bool(row['gstCheckboxConfirm'], fallback: form.gstCheckbox);
+  form.courierCharge = _num(row['CourierCharge']);
+  form.gstDiscout = _num(row['gstDiscout']);
+  form.discountPercent = _num(row['discountPercent']);
+  form.manualRODiscountAmount = _num(row['ManualRODiscountAmount']);
+  form.advanceamount = _num(row['advanceamount'] ?? row['AdvanceAmount']);
+  form.totalFineGold = _num(row['TotalFineGold'] ?? row['FineGold']);
+  form.quotationId = _int(row['QuotationId']);
+  form.quotationNo = _text(row['QuotationNo']);
+  form.taxPercent = _num(row['TaxAmount']) == 0 ? 3 : _num(row['TaxAmount']);
+  form.taxName = _text(row['TaxName']).isEmpty ? 'GST' : _text(row['TaxName']);
+  final items = row['InvoiceItem'] ?? row['skus'];
+  if (items is List) {
+    for (final item in items) {
+      if (item is Map) form.skus.add(skuFromApi(Map<String, dynamic>.from(item)));
+    }
+  }
+  final payments = row['Payments'] ?? row['paymentTypes'];
+  if (payments is List) {
+    for (final payment in payments) {
+      if (payment is Map) {
+        final parsed = paymentFromApi(Map<String, dynamic>.from(payment));
+        if (parsed.mode == 'Advance Used') form.previousAdvanceUsed += parsed.amount;
+        form.payments.add(parsed);
+      }
+    }
+  }
+  form.recalculate();
+  return form;
+}
+
+InvoiceSku skuFromApi(Map<String, dynamic> row) {
+  final sku = InvoiceSku();
+  sku.id = _int(row['Id']);
+  sku.labelledStockId = _int(row['LabelledStockId'] ?? row['Id']);
+  sku.itemCode = _text(row['ItemCode']);
+  sku.stockKeepingUnit = _text(row['StockKeepingUnit'] ?? row['SKU'] ?? row['SKUName']);
+  sku.skuId = _int(row['SKUId']);
+  sku.categoryId = _int(row['CategoryId']);
+  sku.categoryName = _text(row['CategoryName']);
+  sku.productId = _int(row['ProductId']);
+  sku.productName = _text(row['ProductName']);
+  sku.designId = _int(row['DesignId']);
+  sku.designName = _text(row['DesignName']);
+  sku.purityId = _int(row['PurityId']);
+  sku.purityName = _text(row['PurityName']);
+  sku.grossWt = _num(row['GrossWt'] ?? row['GrossWeight']);
+  sku.netWt = _num(row['NetWt'] ?? row['NetWeight']);
+  sku.stoneWt = _num(row['StoneWt'] ?? row['TotalStoneWeight']);
+  sku.stonePieces = _int(row['StonePieces'] ?? row['TotalStonePieces']);
+  sku.stoneAmount = _num(row['StoneAmount'] ?? row['TotalStoneAmount']);
+  sku.diamondWeight = _num(row['DiamondWeight'] ?? row['TotalDiamondWeight']);
+  sku.diamondPieces = _int(row['DiamondPieces']);
+  sku.diamondAmount = _num(row['DiamondAmount'] ?? row['TotalDiamondAmount']);
+  sku.metalRate = _num(row['MetalRate'] ?? row['Rate']);
+  sku.finePercent = _num(row['FinePercent']);
+  sku.makingPercent = _num(row['MakingPercent'] ?? row['MakingPercentage']);
+  sku.makingPerGram = _num(row['MakingPerGram']);
+  sku.makingFixedAmt = _num(row['MakingFixedAmt']);
+  sku.makingFixedWastage = _num(row['MakingFixedWastage']);
+  sku.qty = _num(row['Qty'] ?? row['Pieces']) == 0 ? 1 : _num(row['Qty'] ?? row['Pieces']);
+  sku.mrp = _num(row['MRP']);
+  sku.isMrpTaxInclusive = _bool(row['IsMrpTaxInclusive'], fallback: false);
+  sku.hallmarkAmount = _num(row['HallmarkAmount'] ?? row['Hallmark']);
+  sku.rateCut = _bool(row['RateCut'], fallback: sku.metalRate > 0);
+  sku.oldGoldPurchase = _bool(row['OldGoldPurchase'], fallback: false);
+  sku.amount = _num(row['Amount']);
+  sku.urdDescription = _text(row['URDDescription']);
+  sku.urdNo = _text(row['URDNo']);
+  sku.huidCode = _text(row['HUIDCode']);
+  sku.rfidCode = _text(row['RFIDCode']);
+  sku.soldBy = _text(row['soldBy'] ?? row['SoldBy']);
+  sku.challanId = _int(row['ChallanId']);
+  sku.repair = _text(row['BillType']) == 'repair';
+  sku.internalSale = _text(row['BillType']) == 'internalsale';
+  if (row['Stones'] is List) {
+    sku.stones = [for (final stone in row['Stones'] as List) if (stone is Map) Map<String, dynamic>.from(stone)];
+  }
+  if (row['Diamonds'] is List) {
+    sku.diamonds = [for (final stone in row['Diamonds'] as List) if (stone is Map) Map<String, dynamic>.from(stone)];
+  }
+  return sku;
+}
+
+InvoiceSku skuFromStock(Map<String, dynamic> row, {double metalRate = 0}) {
+  final sku = skuFromApi(row);
+  if (sku.metalRate <= 0) sku.metalRate = metalRate;
+  sku.rateCut = sku.metalRate > 0;
+  if (sku.labelledStockId == 0) sku.labelledStockId = _int(row['Id']);
+  return sku;
+}
+
+InvoicePayment paymentFromApi(Map<String, dynamic> row) {
+  final payment = InvoicePayment();
+  final mode = _text(row['PaymentModeType'] ?? row['mode']);
+  payment.mode = mode == 'UsedUrd' ? 'URD Adjust' : (mode.isEmpty ? 'Cash' : mode);
+  payment.amount = _num(row['Amount'] ?? row['amount']);
+  payment.status = _text(row['TransactionType'] ?? row['status']).isEmpty
+      ? 'received'
+      : _text(row['TransactionType'] ?? row['status']);
+  payment.description = _text(row['Description'] ?? row['description']);
+  payment.metalFinePaid = _num(row['MetalFinePaid']);
+  payment.metalCashRatePerGram = _num(row['MetalCashRatePerGram']);
+  payment.metalPurity = _text(row['MetalPurity']);
+  payment.advanceFrom = _text(row['advanceFrom']);
+  payment.creditNoteNo = _text(row['creditNoteNo']);
+  payment.bankId = _int(row['BankId'] ?? row['bankId']);
+  return payment;
+}
+
+double _num(Object? value) => double.tryParse('${value ?? ''}'.replaceAll(',', '')) ?? 0;
+
+int _int(Object? value) {
+  if (value is num) return value.toInt();
+  return int.tryParse('${value ?? ''}') ?? 0;
+}
+
+String _text(Object? value) => value?.toString().trim() ?? '';
+
+bool _bool(Object? value, {required bool fallback}) {
+  if (value is bool) return value;
+  final text = '${value ?? ''}'.toLowerCase();
+  if (text == 'true' || text == '1') return true;
+  if (text == 'false' || text == '0') return false;
+  return fallback;
+}

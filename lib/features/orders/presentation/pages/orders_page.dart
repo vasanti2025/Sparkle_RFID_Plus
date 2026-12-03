@@ -11,6 +11,7 @@ import '../../../../core/di/injection.dart';
 import '../../../../core/rfid/rfid_service.dart';
 import '../../../../core/session/app_session.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/sheet_inset.dart';
 import '../../../../core/utils/result.dart';
 import '../../../quotation/domain/entities/customer_record.dart';
 import '../../domain/order_math.dart';
@@ -1670,7 +1671,7 @@ class _OrdersPageState extends State<OrdersPage> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(23)),
       ),
       builder: (context) {
-        return oqDirection(Padding(
+        return SheetInset(child: oqDirection(Padding(
           padding: EdgeInsets.fromLTRB(22, 0, 22, 20 + MediaQuery.viewInsetsOf(context).bottom),
           child: SingleChildScrollView(
             child: Column(
@@ -1702,7 +1703,7 @@ class _OrdersPageState extends State<OrdersPage> {
               ],
             ),
           ),
-        ));
+        )));
       },
     );
   }

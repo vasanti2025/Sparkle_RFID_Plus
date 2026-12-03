@@ -9,6 +9,7 @@ import '../../../../core/di/injection.dart';
 import '../../../../core/rfid/rfid_service.dart';
 import '../../../../core/session/app_session.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/sheet_inset.dart';
 import '../../../../core/utils/result.dart';
 import '../../domain/entities/customer_record.dart';
 import '../../domain/entities/quotation_detail.dart';
@@ -325,7 +326,7 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
-      builder: (context) => oqDirection(
+      builder: (context) => SheetInset(child: oqDirection(
         _AddPieceSheet(
           clientCode: _clientCode,
           initialQuery: _lookup.text,
@@ -335,7 +336,7 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
             _useItem(item);
           },
         ),
-      ),
+      )),
     );
   }
 
@@ -1291,7 +1292,7 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
     final selected = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
-      builder: (context) => oqDirection(_CatalogPicker(title: field.label, choices: options)),
+      builder: (context) => SheetInset(child: oqDirection(_CatalogPicker(title: field.label, choices: options))),
     );
     if (selected == null || !mounted) return;
     controller.text = selected;
@@ -1311,7 +1312,7 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
     final selected = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
-      builder: (context) => oqDirection(_CatalogPicker(title: field.label, choices: options)),
+      builder: (context) => SheetInset(child: oqDirection(_CatalogPicker(title: field.label, choices: options))),
     );
     if (selected == null || !mounted) return;
     final match = _branches.where((branch) => branch.name == selected);
@@ -1395,7 +1396,7 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
     final selected = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
-      builder: (context) => oqDirection(_CatalogPicker(title: field.label, choices: choices)),
+      builder: (context) => SheetInset(child: oqDirection(_CatalogPicker(title: field.label, choices: choices))),
     );
     if (selected == null || !mounted) return;
     controller.text = selected;
@@ -1867,7 +1868,7 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
     final selected = await showModalBottomSheet<CustomerRecord>(
       context: context,
       isScrollControlled: true,
-      builder: (context) => oqDirection(_PosCustomerSheet(index: _customers)),
+      builder: (context) => SheetInset(child: oqDirection(_PosCustomerSheet(index: _customers))),
     );
     if (selected != null) {
       setState(() {

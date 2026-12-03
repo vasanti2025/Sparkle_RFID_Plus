@@ -12,6 +12,8 @@ import '../../../../core/rfid/scan_permissions.dart';
 import '../../../../core/session/app_session.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../../core/theme/screen_scale.dart';
+import '../../../../core/theme/sheet_inset.dart';
 import '../../../../core/utils/result.dart';
 import '../../../home/presentation/pages/home_page.dart';
 import 'face_capture_page.dart';
@@ -87,7 +89,7 @@ class _LoginPageState extends State<LoginPage> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(23)),
       ),
-      builder: (_) => const _ResetPasswordSheet(),
+      builder: (_) => const SheetInset(child: _ResetPasswordSheet()),
     );
   }
 
@@ -194,6 +196,8 @@ class _LoginPageState extends State<LoginPage> {
       color: AppColors.charcoal,
     );
 
+    final size = MediaQuery.sizeOf(context);
+    final large = isLargeScreen(size);
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: const SystemUiOverlayStyle(
         statusBarColor: Color(0x00000000),
@@ -206,11 +210,11 @@ class _LoginPageState extends State<LoginPage> {
         backgroundColor: AppColors.white,
         body: SafeArea(
           child: Align(
-            alignment: Alignment.topCenter,
+            alignment: large ? Alignment.center : Alignment.topCenter,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 480),
+              constraints: BoxConstraints(maxWidth: formMaxWidth(size)),
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(24, 24, 24, 24),
+                padding: EdgeInsets.fromLTRB(large ? 40 : 24, large ? 32 : 24, large ? 40 : 24, 24),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -220,8 +224,8 @@ class _LoginPageState extends State<LoginPage> {
                           borderRadius: BorderRadius.circular(14),
                           child: Image.asset(
                             AssetPaths.loginLogo,
-                            width: AppTypography.logoMark,
-                            height: AppTypography.logoMark,
+                            width: AppTypography.logoMark * (large ? screenTextScale(size) : 1),
+                            height: AppTypography.logoMark * (large ? screenTextScale(size) : 1),
                             fit: BoxFit.cover,
                           ),
                         ),

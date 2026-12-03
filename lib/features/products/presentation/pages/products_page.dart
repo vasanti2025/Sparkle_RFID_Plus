@@ -17,6 +17,7 @@ import '../../../../core/session/app_session.dart';
 import '../../../auth/domain/entities/user.dart';
 import '../../../inventory/data/inventory_stock.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/sheet_inset.dart';
 import '../../../desktop/presentation/pages/scan_to_desktop_page.dart';
 import '../../data/datasources/product_local_data_source.dart';
 import '../../data/product_csv.dart';
@@ -2320,7 +2321,8 @@ class _ProductsPageState extends State<ProductsPage> {
       isScrollControlled: true,
       backgroundColor: _surface,
       builder: (context) {
-        return Directionality(
+        return SheetInset(
+          child: Directionality(
           textDirection: featureDirection,
           child: Padding(
           padding: EdgeInsets.fromLTRB(
@@ -2339,6 +2341,7 @@ class _ProductsPageState extends State<ProductsPage> {
               ],
             ),
           ),
+        ),
         ),
         );
       },
@@ -2674,7 +2677,8 @@ class _ProductsPageState extends State<ProductsPage> {
       isScrollControlled: true,
       backgroundColor: _surface,
       builder: (context) {
-        return Directionality(
+        return SheetInset(
+          child: Directionality(
           textDirection: featureDirection,
           child: StatefulBuilder(
             builder: (context, setSheetState) {
@@ -2712,6 +2716,7 @@ class _ProductsPageState extends State<ProductsPage> {
                 ),
               );
             },
+          ),
           ),
         );
       },

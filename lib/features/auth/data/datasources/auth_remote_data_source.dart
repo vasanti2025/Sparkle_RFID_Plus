@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/constants/app_strings.dart';
 import '../../../../core/error/exceptions.dart';
+import '../../../../core/network/api_debug_log.dart';
 import '../../../../core/network/api_host.dart';
 import '../models/user_model.dart';
 
@@ -33,9 +34,17 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
   }) async {
     try {
       _dio.options.baseUrl = ApiHost.base;
+      final payload = {'username': username, 'password': password};
       final response = await _dio.post<dynamic>(
         AppConstants.loginPath,
-        data: {'username': username, 'password': password},
+        data: payload,
+      );
+      debugApiBox(
+        method: 'POST',
+        url: '${_dio.options.baseUrl}${AppConstants.loginPath}',
+        payload: payload,
+        status: response.statusCode,
+        response: response.data,
       );
       final data = response.data;
       if (data is Map<String, dynamic>) {
@@ -48,6 +57,14 @@ class AuthRemoteDataSourceImpl implements AuthRemoteDataSource {
     } on ServerException {
       rethrow;
     } on DioException catch (error) {
+      debugApiBox(
+        method: 'POST',
+        url: '${_dio.options.baseUrl}${AppConstants.loginPath}',
+        payload: {'username': username, 'password': password},
+        status: error.response?.statusCode,
+        response: error.response?.data,
+        error: error.message,
+      );
       throw _fromDio(error);
     }
   }

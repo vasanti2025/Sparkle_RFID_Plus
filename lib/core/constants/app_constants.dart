@@ -5,6 +5,7 @@ abstract final class AppConstants {
   static const qaBaseUrl = 'https://qa-rfid-api.sparklerfid.net';
 
   static const getAllCustomers = '/api/ClientOnboarding/GetAllCustomer';
+  static const getAllTaxMasterNew = '/api/ClientOnboarding/GetAllTaxMasterNew';
   static const addCustomer = '/api/ClientOnboarding/AddCustomer';
   static const getAllBranchMaster = '/api/ClientOnboarding/GetAllBranchMaster';
   static const getAllLabeledStock = '/api/ProductMaster/GetAllLabeledStock';
@@ -21,13 +22,31 @@ abstract final class AppConstants {
       '/api/RoleManagement/GetAllUserPermissions-Optimized';
 
   static const quotationPageName = 'mob_quotation';
+  static const invoicePageName = 'mob_invoice';
   static const orderPageName = 'mob_order';
 
   static const deliveryPageName = 'mob_delivery_chalan';
+  static const sampleOutPageName = 'mob_sample_out';
+  static const sampleInPageName = 'mob_sample_in';
   static const getAllDeliveryChallan = '/api/Invoice/GetAllDeliveryChallan';
   static const addDeliveryChallan = '/api/Invoice/AddDeliveryChallan';
   static const updateDeliveryChallan = '/api/Invoice/UpdateDeliveryChallan';
   static const lastChallanNo = '/api/Invoice/GetLastChallanNo';
+  static const addInvoiceNew = '/api/Invoice/AddInvoiceNew';
+  static const updateInvoice = '/api/Invoice/UpdateInvoice';
+  static const getInvoiceById = '/api/Invoice/GetInvoiceById';
+  static const getAllInvoice = '/api/Invoice/GetAllInvoice';
+  static const getAllAssignCoupons = '/api/Invoice/GetAllAssignCoupons';
+  static const getAllOffer = '/api/Master/GetAllOffer';
+  static const lastInvoiceNo = '/api/Invoice/LastInvoiceNo';
+  static const lastInvoiceNoNew = '/api/Invoice/LastInvoiceNoNew';
+  static const deleteInvoice = '/api/Invoice/DeleteInvoice';
+  static const lastUrdNo = '/api/Invoice/GetLastURDNo';
+  static const getAllPaymentMode = '/api/Invoice/GetAllPaymentMode';
+  static const labelledStockByTid = '/api/ProductMaster/GetLabelledStockByTIDNumbers';
+  static const updateCustomer = '/api/ClientOnboarding/UpdateCustomer';
+  static const getAllPrintTemplates = '/api/PrintTemplates/GetAllPrintTemplates';
+  static const getPrintTemplateById = '/api/PrintTemplates/GetPrintTemplateById';
   static const getAllOrders = '/api/Order/GetAllOrders';
   static const addCustomOrder = '/api/Order/AddCustomOrder';
   static const updateCustomOrder = '/api/Order/UpdateCustomOrder';
