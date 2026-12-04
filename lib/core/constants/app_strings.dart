@@ -257,6 +257,11 @@ abstract final class AppStrings {
   static const grnListEmpty = 'No GRN entries yet.';
   static const chooseVendor = 'Choose a vendor.';
   static const grnNeedsItem = 'Scan or add at least one item.';
+  static const grnActions = 'GRN actions';
+  static const printGrn = 'Print';
+  static const deleteGrn = 'Delete GRN';
+  static const deleteGrnAsk = 'Delete this GRN?';
+  static const grnDeleted = 'GRN deleted.';
   static const transfers = 'Transfers';
   static const reports = 'Reports';
   static const stockVerification = 'Stock verification';

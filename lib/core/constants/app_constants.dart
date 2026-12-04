@@ -22,6 +22,7 @@ abstract final class AppConstants {
 
   static const quotationPageName = 'mob_quotation';
   static const orderPageName = 'mob_order';
+  static const grnPageName = 'mob_grn';
 
   static const deliveryPageName = 'mob_delivery_chalan';
   static const getAllDeliveryChallan = '/api/Invoice/GetAllDeliveryChallan';
@@ -77,11 +78,15 @@ abstract final class AppConstants {
   static const getAllPartyDetails = '/api/ProductMaster/GetAllPartyDetails';
   static const getAllDynamicColumnSelection = '/api/ProductMaster/GetAllDynamicColumnSelection';
   static const addPartyDetails = '/api/ProductMaster/AddPartyDetails';
+  static const updatePartyDetails = '/api/ProductMaster/UpdatePartyDetails';
+  static const getAllTaxMasterNew = '/api/ClientOnboarding/GetAllTaxMasterNew';
+  static const addProductActivity = '/api/UserManagement/AddProductActivity';
   static const getAllRdPurchase = '/api/Invoice/GetAllRDPurchase';
   static const addRdPurchaseOnly = '/api/Invoice/AddRdPurchaseOnly';
   static const updateRdPurchaseOnly = '/api/Invoice/UpdateRDPurchaseOnly';
   static const addRdPurchaseItem = '/api/Invoice/AddRdPurchaseItem';
   static const updateRdPurchaseItem = '/api/Invoice/UpdateRdPurchaseItem';
+  static const hardDeleteRdPurchase = '/api/Invoice/HardDeleteRDPurchase';
   static const getRdPurchaseById = '/api/Invoice/GetRDPurchaseById';
   static const getRdPurchaseItems = '/api/Invoice/GetRDPurchaseItemByPurchaseId';
   static const lastLotNumber = '/api/Invoice/LastLotNumber';

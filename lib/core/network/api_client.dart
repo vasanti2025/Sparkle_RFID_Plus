@@ -31,6 +31,22 @@ class ApiClient {
     return (await _send(path, body, timeout)).body;
   }
 
+  /// Status and decoded body, including a non-2xx response.
+  Future<({int status, dynamic body})> postResult(
+    String path,
+    Object body, {
+    Duration timeout = const Duration(seconds: 30),
+  }) async {
+    final response = await _send(path, body, timeout, strict: false);
+    final text = response.body.trim();
+    if (text.isEmpty) return (status: response.statusCode, body: null);
+    try {
+      return (status: response.statusCode, body: jsonDecode(text));
+    } catch (_) {
+      return (status: response.statusCode, body: text);
+    }
+  }
+
   /// JSON object or list. Used by Scan to Desktop, which posts a row array.
   Future<dynamic> postBody(
     String path,
@@ -58,7 +74,7 @@ class ApiClient {
     final streamed = await request.send().timeout(timeout);
     final response = await http.Response.fromStream(streamed);
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw ServerException('QA API ${response.statusCode}');
+      throw ServerException(_rejected(host, response.statusCode));
     }
   }
 
@@ -67,6 +83,7 @@ class ApiClient {
     Object body,
     Duration timeout, {
     String? baseUrl,
+    bool strict = true,
   }) async {
     final host = (baseUrl ?? ApiHost.base).replaceAll(RegExp(r'/+$'), '');
     final uri = Uri.parse('$host$path');
@@ -82,8 +99,8 @@ class ApiClient {
             body: jsonEncode(body),
           )
           .timeout(timeout);
-      if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw ServerException('QA API ${response.statusCode}');
+      if (strict && (response.statusCode < 200 || response.statusCode >= 300)) {
+        throw ServerException(_rejected(host, response.statusCode, response.body));
       }
       return response;
     } on ServerException {
@@ -91,5 +108,17 @@ class ApiClient {
     } catch (error) {
       throw ServerException(error.toString());
     }
+  }
+
+  static String _rejected(String host, int status, [String raw = '']) {
+    final text = raw.trim();
+    if (text.isNotEmpty && !text.startsWith('<') && text.length <= 280) return text;
+    final lower = host.toLowerCase();
+    final name = lower.contains('rrgold')
+        ? 'rrgold'
+        : lower.contains('qa-rfid-api.sparklerfid.net')
+            ? 'QA'
+            : host;
+    return '$name API $status';
   }
 }
