@@ -11,6 +11,7 @@ import '../../../../core/di/injection.dart';
 import '../../../../core/locale/feature_strings.dart';
 import '../../../../core/session/app_session.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/sheet_inset.dart';
 import '../../data/stock_report_api.dart';
 import '../../data/stock_report_parse.dart';
 import '../report_chrome.dart';
@@ -163,12 +164,12 @@ class _StockReportPageState extends State<StockReportPage> {
       isScrollControlled: true,
       backgroundColor: AppColors.white,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
-      builder: (context) => _FilterSheet(
+      builder: (context) => SheetInset(child: _FilterSheet(
         branches: _branches,
         branchId: _filterBranchId,
         from: _filterFrom ?? _reportDate,
         to: _filterTo ?? _reportDate,
-      ),
+      )),
     );
     if (result == null || !mounted) return;
     setState(() {
@@ -191,7 +192,7 @@ class _StockReportPageState extends State<StockReportPage> {
       isScrollControlled: true,
       backgroundColor: AppColors.white,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
-      builder: (context) => _DateSheet(initial: _reportDate),
+      builder: (context) => SheetInset(child: _DateSheet(initial: _reportDate)),
     );
     if (picked == null || !mounted) return;
     setState(() => _reportDate = DateTime(picked.year, picked.month, picked.day));
@@ -748,7 +749,7 @@ class _FilterSheetState extends State<_FilterSheet> {
       isScrollControlled: true,
       backgroundColor: AppColors.white,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
-      builder: (context) => _DateSheet(initial: from ? _from : _to),
+      builder: (context) => SheetInset(child: _DateSheet(initial: from ? _from : _to)),
     );
     if (picked == null) return;
     setState(() {

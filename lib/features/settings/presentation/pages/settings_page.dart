@@ -8,6 +8,7 @@ import '../../../../core/locale/feature_strings.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../auth/presentation/pages/face_capture_page.dart';
+import '../../../invoice/presentation/pages/sparkle_invoice_list_page.dart';
 import '../settings_controller.dart';
 
 class SettingsPage extends StatefulWidget {
@@ -95,7 +96,9 @@ class _SettingsPageState extends State<SettingsPage> {
               if (value && await _wifiAddress() == null) {
                 if (!mounted) return;
                 messenger.showSnackBar(
-                  const SnackBar(content: Text(AppStrings.localWifiNeedNetwork)),
+                  const SnackBar(
+                    content: Text(AppStrings.localWifiNeedNetwork),
+                  ),
                 );
                 return;
               }
@@ -109,29 +112,54 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
         const SizedBox(height: 12),
         _tile(
+          title: 'Invoice',
+          subtitle: 'Create and edit invoices',
+          icon: Icons.receipt_long_outlined,
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => const SparkleInvoiceListPage()),
+          ),
+        ),
+        const SizedBox(height: 12),
+        _tile(
           title: tx('faceData', AppStrings.faceData),
           subtitle: tx('addFaceLoginData', AppStrings.addFaceLoginData),
           onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => const FaceCapturePage(register: true)),
+            MaterialPageRoute<void>(
+              builder: (_) => const FaceCapturePage(register: true),
+            ),
           ),
         ),
         const SizedBox(height: 12),
         _tile(
           title: tx('language', 'Language'),
-          subtitle: tx(_settings.language, _settings.language == 'hi' ? 'हिन्दी' : _settings.language == 'ar' ? 'العربية' : 'English'),
+          subtitle: tx(
+            _settings.language,
+            _settings.language == 'hi'
+                ? 'हिन्दी'
+                : _settings.language == 'ar'
+                ? 'العربية'
+                : 'English',
+          ),
           onTap: _chooseLanguage,
         ),
         const SizedBox(height: 12),
         _tile(
           title: tx('sheetUrl', 'Sheet URL'),
-          subtitle: _settings.sheetUrl.isEmpty ? tx('setSheetUrl', 'Set the Google Sheet URL') : _settings.sheetUrl,
+          subtitle: _settings.sheetUrl.isEmpty
+              ? tx('setSheetUrl', 'Set the Google Sheet URL')
+              : _settings.sheetUrl,
           onTap: _editSheet,
         ),
       ],
     );
   }
 
-  Widget _tile({required String title, required String subtitle, required VoidCallback onTap}) {
+  Widget _tile({
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+    IconData? icon,
+  }) {
     return Material(
       color: AppColors.white,
       shape: RoundedRectangleBorder(
@@ -140,8 +168,17 @@ class _SettingsPageState extends State<SettingsPage> {
       ),
       child: ListTile(
         contentPadding: const EdgeInsets.fromLTRB(16, 6, 12, 6),
-        title: Text(title, style: _text(size: AppTypography.body, weight: FontWeight.w700)),
-        subtitle: Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis, style: _text(size: AppTypography.label, color: AppColors.muted)),
+        leading: icon == null ? null : Icon(icon, color: AppColors.goldText),
+        title: Text(
+          title,
+          style: _text(size: AppTypography.body, weight: FontWeight.w700),
+        ),
+        subtitle: Text(
+          subtitle,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: _text(size: AppTypography.label, color: AppColors.muted),
+        ),
         trailing: const Icon(Icons.chevron_right, color: AppColors.muted),
         onTap: onTap,
       ),
@@ -155,7 +192,13 @@ class _SettingsPageState extends State<SettingsPage> {
       builder: (context) => StatefulBuilder(
         builder: (context, setSheet) => AlertDialog(
           backgroundColor: AppColors.white,
-          title: Text(tx('selectLanguage', 'Select language'), style: const TextStyle(color: AppColors.charcoal, fontWeight: FontWeight.w700)),
+          title: Text(
+            tx('selectLanguage', 'Select language'),
+            style: const TextStyle(
+              color: AppColors.charcoal,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
           content: RadioGroup<String>(
             groupValue: selected,
             onChanged: (value) => setSheet(() => selected = value ?? selected),
@@ -166,16 +209,35 @@ class _SettingsPageState extends State<SettingsPage> {
                   RadioListTile<String>(
                     value: code,
                     activeColor: AppColors.goldText,
-                    title: Text(tx(code == 'en' ? 'english' : code == 'hi' ? 'hindi' : 'arabic', code == 'en' ? 'English' : code == 'hi' ? 'हिन्दी' : 'العربية')),
+                    title: Text(
+                      tx(
+                        code == 'en'
+                            ? 'english'
+                            : code == 'hi'
+                            ? 'hindi'
+                            : 'arabic',
+                        code == 'en'
+                            ? 'English'
+                            : code == 'hi'
+                            ? 'हिन्दी'
+                            : 'العربية',
+                      ),
+                    ),
                   ),
               ],
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: Text(tx('cancel', 'Cancel'))),
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(tx('cancel', 'Cancel')),
+            ),
             TextButton(
               onPressed: () => Navigator.pop(context, selected),
-              child: Text(tx('save', 'Save'), style: const TextStyle(color: AppColors.goldText)),
+              child: Text(
+                tx('save', 'Save'),
+                style: const TextStyle(color: AppColors.goldText),
+              ),
             ),
           ],
         ),
@@ -191,14 +253,31 @@ class _SettingsPageState extends State<SettingsPage> {
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: AppColors.white,
-        title: Text(tx('sheetUrl', 'Sheet URL'), style: const TextStyle(color: AppColors.charcoal, fontWeight: FontWeight.w700)),
+        title: Text(
+          tx('sheetUrl', 'Sheet URL'),
+          style: const TextStyle(
+            color: AppColors.charcoal,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
         content: TextField(
           controller: field,
-          decoration: InputDecoration(hintText: tx('setSheetUrl', 'Set the Google Sheet URL')),
+          decoration: InputDecoration(
+            hintText: tx('setSheetUrl', 'Set the Google Sheet URL'),
+          ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tx('cancel', 'Cancel'))),
-          TextButton(onPressed: () => Navigator.pop(context, true), child: Text(tx('save', 'Save'), style: const TextStyle(color: AppColors.goldText))),
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(tx('cancel', 'Cancel')),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(
+              tx('save', 'Save'),
+              style: const TextStyle(color: AppColors.goldText),
+            ),
+          ),
         ],
       ),
     );

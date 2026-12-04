@@ -13,6 +13,7 @@ import '../../../../core/rfid/rfid_service.dart';
 import '../../../../core/rfid/scan_sound.dart';
 import '../../../../core/session/app_session.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/sheet_inset.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../data/inventory_scan_store.dart';
 import '../../data/inventory_stock.dart';
@@ -1795,7 +1796,8 @@ class _InventoryPageState extends State<InventoryPage> {
       context: context,
       backgroundColor: _surface,
       builder: (context) {
-        return StatefulBuilder(
+        return SheetInset(
+          child: StatefulBuilder(
           builder: (context, setSheet) {
             return Padding(
               padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
@@ -1840,6 +1842,7 @@ class _InventoryPageState extends State<InventoryPage> {
               ),
             );
           },
+          ),
         );
       },
     );
@@ -1865,7 +1868,8 @@ class _InventoryPageState extends State<InventoryPage> {
       isScrollControlled: true,
       backgroundColor: _surface,
       builder: (context) {
-        return StatefulBuilder(
+        return SheetInset(
+          child: StatefulBuilder(
           builder: (context, setSheet) {
             final (label, options, selected) = switch (current) {
               'product' => (AppStrings.product, _productOptions, draftProducts),
@@ -1975,6 +1979,7 @@ class _InventoryPageState extends State<InventoryPage> {
               ),
             );
           },
+          ),
         );
       },
     );

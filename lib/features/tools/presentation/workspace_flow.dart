@@ -7,6 +7,7 @@ import '../../../core/di/injection.dart';
 import '../../../core/locale/feature_strings.dart';
 import '../../../core/session/app_session.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/sheet_inset.dart';
 import '../../rates/presentation/pages/todays_rate_page.dart';
 import '../../auth/presentation/pages/login_page.dart';
 import '../../find/presentation/pages/find_jewellery_page.dart';
@@ -222,7 +223,8 @@ void showAccountSheet(BuildContext context) {
       borderRadius: BorderRadius.vertical(top: Radius.circular(23)),
     ),
     builder: (sheetContext) {
-      return Padding(
+      return SheetInset(
+        child: Padding(
         padding: const EdgeInsets.fromLTRB(22, 0, 22, 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -277,6 +279,7 @@ void showAccountSheet(BuildContext context) {
               child: const Text(AppStrings.signOut),
             ),
           ],
+        ),
         ),
       );
     },
@@ -463,7 +466,8 @@ void _sheet(BuildContext context, String title, Widget body) {
       borderRadius: BorderRadius.vertical(top: Radius.circular(23)),
     ),
     builder: (context) {
-      return Padding(
+      return SheetInset(
+        child: Padding(
         padding: EdgeInsets.fromLTRB(22, 0, 22, 20 + MediaQuery.viewInsetsOf(context).bottom),
         child: SingleChildScrollView(
           child: Column(
@@ -497,6 +501,7 @@ void _sheet(BuildContext context, String title, Widget body) {
               body,
             ],
           ),
+        ),
         ),
       );
     },

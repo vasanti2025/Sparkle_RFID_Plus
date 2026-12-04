@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 
 import '../error/exceptions.dart';
 import '../session/app_session.dart';
+import 'api_debug_log.dart';
 import 'api_host.dart';
 
 class ApiClient {
@@ -74,7 +75,7 @@ class ApiClient {
     final streamed = await request.send().timeout(timeout);
     final response = await http.Response.fromStream(streamed);
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw ServerException(_rejected(host, response.statusCode));
+      throw ServerException('QA API ${response.statusCode}');
     }
   }
 
@@ -87,6 +88,7 @@ class ApiClient {
   }) async {
     final host = (baseUrl ?? ApiHost.base).replaceAll(RegExp(r'/+$'), '');
     final uri = Uri.parse('$host$path');
+    final encoded = jsonEncode(body);
     try {
       final token = AppSession.token;
       final response = await _client
@@ -96,16 +98,24 @@ class ApiClient {
               'Content-Type': 'application/json',
               if (token.isNotEmpty) 'Authorization': 'Bearer $token',
             },
-            body: jsonEncode(body),
+            body: encoded,
           )
           .timeout(timeout);
-      if (strict && (response.statusCode < 200 || response.statusCode >= 300)) {
-        throw ServerException(_rejected(host, response.statusCode, response.body));
+      debugApiBox(
+        method: 'POST',
+        url: uri.toString(),
+        payload: body,
+        status: response.statusCode,
+        response: response.body,
+      );
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw ServerException('QA API ${response.statusCode}');
       }
       return response;
     } on ServerException {
       rethrow;
     } catch (error) {
+      debugApiBox(method: 'POST', url: uri.toString(), payload: body, error: error);
       throw ServerException(error.toString());
     }
   }

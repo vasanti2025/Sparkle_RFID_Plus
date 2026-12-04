@@ -6,6 +6,7 @@ import 'package:dio/dio.dart';
 
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/constants/app_strings.dart';
+import '../../../../core/network/api_debug_log.dart';
 import '../../../../core/network/api_host.dart';
 import '../../domain/entities/product_sync_progress.dart';
 
@@ -53,14 +54,15 @@ class ProductRemoteDataSourceImpl implements ProductRemoteDataSource {
     int? count;
     try {
       _dio.options.baseUrl = ApiHost.base;
+      final payload = {
+        'ClientCode': clientCode,
+        'RoleId': roleId,
+        'ReturnAll': true,
+        if (roleId != 1 && branchIds.isNotEmpty) 'branchIds': branchIds,
+      };
       final response = await _dio.post<ResponseBody>(
         AppConstants.productSyncPath,
-        data: {
-          'ClientCode': clientCode,
-          'RoleId': roleId,
-          'ReturnAll': true,
-          if (roleId != 1 && branchIds.isNotEmpty) 'branchIds': branchIds,
-        },
+        data: payload,
         cancelToken: cancel,
         options: Options(
           responseType: ResponseType.stream,
@@ -84,6 +86,13 @@ class ProductRemoteDataSourceImpl implements ProductRemoteDataSource {
         }
         if (text.length > 65536) break;
       }
+      debugApiBox(
+        method: 'POST',
+        url: '${_dio.options.baseUrl}${AppConstants.productSyncPath}',
+        payload: payload,
+        status: response.statusCode,
+        response: {'TotalCount': count, 'note': 'stream body, first chunk only'},
+      );
     } on DioException {
       return count;
     } catch (_) {
@@ -244,7 +253,20 @@ class ProductRemoteDataSourceImpl implements ProductRemoteDataSource {
         ),
         onReceiveProgress: onProgress,
       );
-    } catch (_) {
+      debugApiBox(
+        method: 'POST',
+        url: '${_dio.options.baseUrl}$path',
+        payload: body,
+        status: 200,
+        response: {'saved': file.path, 'bytes': await file.length()},
+      );
+    } catch (error) {
+      debugApiBox(
+        method: 'POST',
+        url: '${_dio.options.baseUrl}$path',
+        payload: body,
+        error: error,
+      );
       if (await file.exists()) {
         await file.delete();
       }

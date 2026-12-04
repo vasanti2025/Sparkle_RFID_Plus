@@ -8,6 +8,7 @@ import '../../../../core/constants/app_strings.dart';
 import '../../../../core/rfid/rfid_service.dart';
 import '../../../../core/rfid/scan_sound.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/sheet_inset.dart';
 import '../../../inventory/data/inventory_stock.dart';
 import '../../../inventory/domain/inventory_catalog.dart';
 import '../../data/stock_transfer.dart';
@@ -205,7 +206,8 @@ class _TransferPageState extends State<TransferPage> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(23)),
       ),
       builder: (context) {
-        return Padding(
+        return SheetInset(
+          child: Padding(
           padding: EdgeInsets.fromLTRB(22, 0, 22, 20 + MediaQuery.viewInsetsOf(context).bottom),
           child: SingleChildScrollView(
             child: Column(
@@ -236,6 +238,7 @@ class _TransferPageState extends State<TransferPage> {
                 body,
               ],
             ),
+          ),
           ),
         );
       },
@@ -301,7 +304,7 @@ class _TransferPageState extends State<TransferPage> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(23)),
       ),
-      builder: (context) => _TransferList(api: _api, types: _types),
+      builder: (context) => SheetInset(child: _TransferList(api: _api, types: _types)),
     );
   }
 
@@ -1204,7 +1207,8 @@ class _TransferListState extends State<_TransferList> {
       backgroundColor: const Color(0xFFFAF9F7),
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(23))),
       builder: (context) {
-        return StatefulBuilder(
+        return SheetInset(
+          child: StatefulBuilder(
           builder: (context, setSheet) {
             return Padding(
               padding: const EdgeInsets.fromLTRB(22, 16, 22, 24),
@@ -1283,6 +1287,7 @@ class _TransferListState extends State<_TransferList> {
               ),
             );
           },
+          ),
         );
       },
     );

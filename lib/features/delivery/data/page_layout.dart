@@ -16,6 +16,7 @@ class PageControl {
     required this.place,
     required this.options,
     this.suffix = '',
+    this.mandatory = false,
   });
 
   final int id;
@@ -28,6 +29,7 @@ class PageControl {
   final String place;
   final List<String> options;
   final String suffix;
+  final bool mandatory;
 
   bool get hidden {
     final value = visibility.toLowerCase();
@@ -238,6 +240,7 @@ List<PageControl> _controls(dynamic raw) {
       place: _text(row, const ['place', 'Place', 'position', 'Position']).toLowerCase(),
       options: _options(row),
       suffix: _text(row, const ['suffix', 'Suffix', 'unit', 'Unit']),
+      mandatory: _bool(row['mandatory'] ?? row['Mandatory'] ?? row['required'] ?? row['isMandatory']),
     );
     if (control.hidden) continue;
     if (flaggedReadOnly || editable == 'false') {
@@ -253,6 +256,7 @@ List<PageControl> _controls(dynamic raw) {
           place: control.place,
           options: control.options,
           suffix: control.suffix,
+          mandatory: control.mandatory,
         ),
       );
       continue;

@@ -4,6 +4,7 @@ import '../constants/app_constants.dart';
 import '../constants/app_strings.dart';
 import '../locale/feature_strings.dart';
 import '../theme/app_colors.dart';
+import '../theme/sheet_inset.dart';
 import 'api_host.dart';
 
 Future<void> showConfigureApiSheet(BuildContext context) {
@@ -15,7 +16,7 @@ Future<void> showConfigureApiSheet(BuildContext context) {
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(23)),
     ),
-    builder: (context) => const _ConfigureApiDialog(),
+    builder: (context) => const SheetInset(child: _ConfigureApiDialog()),
   );
 }
 

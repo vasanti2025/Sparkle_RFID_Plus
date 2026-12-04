@@ -136,9 +136,10 @@ class SampleApi {
   Future<String?> saveIn({
     required SampleOutRecord record,
     required Set<String> returnedCodes,
+    String sampleInDate = '',
   }) async {
     if (returnedCodes.isEmpty) return 'Scan or tick the pieces coming back.';
-    final today = DateTime.now().toUtc().toIso8601String();
+    final today = sampleInDate.trim().isEmpty ? DateTime.now().toUtc().toIso8601String() : sampleInDate.trim();
     final returned = returnedCodes.map(_norm).toSet();
     final items = [
       for (final issue in record.items)
