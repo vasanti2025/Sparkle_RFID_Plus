@@ -98,7 +98,6 @@ abstract final class AppConstants {
   static const getAllDynamicColumnSelection = '/api/ProductMaster/GetAllDynamicColumnSelection';
   static const addPartyDetails = '/api/ProductMaster/AddPartyDetails';
   static const updatePartyDetails = '/api/ProductMaster/UpdatePartyDetails';
-  static const getAllTaxMasterNew = '/api/ClientOnboarding/GetAllTaxMasterNew';
   static const addProductActivity = '/api/UserManagement/AddProductActivity';
   static const getAllRdPurchase = '/api/Invoice/GetAllRDPurchase';
   static const addRdPurchaseOnly = '/api/Invoice/AddRdPurchaseOnly';
