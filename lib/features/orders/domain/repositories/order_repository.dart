@@ -19,6 +19,12 @@ abstract class OrderRepository {
 
   Future<Map<String, double>> dailyRates(String clientCode);
 
+  /// Uploads queued order changes. Returns how many are still waiting.
+  Future<int> syncQueued({bool refreshList = true});
+
+  /// True when the last save was kept on the device because the server was unreachable.
+  bool get savedOnDevice;
+
   Future<Result<bool>> deleteOrder({
     required String clientCode,
     required int id,

@@ -1,14 +1,19 @@
 package com.loyalstring.sparkle_rfid_plus
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.net.Uri
 import android.os.Bundle
+import android.util.Log
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.io.File
 
 class MainActivity : FlutterActivity() {
     private var pendingPermission: MethodChannel.Result? = null
@@ -25,6 +30,17 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         ScanSound(this, flutterEngine.dartExecutor.binaryMessenger).attach()
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "com.loyalstring.sparkle_rfid_plus/pdf",
+        ).setMethodCallHandler { call, result ->
+            if (call.method != "openPdf") {
+                result.notImplemented()
+                return@setMethodCallHandler
+            }
+            val path = call.argument<String>("path").orEmpty()
+            result.success(openPdfPreview(path))
+        }
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "com.loyalstring.sparkle_rfid_plus/permissions",
@@ -62,6 +78,27 @@ class MainActivity : FlutterActivity() {
             grantResults.all { it == PackageManager.PERMISSION_GRANTED }
         pendingPermission?.success(granted)
         pendingPermission = null
+    }
+
+    private fun openPdfPreview(path: String): Boolean {
+        return try {
+            val file = File(path)
+            if (!file.exists()) return false
+            val uri: Uri = FileProvider.getUriForFile(
+                this,
+                "${applicationContext.packageName}.provider",
+                file,
+            )
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/pdf")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+            true
+        } catch (error: Exception) {
+            Log.e("MainActivity", "openPdfPreview failed", error)
+            false
+        }
     }
 
     private fun isTelevision(): Boolean {

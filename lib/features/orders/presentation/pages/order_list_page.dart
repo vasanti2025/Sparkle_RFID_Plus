@@ -23,6 +23,7 @@ class _OrderListPageState extends State<OrderListPage> {
   final TextEditingController _search = TextEditingController();
   List<OrderRecord> _rows = const [];
   var _waitingForFirst = true;
+  var _syncing = false;
   String? _error;
 
   String get _clientCode => AppSession.clientCode;
@@ -59,6 +60,24 @@ class _OrderListPageState extends State<OrderListPage> {
         _error = tr('Orders could not be loaded.');
       });
     });
+  }
+
+  Future<void> _sync() async {
+    if (_syncing) return;
+    setState(() => _syncing = true);
+    final left = await Injection.orders.syncQueued();
+    if (!mounted) return;
+    setState(() => _syncing = false);
+    _load(refresh: true);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          left == 0
+              ? tr('Orders synced')
+              : tr('Saved on this device. It will sync when you are online.'),
+        ),
+      ),
+    );
   }
 
   void _showRows() {
@@ -266,6 +285,17 @@ class _OrderListPageState extends State<OrderListPage> {
         title: Text(tr('Orders')),
         actions: [
           const LanguageButton(light: true),
+          IconButton(
+            onPressed: _syncing ? null : _sync,
+            icon: _syncing
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                  )
+                : const Icon(Icons.cloud_upload_outlined),
+            tooltip: tr('Sync orders'),
+          ),
           IconButton(
             onPressed: () => _openForm(),
             icon: const Icon(Icons.add),

@@ -7,6 +7,7 @@ import 'core/session/session_expiry.dart';
 import 'core/theme/app_theme.dart';
 import 'core/theme/screen_scale.dart';
 import 'features/products/presentation/widgets/product_sync_banner.dart';
+import 'features/orders/data/order_sync.dart';
 import 'features/splash/presentation/pages/splash_page.dart';
 
 class SparkleRfidPlusApp extends StatefulWidget {
@@ -37,7 +38,10 @@ class _SparkleRfidPlusAppState extends State<SparkleRfidPlusApp> with WidgetsBin
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) unawaited(SessionExpiry.enforce());
+    if (state == AppLifecycleState.resumed) {
+      unawaited(SessionExpiry.enforce());
+      unawaited(OrderSync.flush());
+    }
   }
 
   @override

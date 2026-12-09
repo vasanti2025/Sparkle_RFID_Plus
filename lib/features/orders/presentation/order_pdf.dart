@@ -5,21 +5,79 @@ import 'package:image/image.dart' as img;
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
+import 'package:sunmi_printer_plus/sunmi_printer_plus.dart';
 
 import '../../../core/network/api_host.dart';
+import '../../../core/pdf/pdf_open_util.dart';
 
 const _tableRowsPerPage = 6;
 
-/// Customer Order PDF from the previous app. Opens in the same print preview
-/// the quotation PDF uses.
+/// Customer Order PDF. Opens in the device PDF viewer, same as the RFID app.
 Future<void> printOrderPdf(Map<String, dynamic> orderRes) async {
   final bytes = await buildOrderPdfBytes(orderRes);
   final number = _orderNo(orderRes);
   final name = _customerName(orderRes);
-  await Printing.layoutPdf(
-    name: 'Order_${number.isNotEmpty ? number : (name.isNotEmpty ? name : 'Customer')}',
-    onLayout: (_) async => bytes,
-  );
+  final fileName = 'Order_${number.isNotEmpty ? number : (name.isNotEmpty ? name : 'Customer')}';
+  final opened = await PdfOpenUtil.openPdfBytes(bytes: bytes, fileName: fileName);
+  if (opened) return;
+  await Printing.sharePdf(bytes: bytes, filename: '$fileName.pdf');
+}
+
+/// Same machine printer the quotation POS option uses.
+Future<void> printOrderOnPos(
+  Map<String, dynamic> orderRes, {
+  String companyName = '',
+  String companyAddress = '',
+  String gstNumber = '',
+}) async {
+  try {
+    Future<void> line(String text, {bool bold = false, bool center = false}) {
+      return SunmiPrinter.printText(
+        text,
+        style: SunmiTextStyle(
+          bold: bold,
+          align: center ? SunmiPrintAlign.CENTER : SunmiPrintAlign.LEFT,
+          fontSize: bold ? 28 : 22,
+        ),
+      );
+    }
+
+    final customer = _customerName(orderRes);
+    final number = _orderNo(orderRes);
+    await line(companyName.trim().isEmpty ? 'ORDER' : companyName.trim(), bold: true, center: true);
+    if (companyAddress.trim().isNotEmpty) await line(companyAddress.trim(), center: true);
+    if (gstNumber.trim().isNotEmpty) await line('GSTN: ${gstNumber.trim()}', center: true);
+    await line('--------------------------------');
+    await line('Customer: ${customer.isEmpty ? '-' : customer}');
+    await line('Order: ${number.isEmpty ? '-' : number}');
+    final mobile = _customerMobile(orderRes);
+    if (mobile != '-') await line('Phone: $mobile');
+    await line('Date: ${_orderDate(orderRes)}');
+    await line('--------------------------------');
+    final items = orderRes['CustomOrderItem'] ?? orderRes['CustomOrderItems'] ?? orderRes['OrderItem'] ?? orderRes['Items'];
+    if (items is List) {
+      for (var i = 0; i < items.length; i++) {
+        final raw = items[i];
+        if (raw is! Map) continue;
+        final item = Map<String, dynamic>.from(raw);
+        await line('${i + 1}. ${_orderItemName(item)}', bold: true);
+        await line('Gr ${_displayWt(item['GrossWt'])}  Net ${_displayWt(item['NetWt'])}  Qty ${_qty(item['Quantity'] ?? item['Pcs'])}');
+        final size = _orderSize(item, orderRes);
+        final remark = _orderRemark(item, orderRes);
+        if (size != '-') await line('Size $size');
+        if (remark != '-') await line(remark);
+      }
+    }
+    final headerRemark = _headerRemark(orderRes, const <Map<String, dynamic>>[]);
+    if (headerRemark != '-') {
+      await line('--------------------------------');
+      await line('Remark: $headerRemark');
+    }
+    await SunmiPrinter.lineWrap(3);
+    await SunmiPrinter.cutPaper();
+  } catch (_) {
+    throw Exception('POS printer is not available on this device');
+  }
 }
 
 Future<Uint8List> buildOrderPdfBytes(Map<String, dynamic> orderRes) async {

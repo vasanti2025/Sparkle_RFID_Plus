@@ -16,6 +16,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/sheet_inset.dart';
 import '../../../../core/utils/result.dart';
 import '../../../quotation/domain/entities/customer_record.dart';
+import '../../../quotation/presentation/quotation_output.dart';
 import '../../domain/order_math.dart';
 import '../demo/order_demo_session.dart';
 import '../order_pdf.dart';
@@ -1488,8 +1489,31 @@ class _OrdersPageState extends State<OrdersPage> {
       orElse: () => null,
     );
     if (order == null || !mounted) return;
+    await _printOrder(order);
+  }
+
+  Future<void> _printOrder(DemoOrder order) async {
+    final choice = await askPrintChoice(context, title: tr('Print order'));
+    if (choice == null || !mounted) return;
+    final payload = _pdfOrder(order);
     try {
-      await printOrderPdf(_pdfOrder(order));
+      if (choice == 'pdf') {
+        await printOrderPdf(payload);
+        return;
+      }
+      final company = await Injection.quotations.companyProfile(AppSession.clientCode);
+      if (!mounted) return;
+      final profile = company is Success<({String name, String address, String gst})>
+          ? company.data
+          : (name: '', address: '', gst: '');
+      await printOrderOnPos(
+        payload,
+        companyName: profile.name,
+        companyAddress: profile.address,
+        gstNumber: profile.gst,
+      );
+      if (!mounted) return;
+      _toast(tr('Order sent to the POS printer'));
     } catch (error) {
       if (!mounted) return;
       _toast('$error'.replaceFirst('Exception: ', ''));
@@ -1601,6 +1625,7 @@ class _OrdersPageState extends State<OrdersPage> {
   }
 
   Future<void> _sync() async {
+    await Injection.orders.syncQueued();
     final pending = await _live.syncPending(AppSession.clientCode, _session);
     if (!mounted) return;
     if (pending.isEmpty) {
@@ -1637,6 +1662,12 @@ class _OrdersPageState extends State<OrdersPage> {
         _menu(tr(AppStrings.orderDetails), () {
           Navigator.pop(context);
           _details();
+        }),
+        _menu(tr('Print'), () {
+          Navigator.pop(context);
+          final draft = _draft;
+          if (draft == null) return;
+          unawaited(_printOrder(draft));
         }),
         _menu(tr(AppStrings.clearPieces), () {
           Navigator.pop(context);

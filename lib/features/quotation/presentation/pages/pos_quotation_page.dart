@@ -64,7 +64,7 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
 
   String get _clientCode => AppSession.clientCode;
   String get _userId => AppSession.userId;
-  bool get _editing => _quotationId > 0;
+  bool get _editing => widget.orderMode ? _quotationId != 0 : _quotationId > 0;
 
   List<QuotationField> get _gridFields {
     if (widget.orderMode) {
@@ -925,7 +925,10 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
       switch (result) {
         case Success(:final data):
           Injection.orders.rememberCustomer(number: data, customerName: customer.name);
-          final message = editing
+          final held = Injection.orders.savedOnDevice || data.startsWith('LOCAL-');
+          final message = held
+              ? tr('Saved on this device. It will sync when you are online.')
+              : editing
               ? tr('Order updated successfully')
               : (data.isEmpty ? tr('Order saved') : '${tr('Order')} $data ${tr('saved')}');
           Navigator.pop(context, message);
