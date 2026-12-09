@@ -5,11 +5,13 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
+import '../../../../core/di/injection.dart';
 import '../../../../core/error/exceptions.dart';
 import '../../../../core/theme/app_haptics.dart';
 import '../../../../core/widgets/skeleton_list.dart';
 import '../../../../core/theme/sheet_inset.dart';
 import '../../../../core/session/app_session.dart';
+import '../../../auth/data/models/user_model.dart';
 import '../../../delivery/data/page_layout.dart';
 import '../../data/invoice_api.dart';
 import '../../data/invoice_layout.dart';
@@ -76,15 +78,7 @@ class _SparkleInvoiceListPageState extends State<SparkleInvoiceListPage> {
       _error = null;
     });
     try {
-      final rows = await _api.list(
-        pageNumber: 1,
-        pageSize: _pageSize,
-        from: _filter.from,
-        to: _filter.to,
-        branchId: _filter.officeId,
-        counterId: _filter.counterId,
-        invoiceType: _filter.type,
-      );
+      final rows = await _firstPage();
       if (!mounted) return;
       setState(() {
         _rows = rows;
@@ -93,11 +87,64 @@ class _SparkleInvoiceListPageState extends State<SparkleInvoiceListPage> {
         _loading = false;
       });
     } catch (error) {
+      var failure = error;
+      if (error is ServerException && error.message.contains('login token')) {
+        final refreshed = await _refreshLogin();
+        if (refreshed && mounted) {
+          try {
+            final rows = await _firstPage();
+            if (!mounted) return;
+            setState(() {
+              _rows = rows;
+              _page = 1;
+              _hasMore = rows.length >= _pageSize;
+              _loading = false;
+              _error = null;
+            });
+            return;
+          } catch (again) {
+            failure = again;
+          }
+        }
+      }
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = error is ServerException ? error.message : 'Invoices could not be loaded';
+        _error = failure is ServerException ? failure.message : 'Invoices could not be loaded';
       });
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> _firstPage() {
+    return _api.list(
+      pageNumber: 1,
+      pageSize: _pageSize,
+      from: _filter.from,
+      to: _filter.to,
+      branchId: _filter.officeId,
+      counterId: _filter.counterId,
+      invoiceType: _filter.type,
+    );
+  }
+
+  Future<bool> _refreshLogin() async {
+    if (!Injection.ready) return false;
+    try {
+      final user = await Injection.restoreSession.refresh();
+      if (user == null || user.token.isEmpty) return false;
+      final staff = user is UserModel ? user : null;
+      AppSession.apply(
+        clientCode: user.clientCode,
+        userId: user.id,
+        token: user.token,
+        branchId: user.branchId,
+        branchName: user.branchName,
+        branchNo: staff?.branchNumber,
+        employeeId: staff?.staffId,
+      );
+      return true;
+    } catch (_) {
+      return false;
     }
   }
 

@@ -142,6 +142,9 @@ String _failureMessage(int status, String body) {
       if (!text.startsWith('{') && !text.startsWith('[')) return text;
     }
   }
+  if (status == 401) {
+    return 'Sign in again. This server did not accept the login token.';
+  }
   return 'Request failed ($status)';
 }
 

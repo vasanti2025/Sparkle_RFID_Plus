@@ -43,7 +43,6 @@ class InvoiceApi {
     final body = await _client.post(
       urd ? AppConstants.getAllUrdPurchase : AppConstants.getAllInvoice,
       payload,
-      baseUrl: AppConstants.qaBaseUrl,
     );
     if (body is Map && body['StatusType'] == false) {
       throw ServerException('${body['Message'] ?? 'Invoices could not be loaded'}');
@@ -74,7 +73,6 @@ class InvoiceApi {
     final body = await _client.post(
       AppConstants.getAllBranchMaster,
       {'ClientCode': AppSession.clientCode},
-      baseUrl: AppConstants.qaBaseUrl,
     );
     final places = <InvoiceBranchPlace>[];
     for (final row in invoiceListRows(body)) {
@@ -103,7 +101,6 @@ class InvoiceApi {
         'ClientCode': AppSession.clientCode,
         if (branchId > 0) 'BranchId': branchId,
       },
-      baseUrl: AppConstants.qaBaseUrl,
     );
     final counters = <({int id, String name})>[];
     for (final row in invoiceListRows(body)) {
@@ -122,7 +119,6 @@ class InvoiceApi {
     final body = await _client.post(
       AppConstants.getAllAssignCoupons,
       {'ClientCode': AppSession.clientCode},
-      baseUrl: AppConstants.qaBaseUrl,
     );
     if (body is Map && body['StatusType'] == false) {
       throw ServerException('${body['Message'] ?? 'Coupons could not be loaded'}');
@@ -144,7 +140,6 @@ class InvoiceApi {
         ],
         'IsActive': true,
       },
-      baseUrl: AppConstants.qaBaseUrl,
     );
     if (body is Map && body['StatusType'] == false) {
       throw ServerException('${body['Message'] ?? 'Offers could not be loaded'}');
@@ -159,7 +154,6 @@ class InvoiceApi {
     final body = await _client.post(
       AppConstants.getAllTaxMasterNew,
       {'ClientCode': AppSession.clientCode},
-      baseUrl: AppConstants.qaBaseUrl,
     );
     if (body is Map && body['StatusType'] == false) {
       throw ServerException('${body['Message'] ?? 'Tax could not be loaded'}');
@@ -177,7 +171,6 @@ class InvoiceApi {
         'ClientCode': AppSession.clientCode,
         'BranchId': branchId > 0 ? branchId : 1,
       },
-      baseUrl: AppConstants.qaBaseUrl,
     );
     final records = <CustomerRecord>[];
     final rows = <int, Map<String, dynamic>>{};
@@ -207,7 +200,6 @@ class InvoiceApi {
         'id': id,
         'clientCode': AppSession.clientCode,
       },
-      baseUrl: AppConstants.qaBaseUrl,
     );
     final rows = invoiceRows(body);
     final row = rows.isNotEmpty
@@ -228,7 +220,6 @@ class InvoiceApi {
         'ClientCode': AppSession.clientCode,
         'BranchId': branch,
       },
-      baseUrl: AppConstants.qaBaseUrl,
     );
     return (
       gst: _bestLabel(body, 'LastInvoiceTrue'),
@@ -245,7 +236,6 @@ class InvoiceApi {
         'ClientCode': AppSession.clientCode,
         'BranchId': branch,
       },
-      baseUrl: AppConstants.qaBaseUrl,
     );
     return (
       pakka: _labeled(body, 'LastURDTrue').replaceAll(RegExp(r'[^0-9]'), ''),
@@ -263,7 +253,6 @@ class InvoiceApi {
       path,
       payload,
       timeout: const Duration(seconds: 60),
-      baseUrl: AppConstants.qaBaseUrl,
     );
     if (body is Map && body['StatusType'] == false) {
       throw ServerException('${body['Message'] ?? 'Invoice could not be saved'}');
@@ -280,7 +269,6 @@ class InvoiceApi {
         'ClientCode': AppSession.clientCode,
         'Ids': [id],
       },
-      baseUrl: AppConstants.qaBaseUrl,
     );
     if (body is Map && body['StatusType'] == false) {
       throw ServerException('${body['Message'] ?? 'Delete failed'}');
@@ -300,7 +288,6 @@ class InvoiceApi {
     final body = await _client.post(
       AppConstants.updateCustomer,
       customerLedgerPayload(form),
-      baseUrl: AppConstants.qaBaseUrl,
     );
     if (body is Map && body['StatusType'] == false) {
       throw ServerException('${body['Message'] ?? 'Customer could not be updated'}');
@@ -325,7 +312,6 @@ class InvoiceApi {
     final body = await _client.post(
       path,
       {'ClientCode': AppSession.clientCode},
-      baseUrl: AppConstants.qaBaseUrl,
     );
     if (body is Map && body['StatusType'] == false) {
       throw ServerException('${body['Message'] ?? 'Product list could not be loaded'}');
@@ -347,7 +333,6 @@ class InvoiceApi {
         'BranchId': branch,
         'Status': 'Active',
       },
-      baseUrl: AppConstants.qaBaseUrl,
     );
     final needle = code.trim().toLowerCase();
     if (needle.isEmpty) return const [];
@@ -368,7 +353,6 @@ class InvoiceApi {
         'BranchId': branch,
         'TIDNumbers': tids,
       },
-      baseUrl: AppConstants.qaBaseUrl,
     );
     return invoiceRows(body);
   }
