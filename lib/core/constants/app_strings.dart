@@ -791,6 +791,9 @@ abstract final class AppStrings {
       'Clear the selected pieces? The transfer route stays.';
   static const chooseTransferRoute = 'Choose transfer route';
   static const transferType = 'Transfer type';
+  static const chooseTransferType = 'Choose a Transfer Type';
+  static const chooseAPurity = 'Choose a Purity';
+  static const stockTransferDate = 'Stock Transfer Date';
   static const routeExamples =
       'These locations are examples for the prototype.';
   static const useThisRoute = 'Use this route';
@@ -830,6 +833,8 @@ abstract final class AppStrings {
   static const incoming = 'In';
   static const approve = 'Approve';
   static const reject = 'Reject';
+  static const lost = 'Lost';
+  static const pending = 'Pending';
   static const cancelTransfer = 'Cancel transfer';
   static const noTransfers = 'No transfers';
   static const transfersAppearHere = 'Sent and received transfers appear here.';

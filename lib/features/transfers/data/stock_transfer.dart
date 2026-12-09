@@ -97,14 +97,48 @@ class StockTransferApi {
     final code = AppSession.clientCode;
     if (code.isEmpty) return const [];
     final body = await _api.post(AppConstants.stockTransferTypes, {'ClientCode': code});
-    return [
-      for (final row in _rows(body))
-        if ((row['TransferType'] ?? row['transferType'] ?? '').toString().trim().isNotEmpty)
-          TransferTypeOption(
-            id: _int(row['Id'] ?? row['id']),
-            name: (row['TransferType'] ?? row['transferType']).toString().trim(),
-          ),
-    ];
+    final options = <TransferTypeOption>[];
+    for (final row in _rows(body)) {
+      if (!_active(row['StatusType'] ?? row['statusType'])) continue;
+      final id = _int(row['Id'] ?? row['id']);
+      final name = '${row['TransferType'] ?? row['transferType'] ?? ''}'.trim();
+      if (id <= 0 || name.isEmpty) continue;
+      options.add(TransferTypeOption(id: id, name: name));
+    }
+    options.sort((a, b) => a.id.compareTo(b.id));
+    return options;
+  }
+
+  Future<List<String>> categories() async {
+    final code = AppSession.clientCode;
+    if (code.isEmpty) return const [];
+    final body = await _api.post(AppConstants.getAllCategory, {'ClientCode': code});
+    final rows = <({String name, int sequence, int id})>[];
+    for (final row in _rows(body)) {
+      if (!_active(row['StatusType'] ?? row['statusType'])) continue;
+      final status = '${row['Status'] ?? row['status'] ?? ''}'.trim().toLowerCase();
+      if (status.isNotEmpty && status != 'active') continue;
+      final name = '${row['CategoryName'] ?? row['Name'] ?? ''}'.trim();
+      if (name.isEmpty) continue;
+      rows.add((
+        name: name,
+        sequence: _int(row['SequenceId'] ?? row['sequenceId']),
+        id: _int(row['Id'] ?? row['id']),
+      ));
+    }
+    rows.sort((a, b) {
+      final sequenceA = a.sequence > 0 ? a.sequence : 1 << 20;
+      final sequenceB = b.sequence > 0 ? b.sequence : 1 << 20;
+      final bySequence = sequenceA.compareTo(sequenceB);
+      if (bySequence != 0) return bySequence;
+      return a.id.compareTo(b.id);
+    });
+    final names = <String>[];
+    final seen = <String>{};
+    for (final row in rows) {
+      if (seen.add(row.name.toLowerCase())) names.add(row.name);
+    }
+    return names;
   }
 
   Future<List<TransferEmployee>> employees() async {
@@ -130,6 +164,7 @@ class StockTransferApi {
     required List<InventoryPiece> pieces,
     required String remarks,
     required String transferToEmployee,
+    DateTime? date,
   }) async {
     final code = AppSession.clientCode;
     final by = AppSession.employeeId > 0 ? '${AppSession.employeeId}' : AppSession.userId;
@@ -143,20 +178,20 @@ class StockTransferApi {
     if (receiver.isEmpty) return 'Choose the employee who receives this stock.';
 
     final sourceId = branchToBranch
-        ? _locationId('branch', fromName, branch)
-        : _locationId(ends?.$1 ?? '', fromName, branch);
+        ? await _resolveId('branch', fromName, branch)
+        : await _resolveId(ends?.$1 ?? '', fromName, branch);
     final destinationId = branchToBranch
-        ? _locationId('branch', toName, 0)
-        : _locationId(ends?.$2 ?? '', toName, branch);
+        ? await _resolveId('branch', toName, 0)
+        : await _resolveId(ends?.$2 ?? '', toName, branch);
     if (branchToBranch && destinationId <= 0) return 'Could not resolve the destination branch.';
 
     final items = [
       for (final piece in pieces)
-        if (piece.stockId > 0) {'stockId': piece.stockId},
+        if (transferStockId(piece) > 0) {'stockId': transferStockId(piece)},
     ];
     if (items.isEmpty) return 'Sync products again. These pieces have no stock id.';
 
-    final now = DateTime.now();
+    final now = date ?? DateTime.now();
     String two(int value) => value.toString().padLeft(2, '0');
     final body = await _api.post(AppConstants.addStockTransfer, {
       'ClientCode': code,
@@ -260,10 +295,53 @@ class StockTransferApi {
     );
   }
 
-  int _locationId(String kind, String name, int fallback) {
-    final id = InventoryStock.instance.locationId(kind, name);
-    if (id > 0) return id;
+  final Map<String, int> _masters = {};
+  final Map<String, List<String>> _masterNames = {};
+
+  Future<Map<String, List<String>>> masterPlaces() async {
+    await _loadMasters();
+    return {
+      for (final entry in _masterNames.entries) entry.key: List<String>.from(entry.value)..sort(),
+    };
+  }
+
+  Future<int> _resolveId(String kind, String name, int fallback) async {
+    final local = InventoryStock.instance.locationId(kind, name);
+    if (local > 0) return local;
+    await _loadMasters();
+    final remote = _masters['${kind.toLowerCase()}|${name.trim().toLowerCase()}'] ?? 0;
+    if (remote > 0) return remote;
     return fallback;
+  }
+
+  Future<void> _loadMasters() async {
+    if (_masters.isNotEmpty) return;
+    final code = AppSession.clientCode;
+    if (code.isEmpty) return;
+    try {
+      final branches = await _api.post(AppConstants.getAllBranchMaster, {'ClientCode': code});
+      for (final row in _rows(branches)) {
+        final id = _int(row['Id'] ?? row['BranchId']);
+        final name = '${row['BranchName'] ?? row['Name'] ?? ''}'.trim();
+        if (id > 0 && name.isNotEmpty) _rememberMaster('branch', name, id);
+      }
+    } catch (_) {}
+    try {
+      final counters = await _api.post(AppConstants.getAllCounter, {'ClientCode': code});
+      for (final row in _rows(counters)) {
+        final id = _int(row['Id'] ?? row['CounterId']);
+        final name = '${row['CounterName'] ?? row['Name'] ?? ''}'.trim();
+        if (id > 0 && name.isNotEmpty) _rememberMaster('counter', name, id);
+      }
+    } catch (_) {}
+  }
+
+  void _rememberMaster(String kind, String name, int id) {
+    _masters['$kind|${name.toLowerCase()}'] = id;
+    final names = _masterNames.putIfAbsent(kind, () => []);
+    if (!names.any((item) => item.toLowerCase() == name.toLowerCase())) {
+      names.add(name);
+    }
   }
 
   TransferRecord _record(Map<String, dynamic> json, String requestType) {
@@ -325,6 +403,19 @@ List<Map<String, dynamic>> _rows(dynamic body) {
     }
   }
   return const [];
+}
+
+int transferStockId(InventoryPiece piece) {
+  if (piece.stockId > 0) return piece.stockId;
+  return int.tryParse(piece.id) ?? 0;
+}
+
+bool _active(Object? value) {
+  if (value == null) return true;
+  if (value is bool) return value;
+  if (value is num) return value != 0;
+  final text = value.toString().trim().toLowerCase();
+  return text != 'false' && text != '0';
 }
 
 int _int(Object? value) {

