@@ -10,6 +10,7 @@ import '../../../../core/theme/app_typography.dart';
 import '../../../auth/presentation/pages/face_capture_page.dart';
 import '../../../invoice/presentation/pages/sparkle_invoice_list_page.dart';
 import '../settings_controller.dart';
+import '../../../../core/theme/app_haptics.dart';
 
 class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
@@ -180,7 +181,7 @@ class _SettingsPageState extends State<SettingsPage> {
           style: _text(size: AppTypography.label, color: AppColors.muted),
         ),
         trailing: const Icon(Icons.chevron_right, color: AppColors.muted),
-        onTap: onTap,
+        onTap: AppHaptics.press(onTap),
       ),
     );
   }
@@ -229,11 +230,11 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed: AppHaptics.press(() => Navigator.pop(context)),
               child: Text(tx('cancel', 'Cancel')),
             ),
             TextButton(
-              onPressed: () => Navigator.pop(context, selected),
+              onPressed: AppHaptics.press(() => Navigator.pop(context, selected)),
               child: Text(
                 tx('save', 'Save'),
                 style: const TextStyle(color: AppColors.goldText),
@@ -268,11 +269,11 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context, false),
+            onPressed: AppHaptics.press(() => Navigator.pop(context, false)),
             child: Text(tx('cancel', 'Cancel')),
           ),
           TextButton(
-            onPressed: () => Navigator.pop(context, true),
+            onPressed: AppHaptics.press(() => Navigator.pop(context, true)),
             child: Text(
               tx('save', 'Save'),
               style: const TextStyle(color: AppColors.goldText),

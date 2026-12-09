@@ -19,6 +19,7 @@ import '../../data/inventory_scan_store.dart';
 import '../../data/inventory_stock.dart';
 import '../../data/inventory_verification.dart';
 import '../../domain/inventory_catalog.dart';
+import '../../../../core/theme/app_haptics.dart';
 
 enum _InvPage { scopes, setup, list, search, locate, details, save, saved }
 
@@ -474,11 +475,11 @@ class _InventoryPageState extends State<InventoryPage> {
         content: const Text(AppStrings.resetCheckBody),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context, false),
+            onPressed: AppHaptics.press(() => Navigator.pop(context, false)),
             child: const Text(AppStrings.cancel),
           ),
           TextButton(
-            onPressed: () => Navigator.pop(context, true),
+            onPressed: AppHaptics.press(() => Navigator.pop(context, true)),
             child: const Text(AppStrings.reset),
           ),
         ],
@@ -567,13 +568,13 @@ class _InventoryPageState extends State<InventoryPage> {
       child: Row(
         children: [
           IconButton(
-            onPressed: () {
+            onPressed: AppHaptics.press(() {
               if (back == null) {
                 Navigator.of(context).maybePop();
               } else {
                 back();
               }
-            },
+            }),
             icon: const Icon(Icons.arrow_back, size: 22),
             color: AppColors.charcoal,
             tooltip: AppStrings.home,
@@ -592,7 +593,7 @@ class _InventoryPageState extends State<InventoryPage> {
           ),
           if (_page != _InvPage.scopes)
             IconButton(
-              onPressed: _askReset,
+              onPressed: AppHaptics.press(_askReset),
               icon: const Icon(Icons.more_horiz, size: 22),
               color: AppColors.charcoal,
             ),
@@ -1013,14 +1014,14 @@ class _InventoryPageState extends State<InventoryPage> {
                     ),
                     if (items.length > _limit)
                       OutlinedButton(
-                        onPressed: () => setState(() => _limit += 20),
+                        onPressed: AppHaptics.press(() => setState(() => _limit += 20)),
                         child: const Text(AppStrings.showMoreItems),
                       ),
                     if (_listTab == 'unmatched' && _unmatched.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 8),
                         child: OutlinedButton.icon(
-                          onPressed: () => setState(() => _listTab = 'search'),
+                          onPressed: AppHaptics.press(() => setState(() => _listTab = 'search')),
                           icon: const Icon(Icons.search),
                           label: const Text(AppStrings.unmatchSearch),
                         ),
@@ -1082,7 +1083,7 @@ class _InventoryPageState extends State<InventoryPage> {
         _summaryLine(AppStrings.unlabelled, '${snapshot.unlabelled.length}'),
         const SizedBox(height: 16),
         FilledButton.icon(
-          onPressed: _loadingStock ? null : _applyResume,
+          onPressed: AppHaptics.press(_loadingStock ? null : _applyResume),
           icon: const Icon(Icons.play_arrow),
           label: Text(AppStrings.resumeScan),
           style: FilledButton.styleFrom(
@@ -1150,7 +1151,7 @@ class _InventoryPageState extends State<InventoryPage> {
           children: [
             Expanded(
               child: InkWell(
-                onTap: () => _openDetails(item, _InvPage.list),
+                onTap: AppHaptics.press(() => _openDetails(item, _InvPage.list)),
                 child: Row(
                   children: [
                     _thumb(item),
@@ -1169,13 +1170,13 @@ class _InventoryPageState extends State<InventoryPage> {
             else
               IconButton(
                 tooltip: item.rfid == null ? AppStrings.rfidNotLinked : AppStrings.findThisItem,
-                onPressed: () {
+                onPressed: AppHaptics.press(() {
                   if (item.rfid == null) {
                     _toast(AppStrings.rfidNotLinked);
                     return;
                   }
                   _openLocate(item, _InvPage.list);
-                },
+                }),
                 icon: Icon(
                   item.rfid == null ? Icons.help_outline : Icons.search,
                   color: AppColors.goldText,
@@ -1493,7 +1494,7 @@ class _InventoryPageState extends State<InventoryPage> {
                   if (item.epc != null || item.rfid != null)
                     IconButton(
                       tooltip: AppStrings.copied,
-                      onPressed: () => _copyEpc(item.epc ?? item.rfid!),
+                      onPressed: AppHaptics.press(() => _copyEpc(item.epc ?? item.rfid!)),
                       icon: const Icon(Icons.copy, size: 18),
                     ),
                 ],
@@ -1670,7 +1671,7 @@ class _InventoryPageState extends State<InventoryPage> {
         ],
         const SizedBox(height: 20),
         FilledButton(
-          onPressed: () => _open(_InvPage.setup),
+          onPressed: AppHaptics.press(() => _open(_InvPage.setup)),
           style: FilledButton.styleFrom(
             backgroundColor: AppColors.charcoal,
             minimumSize: const Size.fromHeight(52),
@@ -1826,7 +1827,7 @@ class _InventoryPageState extends State<InventoryPage> {
                     ),
                   ),
                   FilledButton(
-                    onPressed: () => Navigator.pop(context, draft),
+                    onPressed: AppHaptics.press(() => Navigator.pop(context, draft)),
                     style: FilledButton.styleFrom(
                       backgroundColor: AppColors.charcoal,
                       minimumSize: const Size.fromHeight(48),
@@ -1923,7 +1924,7 @@ class _InventoryPageState extends State<InventoryPage> {
                   Align(
                     alignment: Alignment.centerRight,
                     child: TextButton(
-                      onPressed: () => setSheet(() {
+                      onPressed: AppHaptics.press(() => setSheet(() {
                         if (selected.length == options.length) {
                           selected.clear();
                         } else {
@@ -1931,7 +1932,7 @@ class _InventoryPageState extends State<InventoryPage> {
                             ..clear()
                             ..addAll(options);
                         }
-                      }),
+                      })),
                       child: const Text(AppStrings.selectAll),
                     ),
                   ),
@@ -1961,14 +1962,14 @@ class _InventoryPageState extends State<InventoryPage> {
                     children: [
                       Expanded(
                         child: OutlinedButton(
-                          onPressed: () => Navigator.pop(context, false),
+                          onPressed: AppHaptics.press(() => Navigator.pop(context, false)),
                           child: const Text(AppStrings.cancel),
                         ),
                       ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: FilledButton(
-                          onPressed: () => Navigator.pop(context, true),
+                          onPressed: AppHaptics.press(() => Navigator.pop(context, true)),
                           style: FilledButton.styleFrom(backgroundColor: AppColors.charcoal),
                           child: const Text(AppStrings.applyFilters),
                         ),
@@ -2017,11 +2018,11 @@ class _InventoryPageState extends State<InventoryPage> {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context, false),
+            onPressed: AppHaptics.press(() => Navigator.pop(context, false)),
             child: const Text(AppStrings.cancel),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(context, true),
+            onPressed: AppHaptics.press(() => Navigator.pop(context, true)),
             child: const Text(AppStrings.email),
           ),
         ],
@@ -2232,11 +2233,11 @@ class _InventoryPageState extends State<InventoryPage> {
     return Padding(
       padding: const EdgeInsets.only(right: 6),
       child: TextButton(
-        onPressed: () => setState(() {
+        onPressed: AppHaptics.press(() => setState(() {
           if (_listTab == 'search' && value != 'search') _pauseScan();
           _listTab = value;
           _limit = 20;
-        }),
+        })),
         style: TextButton.styleFrom(
           backgroundColor: active ? AppColors.charcoal : AppColors.white,
           foregroundColor: active ? AppColors.white : AppColors.charcoal,
@@ -2260,7 +2261,7 @@ class _InventoryPageState extends State<InventoryPage> {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 3),
         child: TextButton(
-          onPressed: onTap,
+          onPressed: AppHaptics.press(onTap),
           style: TextButton.styleFrom(
             backgroundColor: active ? AppColors.charcoal : AppColors.white,
             foregroundColor: active ? AppColors.white : AppColors.charcoal,
@@ -2322,7 +2323,7 @@ class _InventoryPageState extends State<InventoryPage> {
           side: const BorderSide(color: _line),
         ),
         child: InkWell(
-          onTap: onTap,
+          onTap: AppHaptics.press(onTap),
           borderRadius: BorderRadius.circular(12),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
@@ -2352,7 +2353,7 @@ class _InventoryPageState extends State<InventoryPage> {
         side: const BorderSide(color: _line),
       ),
       child: InkWell(
-        onTap: onTap,
+        onTap: AppHaptics.press(onTap),
         borderRadius: BorderRadius.circular(14),
         child: Padding(
           padding: const EdgeInsets.all(12),
@@ -2385,7 +2386,7 @@ class _InventoryPageState extends State<InventoryPage> {
           const SizedBox(height: 4),
           Text(body, textAlign: TextAlign.center, style: _text(size: 13, color: AppColors.muted)),
           if (action != null)
-            TextButton(onPressed: onAction, child: Text(action)),
+            TextButton(onPressed: AppHaptics.press(onAction), child: Text(action)),
         ],
       ),
     );
@@ -2410,7 +2411,7 @@ class _InventoryPageState extends State<InventoryPage> {
       child: Column(
         children: [
           FilledButton.icon(
-            onPressed: enabled ? onPrimary : null,
+            onPressed: AppHaptics.press(enabled ? onPrimary : null),
             icon: Icon(icon, size: 18),
             label: Text(primary),
             style: FilledButton.styleFrom(
@@ -2421,7 +2422,7 @@ class _InventoryPageState extends State<InventoryPage> {
           if (secondary != null) ...[
             const SizedBox(height: 8),
             OutlinedButton.icon(
-              onPressed: onSecondary,
+              onPressed: AppHaptics.press(onSecondary),
               icon: const Icon(Icons.check_circle_outline, size: 18),
               label: Text(secondary),
               style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
@@ -2450,7 +2451,7 @@ class _InventoryPageState extends State<InventoryPage> {
     final color = danger ? AppColors.error : AppColors.charcoal;
     return Expanded(
       child: TextButton(
-        onPressed: enabled ? onTap : null,
+        onPressed: AppHaptics.press(enabled ? onTap : null),
         child: Column(
           children: [
             Icon(icon, size: 18, color: enabled ? color : AppColors.muted),
@@ -2473,7 +2474,7 @@ class _InventoryPageState extends State<InventoryPage> {
         side: const BorderSide(color: _line),
       ),
       child: InkWell(
-        onTap: onTap,
+        onTap: AppHaptics.press(onTap),
         borderRadius: BorderRadius.circular(16),
         child: Padding(padding: padding, child: child),
       ),

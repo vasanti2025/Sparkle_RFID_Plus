@@ -165,6 +165,68 @@ class QuotationRemoteDataSource {
     return _maps(body).map(_stockItem).where((item) => item.identity.isNotEmpty).toList();
   }
 
+  /// Labelled pieces for tags the reader just reported.
+  ///
+  /// The TID lookup is the same one invoice uses. The labelled-stock call also
+  /// sends the code as RFID and item code, because SearchQuery alone misses tags.
+  Future<List<StockItem>> lookupScannedStock({
+    required String clientCode,
+    required List<String> tids,
+    required List<String> queries,
+  }) async {
+    final found = <String, StockItem>{};
+    final branchId = AppSession.branchId > 0 ? AppSession.branchId : 1;
+    final tidList = [for (final tid in tids) tid.trim()].where((tid) => tid.isNotEmpty).take(40).toList();
+    if (tidList.isNotEmpty) {
+      try {
+        final body = await _api.post(AppConstants.labelledStockByTid, {
+          'ClientCode': clientCode,
+          'BranchId': branchId,
+          'CompanyId': 0,
+          'CounterId': 0,
+          'EmployeeId': AppSession.employeeId,
+          'TIDNumbers': tidList,
+        });
+        final rows = _maps(body).map(_stockItem).where((item) => item.identity.isNotEmpty).toList();
+        if (rows.isNotEmpty && rows.length <= tidList.length) {
+          for (final item in rows) {
+            found[item.identity] = item;
+          }
+          return found.values.toList();
+        }
+      } catch (_) {}
+    }
+    for (final query in queries.take(24)) {
+      final text = query.trim();
+      if (text.isEmpty) continue;
+      try {
+        final body = await _api.post(AppConstants.getAllLabeledStock, {
+          'BranchId': branchId,
+          'CategoryId': 0,
+          'ClientCode': clientCode,
+          'CounterId': 0,
+          'DesignId': 0,
+          'FromDate': null,
+          'ListType': 'ascending',
+          'PageNumber': 1,
+          'PageSize': 20,
+          'ProductId': 0,
+          'RFIDCode': text,
+          'ItemCode': text,
+          'SearchQuery': text,
+          'SortColumn': null,
+          'Status': 'Active',
+          'ToDate': null,
+        });
+        for (final item in _maps(body).map(_stockItem).where((item) => item.identity.isNotEmpty)) {
+          if (!_codeHit(item, text)) continue;
+          found[item.identity] = item;
+        }
+      } catch (_) {}
+    }
+    return found.values.toList();
+  }
+
   Future<List<StockItem>> labeledStockPage({
     required String clientCode,
     required int pageNumber,
@@ -686,6 +748,18 @@ class QuotationRemoteDataSource {
     }
     fields.sort((a, b) => a.priority.compareTo(b.priority));
     return fields;
+  }
+
+  bool _codeHit(StockItem item, String query) {
+    final needle = query.trim().toLowerCase().replaceAll(RegExp(r'[\s\-:]'), '');
+    if (needle.length < 2) return false;
+    final values = <String>[item.itemCode, item.rfid, ...item.extras.values];
+    for (final value in values) {
+      final text = value.trim().toLowerCase().replaceAll(RegExp(r'[\s\-:]'), '');
+      if (text.isEmpty) continue;
+      if (text == needle || (needle.length >= 4 && (text.endsWith(needle) || needle.endsWith(text)))) return true;
+    }
+    return false;
   }
 
   StockItem _quotationStockItem(Map<String, dynamic> row) {

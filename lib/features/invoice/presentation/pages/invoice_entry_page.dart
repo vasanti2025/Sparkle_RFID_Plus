@@ -8,6 +8,7 @@ import '../../invoice_models.dart';
 import '../invoice_fields.dart';
 import 'invoice_browse_pages.dart';
 import 'invoice_customer_page.dart';
+import '../../../../core/theme/app_haptics.dart';
 
 class InvoiceEntryPage extends StatefulWidget {
   const InvoiceEntryPage({super.key});
@@ -443,7 +444,7 @@ class _InvoiceEntryPageState extends State<InvoiceEntryPage> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(minWidth: 180),
               child: OutlinedButton.icon(
-                onPressed: _addCustomer,
+                onPressed: AppHaptics.press(_addCustomer),
                 style: invoiceOutlineButton(),
                 icon: const Icon(Icons.person_add_alt_1, size: 18),
                 label: const Text('Add Customer'),
@@ -481,13 +482,13 @@ class _InvoiceEntryPageState extends State<InvoiceEntryPage> {
                 subtitle: Text(
                   customer.mobile.isEmpty ? 'No mobile' : customer.mobile,
                 ),
-                onTap: () {
+                onTap: AppHaptics.press(() {
                   _customerName.text = customer.name;
                   if (customer.mobile.isNotEmpty) {
                     _mobile.text = customer.mobile;
                   }
                   setState(() => _showCustomers = false);
-                },
+                }),
               ),
           ],
         ),
@@ -504,7 +505,7 @@ class _InvoiceEntryPageState extends State<InvoiceEntryPage> {
       title: 'Items',
       subtitle: 'Swipe sideways for the next item',
       trailing: TextButton.icon(
-        onPressed: () => setState(() => _addLine(listen: true)),
+        onPressed: AppHaptics.press(() => setState(() => _addLine(listen: true))),
         icon: const Icon(Icons.add, size: 16),
         label: const Text('Add'),
         style: TextButton.styleFrom(foregroundColor: AppColors.goldText),
@@ -577,7 +578,7 @@ class _InvoiceEntryPageState extends State<InvoiceEntryPage> {
                     minWidth: 32,
                     minHeight: 32,
                   ),
-                  onPressed: () => _clearOrRemove(index),
+                  onPressed: AppHaptics.press(() => _clearOrRemove(index)),
                   icon: const Icon(
                     Icons.close,
                     size: 18,
@@ -684,7 +685,7 @@ class _InvoiceEntryPageState extends State<InvoiceEntryPage> {
         ),
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
-          onTap: () => setState(() => _addLine(listen: true)),
+          onTap: AppHaptics.press(() => setState(() => _addLine(listen: true))),
           child: const Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -824,7 +825,7 @@ class _InvoiceEntryPageState extends State<InvoiceEntryPage> {
           SizedBox(
             width: double.infinity,
             child: OutlinedButton(
-              onPressed: _settle,
+              onPressed: AppHaptics.press(_settle),
               style: invoiceOutlineButton(),
               child: const Text(
                 'BALANCE SETTLE',
@@ -954,7 +955,7 @@ class _InvoiceEntryPageState extends State<InvoiceEntryPage> {
           SizedBox(
             width: double.infinity,
             child: FilledButton.icon(
-              onPressed: _addPayment,
+              onPressed: AppHaptics.press(_addPayment),
               style: invoicePrimaryButton(),
               icon: const Icon(Icons.add, size: 18),
               label: const Text('Add payment'),
@@ -989,7 +990,7 @@ class _InvoiceEntryPageState extends State<InvoiceEntryPage> {
   Widget _payTab(String label, bool selected) {
     return Expanded(
       child: InkWell(
-        onTap: () => setState(() => _receivedTab = label == 'Received'),
+        onTap: AppHaptics.press(() => setState(() => _receivedTab = label == 'Received')),
         child: Container(
           height: 36,
           alignment: Alignment.center,
@@ -1050,7 +1051,7 @@ class _InvoiceEntryPageState extends State<InvoiceEntryPage> {
             ),
           ),
           IconButton(
-            onPressed: () => setState(() => _payments.remove(payment)),
+            onPressed: AppHaptics.press(() => setState(() => _payments.remove(payment))),
             icon: const Icon(Icons.close, size: 18),
             color: InvoiceColors.danger,
           ),
@@ -1174,7 +1175,7 @@ class _InvoiceEntryPageState extends State<InvoiceEntryPage> {
         ),
         Expanded(
           child: GestureDetector(
-            onTap: () => setState(() => onChanged(!value)),
+            onTap: AppHaptics.press(() => setState(() => onChanged(!value))),
             child: Text(
               label,
               style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
@@ -1204,7 +1205,7 @@ class _InvoiceEntryPageState extends State<InvoiceEntryPage> {
                   Expanded(
                     flex: 2,
                     child: FilledButton.icon(
-                      onPressed: _save,
+                      onPressed: AppHaptics.press(_save),
                       style: invoicePrimaryButton(),
                       icon: const Icon(Icons.check, size: 16),
                       label: const Text('Save'),
@@ -1213,7 +1214,7 @@ class _InvoiceEntryPageState extends State<InvoiceEntryPage> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: () => _reset(),
+                      onPressed: AppHaptics.press(() => _reset()),
                       style: invoiceOutlineButton(),
                       icon: const Icon(Icons.refresh, size: 16),
                       label: const Text('Reset'),
@@ -1226,11 +1227,11 @@ class _InvoiceEntryPageState extends State<InvoiceEntryPage> {
                 children: [
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: () => Navigator.of(context).push(
+                      onPressed: AppHaptics.press(() => Navigator.of(context).push(
                         MaterialPageRoute<void>(
                           builder: (_) => const InvoiceListPage(),
                         ),
-                      ),
+                      )),
                       style: invoiceOutlineButton(),
                       icon: const Icon(Icons.list_alt, size: 16),
                       label: const Text(
@@ -1242,11 +1243,11 @@ class _InvoiceEntryPageState extends State<InvoiceEntryPage> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: () => Navigator.of(context).push(
+                      onPressed: AppHaptics.press(() => Navigator.of(context).push(
                         MaterialPageRoute<void>(
                           builder: (_) => const InvoiceDashboardPage(),
                         ),
-                      ),
+                      )),
                       style: invoiceOutlineButton(),
                       icon: const Icon(Icons.dashboard_outlined, size: 16),
                       label: const Text(

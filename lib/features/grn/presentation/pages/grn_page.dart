@@ -11,6 +11,7 @@ import '../../../../core/locale/oq_text.dart';
 import '../../../../core/rfid/rfid_service.dart';
 import '../../../../core/session/app_session.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/widgets/skeleton_list.dart';
 import '../../../../core/utils/result.dart';
 import '../../../quotation/domain/entities/quotation_field.dart';
 import '../../../quotation/domain/entities/stock_item.dart';
@@ -18,6 +19,7 @@ import '../../../quotation/presentation/widgets/quotation_items_popup.dart';
 import '../../data/grn_api.dart';
 import '../../data/grn_static_fields.dart';
 import 'add_vendor_page.dart';
+import '../../../../core/theme/app_haptics.dart';
 
 class GrnPage extends StatefulWidget {
   const GrnPage({super.key});
@@ -146,7 +148,7 @@ class _GrnPageState extends State<GrnPage> {
         child: Row(
           children: [
             IconButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed: AppHaptics.press(() => Navigator.pop(context)),
               tooltip: tr(AppStrings.home),
               icon: const Icon(Icons.arrow_back, size: 21, color: _ink),
             ),
@@ -161,7 +163,7 @@ class _GrnPageState extends State<GrnPage> {
               ),
             ),
             IconButton(
-              onPressed: _loading ? null : _load,
+              onPressed: AppHaptics.press(_loading ? null : _load),
               icon: const Icon(Icons.refresh, size: 20, color: _ink),
             ),
             const LanguageButton(),
@@ -211,10 +213,7 @@ class _GrnPageState extends State<GrnPage> {
                       if (_error != null)
                         _empty(tx('grn', AppStrings.grn), _error!)
                       else if (_loading && rows.isEmpty)
-                        const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 28),
-                          child: Center(child: CircularProgressIndicator(color: _gold)),
-                        )
+                        const SkeletonList(count: 4, shrinkWrap: true, padding: EdgeInsets.zero)
                       else if (rows.isEmpty)
                         _empty(tx('grnListEmpty', AppStrings.grnListEmpty), tr('Search GRN entries'))
                       else
@@ -254,7 +253,7 @@ class _GrnPageState extends State<GrnPage> {
           child: Column(
             children: [
               FilledButton.icon(
-                onPressed: () => _open(),
+                onPressed: AppHaptics.press(() => _open()),
                 icon: const Icon(Icons.add, size: 18),
                 label: Text(tx('newGrn', AppStrings.newGrn)),
                 style: FilledButton.styleFrom(
@@ -314,7 +313,7 @@ class _GrnPageState extends State<GrnPage> {
       child: Column(
         children: [
           InkWell(
-            onTap: () => _open(id: row.id),
+            onTap: AppHaptics.press(() => _open(id: row.id)),
             child: Padding(
               padding: const EdgeInsets.only(top: 8, bottom: 6, right: 8),
               child: Row(
@@ -809,7 +808,7 @@ class _GrnEditorPageState extends State<GrnEditorPage> {
           const SizedBox(width: 8),
           IconButton.filled(
             style: IconButton.styleFrom(backgroundColor: AppColors.charcoal, foregroundColor: AppColors.goldText),
-            onPressed: _addVendor,
+            onPressed: AppHaptics.press(_addVendor),
             icon: const Icon(Icons.person_add_alt_1),
             tooltip: tx('addVendor', AppStrings.addVendor),
           ),
@@ -884,7 +883,7 @@ class _GrnEditorPageState extends State<GrnEditorPage> {
         ),
         const SizedBox(width: 8),
         FilledButton(
-          onPressed: _reading ? null : _scan,
+          onPressed: AppHaptics.press(_reading ? null : _scan),
           style: FilledButton.styleFrom(
             backgroundColor: AppColors.charcoal,
             foregroundColor: AppColors.goldText,
@@ -941,7 +940,7 @@ class _GrnEditorPageState extends State<GrnEditorPage> {
           const SizedBox(width: 10),
           Expanded(
             child: InkWell(
-              onTap: () => _details(item),
+              onTap: AppHaptics.press(() => _details(item)),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -957,7 +956,7 @@ class _GrnEditorPageState extends State<GrnEditorPage> {
           ),
           IconButton(
             tooltip: tr(AppStrings.removeThisPiece),
-            onPressed: () => setState(() => _items.remove(item)),
+            onPressed: AppHaptics.press(() => setState(() => _items.remove(item))),
             icon: const Icon(Icons.delete_outline, size: 18, color: Color(0xFFA27361)),
           ),
         ],
@@ -1000,7 +999,7 @@ class _GrnEditorPageState extends State<GrnEditorPage> {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
           child: FilledButton(
-            onPressed: _saving ? null : _save,
+            onPressed: AppHaptics.press(_saving ? null : _save),
             style: FilledButton.styleFrom(
               backgroundColor: const Color(0xFF20201E),
               foregroundColor: Colors.white,

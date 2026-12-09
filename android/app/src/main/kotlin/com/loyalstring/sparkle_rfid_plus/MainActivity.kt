@@ -1,10 +1,17 @@
 package com.loyalstring.sparkle_rfid_plus
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.os.Build
 import android.os.Bundle
+import android.os.VibrationAttributes
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import android.view.HapticFeedbackConstants
 import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -31,6 +38,11 @@ class MainActivity : FlutterActivity() {
         ).setMethodCallHandler { call, result ->
             if (call.method == "isTelevision") {
                 result.success(isTelevision())
+                return@setMethodCallHandler
+            }
+            if (call.method == "haptic") {
+                haptic(call.arguments as? String ?: "click")
+                result.success(true)
                 return@setMethodCallHandler
             }
             if (call.method != "requestScanPermissions") {
@@ -62,6 +74,62 @@ class MainActivity : FlutterActivity() {
             grantResults.all { it == PackageManager.PERMISSION_GRANTED }
         pendingPermission?.success(granted)
         pendingPermission = null
+    }
+
+    private fun haptic(kind: String) {
+        val vibrated = runCatching { vibrate(kind) }.getOrDefault(false)
+        if (!vibrated) viewHaptic(kind)
+    }
+
+    private fun vibrate(kind: String): Boolean {
+        val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            getSystemService(VibratorManager::class.java)?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+        } ?: return false
+        if (!vibrator.hasVibrator()) return false
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            @Suppress("DEPRECATION")
+            vibrator.vibrate(if (kind == "click") 40 else 80)
+            return true
+        }
+        // A custom amplitude throws on motors that only accept DEFAULT_AMPLITUDE.
+        // Notification usage still runs when the system touch-haptic switch is off.
+        val effect = when (kind) {
+            "success" -> VibrationEffect.createWaveform(longArrayOf(0, 40, 50, 55), -1)
+            "error" -> VibrationEffect.createOneShot(120, VibrationEffect.DEFAULT_AMPLITUDE)
+            else -> VibrationEffect.createOneShot(70, VibrationEffect.DEFAULT_AMPLITUDE)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            vibrator.vibrate(
+                effect,
+                VibrationAttributes.createForUsage(VibrationAttributes.USAGE_NOTIFICATION),
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            vibrator.vibrate(effect)
+        }
+        return true
+    }
+
+    private fun viewHaptic(kind: String) {
+        val view = window?.decorView ?: return
+        view.isHapticFeedbackEnabled = true
+        val constant = when {
+            kind == "error" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ->
+                HapticFeedbackConstants.REJECT
+            kind == "success" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ->
+                HapticFeedbackConstants.CONFIRM
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ->
+                HapticFeedbackConstants.CONTEXT_CLICK
+            else -> HapticFeedbackConstants.VIRTUAL_KEY
+        }
+        var flags = HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            flags = flags or HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING
+        }
+        view.performHapticFeedback(constant, flags)
     }
 
     private fun isTelevision(): Boolean {

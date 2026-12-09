@@ -11,6 +11,8 @@ import '../../domain/entities/quotation_summary.dart';
 import '../quotation_output.dart';
 import 'pos_quotation_page.dart';
 import 'sparkle_quotation_page.dart';
+import '../../../../core/theme/app_haptics.dart';
+import '../../../../core/widgets/skeleton_list.dart';
 
 class QuotationListPage extends StatefulWidget {
   const QuotationListPage({super.key});
@@ -153,10 +155,10 @@ class _QuotationListPageState extends State<QuotationListPage> {
         title: Text(tr('Delete quotation')),
         content: Text('${tr('Delete quotation')} ${row.number.isEmpty ? row.id : row.number}?'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Cancel'))),
+          TextButton(onPressed: AppHaptics.press(() => Navigator.pop(context, false)), child: Text(tr('Cancel'))),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: const Color(0xFFB42318)),
-            onPressed: () => Navigator.pop(context, true),
+            onPressed: AppHaptics.press(() => Navigator.pop(context, true)),
             child: Text(tr('Delete')),
           ),
         ],
@@ -196,24 +198,101 @@ class _QuotationListPageState extends State<QuotationListPage> {
     }
   }
 
-  static const _actionSlot = 120.0;
+  String _listDate(String raw) {
+    final text = raw.trim();
+    if (text.isEmpty) return '';
+    final head = text.length >= 10 ? text.substring(0, 10) : text;
+    final parts = head.split('-');
+    if (parts.length != 3) return text;
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    final month = int.tryParse(parts[1]) ?? 0;
+    final day = int.tryParse(parts[2]) ?? 0;
+    if (month < 1 || month > 12 || day < 1) return text;
+    return '$day ${months[month - 1]} ${parts[0]}';
+  }
 
-  Widget _line(Widget number, Widget customer, Widget amount, Widget action) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Expanded(flex: 2, child: number),
-        Expanded(flex: 3, child: customer),
-        Expanded(flex: 2, child: amount),
-        SizedBox(width: _actionSlot, child: action),
-      ],
+  String _weight(String raw) {
+    final value = double.tryParse(raw.trim());
+    if (value == null) return raw.trim().isEmpty ? '—' : raw.trim();
+    return value.toStringAsFixed(3);
+  }
+
+  Widget _card(QuotationSummary row) {
+    final number = row.number.isEmpty ? '${row.id}' : row.number;
+    final customer = row.customerName.isEmpty ? '—' : row.customerName;
+    final when = _listDate(row.date);
+    final branch = row.branch.trim().isEmpty ? '—' : row.branch.trim();
+    final pieces = row.pieces;
+    final gross = _weight(row.gross);
+    final net = _weight(row.net);
+    final amount = row.amount.trim();
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 0, 12, 11),
+      padding: const EdgeInsets.fromLTRB(15, 8, 4, 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFE2DDD1)),
+      ),
+      child: Column(
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 8, bottom: 6),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        customer,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppColors.charcoal),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        when.isEmpty ? '$number\n$branch' : '$number · $when\n$branch',
+                        style: const TextStyle(fontSize: 12, color: Color(0xFF7B7467), height: 1.6),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              _actionRow(row),
+            ],
+          ),
+          const Divider(height: 16, color: Color(0xFFEEE9DF)),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '$pieces ${pieces == 1 ? tr('piece') : tr('pieces')}'
+                  ' · ${tr('Gross')} $gross g'
+                  '${net == '—' ? '' : ' · ${tr('Net weight')} $net g'}',
+                  style: const TextStyle(fontSize: 12, color: Color(0xFF685F4E)),
+                ),
+              ),
+              if (amount.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(right: 10),
+                  child: Text(
+                    amount,
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Color(0xFF685F4E)),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
   Widget _action(IconData icon, Color color, String tip, VoidCallback onTap) {
     return IconButton(
       tooltip: tip,
-      onPressed: onTap,
+      onPressed: AppHaptics.press(onTap),
       visualDensity: VisualDensity.compact,
       padding: EdgeInsets.zero,
       style: IconButton.styleFrom(
@@ -229,7 +308,7 @@ class _QuotationListPageState extends State<QuotationListPage> {
 
   Widget _actionRow(QuotationSummary row) {
     return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+      mainAxisSize: MainAxisSize.min,
       children: [
         _action(Icons.edit, Colors.blue, tr('Edit'), () => _edit(row)),
         _action(Icons.delete, const Color(0xFFB42318), tr('Delete'), () => _delete(row)),
@@ -250,7 +329,7 @@ class _QuotationListPageState extends State<QuotationListPage> {
         actions: [
           const LanguageButton(light: true),
           IconButton(
-            onPressed: () => _openForm(),
+            onPressed: AppHaptics.press(() => _openForm()),
             icon: const Icon(Icons.add),
             tooltip: tr('New quotation'),
           ),
@@ -272,21 +351,6 @@ class _QuotationListPageState extends State<QuotationListPage> {
               ),
             ),
           ),
-          Container(
-            margin: const EdgeInsets.fromLTRB(8, 0, 8, 0),
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-            decoration: const BoxDecoration(
-              border: Border(bottom: BorderSide(color: AppColors.cardBorder)),
-            ),
-            child: _line(
-              Text(tr('Q. No'), style: const TextStyle(fontWeight: FontWeight.w700)),
-              Text(tr('Customer'), style: const TextStyle(fontWeight: FontWeight.w700)),
-              Text(tr('Amount'), style: const TextStyle(fontWeight: FontWeight.w700)),
-              Center(
-                child: Text(tr('Action'), style: const TextStyle(fontWeight: FontWeight.w700)),
-              ),
-            ),
-          ),
           if (_error != null)
             Padding(
               padding: const EdgeInsets.all(16),
@@ -294,37 +358,11 @@ class _QuotationListPageState extends State<QuotationListPage> {
             ),
           Expanded(
             child: _waitingForFirst && _rows.isEmpty
-                ? const Center(child: CircularProgressIndicator(color: AppColors.goldText))
+                ? const SkeletonList()
                 : ListView.builder(
+                    padding: const EdgeInsets.only(top: 4, bottom: 16),
                     itemCount: _rows.length,
-                    itemBuilder: (context, index) {
-                      final row = _rows[index];
-                      return Container(
-                        margin: const EdgeInsets.symmetric(horizontal: 8),
-                        padding: const EdgeInsets.symmetric(horizontal: 4),
-                        decoration: const BoxDecoration(
-                          border: Border(bottom: BorderSide(color: AppColors.fieldBorder)),
-                        ),
-                        child: _line(
-                          Text(
-                            row.number.isEmpty ? '${row.id}' : row.number,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          Text(
-                            row.customerName.isEmpty ? '—' : row.customerName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          Text(
-                            row.amount.isEmpty ? '—' : row.amount,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          _actionRow(row),
-                        ),
-                      );
-                    },
+                    itemBuilder: (context, index) => _card(_rows[index]),
                   ),
           ),
         ],

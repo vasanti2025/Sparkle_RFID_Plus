@@ -12,6 +12,8 @@ import '../../../../core/theme/sheet_inset.dart';
 import '../../../inventory/data/inventory_stock.dart';
 import '../../../inventory/domain/inventory_catalog.dart';
 import '../../data/stock_transfer.dart';
+import '../../../../core/theme/app_haptics.dart';
+import '../../../../core/widgets/skeleton_list.dart';
 
 class TransferPage extends StatefulWidget {
   const TransferPage({super.key});
@@ -230,7 +232,7 @@ class _TransferPageState extends State<TransferPage> {
                       child: Text(title, style: _text(size: 20, weight: FontWeight.w600, letterSpacing: -0.6)),
                     ),
                     IconButton(
-                      onPressed: () => Navigator.pop(context),
+                      onPressed: AppHaptics.press(() => Navigator.pop(context)),
                       icon: const Icon(Icons.close, size: 20),
                     ),
                   ],
@@ -525,10 +527,10 @@ class _TransferPageState extends State<TransferPage> {
           const SizedBox(height: 14),
           _filled(AppStrings.returnToStock, () => Navigator.pop(context)),
           TextButton(
-            onPressed: () {
+            onPressed: AppHaptics.press(() {
               Navigator.pop(context);
               _openList();
-            },
+            }),
             child: const Text(AppStrings.viewTransferList),
           ),
         ],
@@ -598,7 +600,7 @@ class _TransferPageState extends State<TransferPage> {
                       _tabs(chosen.length, _atSource.length),
                       if (_loading) ...[
                         const SizedBox(height: 18),
-                        const Center(child: CircularProgressIndicator(strokeWidth: 2)),
+                        const SkeletonList(count: 3, shrinkWrap: true, padding: EdgeInsets.zero),
                       ] else ...[
                         if (_capturing) ...[
                           const SizedBox(height: 8),
@@ -612,7 +614,7 @@ class _TransferPageState extends State<TransferPage> {
                           children: [
                             Expanded(child: Text(AppStrings.tickOrScan, style: _text(size: 10, color: const Color(0xFF847860)))),
                             TextButton(
-                              onPressed: visible.isEmpty ? null : _selectVisible,
+                              onPressed: AppHaptics.press(visible.isEmpty ? null : _selectVisible),
                               child: Text(allVisible ? AppStrings.clearVisible : AppStrings.selectVisible),
                             ),
                           ],
@@ -626,7 +628,7 @@ class _TransferPageState extends State<TransferPage> {
                           for (final piece in visible) _stockRow(piece),
                         if (rows.length > visible.length)
                           TextButton(
-                            onPressed: () => setState(() => _shown += 60),
+                            onPressed: AppHaptics.press(() => setState(() => _shown += 60)),
                             child: Text('${AppStrings.showMoreItems} (${rows.length - visible.length})'),
                           ),
                       ],
@@ -651,10 +653,10 @@ class _TransferPageState extends State<TransferPage> {
           children: [
             IconButton(
               tooltip: AppStrings.home,
-              onPressed: () {
+              onPressed: AppHaptics.press(() {
                 unawaited(_stopScan());
                 Navigator.of(context).maybePop();
-              },
+              }),
               icon: const Icon(Icons.arrow_back, size: 21, color: _ink),
             ),
             Expanded(
@@ -669,7 +671,7 @@ class _TransferPageState extends State<TransferPage> {
             ),
             IconButton(
               tooltip: AppStrings.moreActions,
-              onPressed: _menu,
+              onPressed: AppHaptics.press(_menu),
               icon: const Icon(Icons.more_horiz, size: 21, color: _ink),
             ),
           ],
@@ -701,7 +703,7 @@ class _TransferPageState extends State<TransferPage> {
               ),
               if (editing)
                 TextButton(
-                  onPressed: _route,
+                  onPressed: AppHaptics.press(_route),
                   style: TextButton.styleFrom(
                     foregroundColor: const Color(0xFF866526),
                     textStyle: _text(size: 10, color: const Color(0xFF866526)),
@@ -753,10 +755,10 @@ class _TransferPageState extends State<TransferPage> {
         borderRadius: BorderRadius.circular(7),
         child: InkWell(
           borderRadius: BorderRadius.circular(7),
-          onTap: () => setState(() {
+          onTap: AppHaptics.press(() => setState(() {
             _onlySelected = onlySelected;
             _shown = 60;
-          }),
+          })),
           child: Container(
             alignment: Alignment.center,
             constraints: const BoxConstraints(minHeight: 37),
@@ -783,13 +785,13 @@ class _TransferPageState extends State<TransferPage> {
         borderRadius: BorderRadius.circular(11),
         child: InkWell(
           borderRadius: BorderRadius.circular(11),
-          onTap: () => setState(() {
+          onTap: AppHaptics.press(() => setState(() {
             if (on) {
               _selected.remove(piece.id);
             } else {
               _selected.add(piece.id);
             }
-          }),
+          })),
           child: Container(
             constraints: const BoxConstraints(minHeight: 74),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -867,7 +869,7 @@ class _TransferPageState extends State<TransferPage> {
             children: [
               Expanded(
                 child: FilledButton.icon(
-                  onPressed: _sending ? null : () => _toggleScan(single: false),
+                  onPressed: AppHaptics.press(_sending ? null : () => _toggleScan(single: false)),
                   icon: Icon(_capturing && !_single ? Icons.pause : Icons.crop_free, size: 18),
                   label: Text(_capturing && !_single ? AppStrings.pause : AppStrings.scan),
                   style: FilledButton.styleFrom(
@@ -882,7 +884,7 @@ class _TransferPageState extends State<TransferPage> {
               const SizedBox(width: 8),
               Expanded(
                 child: FilledButton.icon(
-                  onPressed: count == 0 || _sending ? null : _review,
+                  onPressed: AppHaptics.press(count == 0 || _sending ? null : _review),
                   icon: const Icon(Icons.arrow_forward, size: 18),
                   label: const Text(AppStrings.reviewTransfer),
                   style: FilledButton.styleFrom(
@@ -922,7 +924,7 @@ class _TransferPageState extends State<TransferPage> {
       leading: Icon(icon, color: const Color(0xFF7B622F), size: 20),
       title: Text(label, style: _text(size: 13, weight: FontWeight.w600)),
       trailing: const Icon(Icons.chevron_right, color: Color(0xFF8F897B), size: 18),
-      onTap: onTap,
+      onTap: AppHaptics.press(onTap),
     );
   }
 
@@ -963,7 +965,7 @@ class _TransferPageState extends State<TransferPage> {
 
   Widget _filled(String label, VoidCallback onPressed) {
     return FilledButton(
-      onPressed: onPressed,
+      onPressed: AppHaptics.press(onPressed),
       style: FilledButton.styleFrom(
         backgroundColor: _ink,
         foregroundColor: AppColors.white,
@@ -976,7 +978,7 @@ class _TransferPageState extends State<TransferPage> {
 
   Widget _secondary(String label, VoidCallback onPressed) {
     return OutlinedButton(
-      onPressed: onPressed,
+      onPressed: AppHaptics.press(onPressed),
       style: OutlinedButton.styleFrom(
         foregroundColor: const Color(0xFF755722),
         backgroundColor: const Color(0xFFF2EEE4),
@@ -1109,7 +1111,7 @@ class _RouteFormState extends State<_RouteForm> {
         ],
         const SizedBox(height: 14),
         FilledButton.icon(
-          onPressed: _apply,
+          onPressed: AppHaptics.press(_apply),
           icon: const Icon(Icons.arrow_forward, size: 18),
           label: const Text(AppStrings.useThisRoute),
           style: FilledButton.styleFrom(
@@ -1243,28 +1245,28 @@ class _TransferListState extends State<_TransferList> {
                       children: [
                         Expanded(
                           child: FilledButton(
-                            onPressed: _busy
+                            onPressed: AppHaptics.press(_busy
                                 ? null
                                 : () {
                                     final lines = record.lines.where((line) => picked.contains(line.approveId)).toList();
                                     if (lines.isEmpty) return;
                                     Navigator.pop(context);
                                     unawaited(_decide(record, lines, 1));
-                                  },
+                                  }),
                             child: const Text(AppStrings.approve),
                           ),
                         ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: OutlinedButton(
-                            onPressed: _busy
+                            onPressed: AppHaptics.press(_busy
                                 ? null
                                 : () {
                                     final lines = record.lines.where((line) => picked.contains(line.approveId)).toList();
                                     if (lines.isEmpty) return;
                                     Navigator.pop(context);
                                     unawaited(_decide(record, lines, 2));
-                                  },
+                                  }),
                             child: const Text(AppStrings.reject),
                           ),
                         ),
@@ -1274,12 +1276,12 @@ class _TransferListState extends State<_TransferList> {
                   if (record.pending > 0) ...[
                     const SizedBox(height: 8),
                     TextButton(
-                      onPressed: _busy
+                      onPressed: AppHaptics.press(_busy
                           ? null
                           : () {
                               Navigator.pop(context);
                               unawaited(_cancel(record));
-                            },
+                            }),
                       child: const Text(AppStrings.cancelTransfer),
                     ),
                   ],
@@ -1315,7 +1317,7 @@ class _TransferListState extends State<_TransferList> {
             const SizedBox(height: 12),
             Expanded(
               child: _loading
-                  ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
+                  ? const SkeletonList(padding: EdgeInsets.zero)
                   : _error != null
                       ? Text(_error!, style: _text(size: 13, color: const Color(0xFF964A32)))
                       : _records.isEmpty
@@ -1324,7 +1326,7 @@ class _TransferListState extends State<_TransferList> {
                               children: [
                                 for (final record in _records)
                                   InkWell(
-                                    onTap: () => _open(record),
+                                    onTap: AppHaptics.press(() => _open(record)),
                                     child: Container(
                                       width: double.infinity,
                                       margin: const EdgeInsets.only(bottom: 8),
@@ -1368,7 +1370,7 @@ class _TransferListState extends State<_TransferList> {
       borderRadius: BorderRadius.circular(10),
       child: InkWell(
         borderRadius: BorderRadius.circular(10),
-        onTap: onTap,
+        onTap: AppHaptics.press(onTap),
         child: Container(
           alignment: Alignment.center,
           constraints: const BoxConstraints(minHeight: 40),

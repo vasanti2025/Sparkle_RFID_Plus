@@ -9,6 +9,7 @@ import 'package:sunmi_printer_plus/sunmi_printer_plus.dart';
 import '../domain/entities/quotation_detail.dart';
 import '../domain/entities/stock_item.dart';
 import '../domain/quotation_math.dart';
+import '../../../core/theme/app_haptics.dart';
 
 class PrintCopy {
   const PrintCopy({
@@ -265,13 +266,13 @@ Future<String?> askPrintChoice(BuildContext context, {String title = 'Print quot
               leading: const Icon(Icons.picture_as_pdf_outlined),
               title: Text(tr('PDF')),
               subtitle: Text(tr('Normal printer')),
-              onTap: () => Navigator.pop(context, 'pdf'),
+              onTap: AppHaptics.press(() => Navigator.pop(context, 'pdf')),
             ),
             ListTile(
               leading: const Icon(Icons.point_of_sale_outlined),
               title: Text(tr('POS printer')),
               subtitle: Text(tr('Print on this machine')),
-              onTap: () => Navigator.pop(context, 'pos'),
+              onTap: AppHaptics.press(() => Navigator.pop(context, 'pos')),
             ),
           ],
         ),

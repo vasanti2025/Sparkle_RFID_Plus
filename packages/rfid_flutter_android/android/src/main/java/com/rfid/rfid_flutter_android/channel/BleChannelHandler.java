@@ -74,6 +74,14 @@ public class BleChannelHandler implements MethodChannel.MethodCallHandler {
                     case "isConnected":
                         finish(result, tray.isReallyConnected());
                         break;
+                    case "isBluetoothOn":
+                        finish(result, tray.isBluetoothOn());
+                        break;
+                    case "scanDevices":
+                        if (!tray.hasConnectPermission()) requestPermission();
+                        Integer scanTimeout = call.argument("timeoutMs");
+                        finish(result, tray.scanDevices(scanTimeout == null ? 4000L : scanTimeout.longValue()));
+                        break;
                     default:
                         runOnMain(() -> result.notImplemented());
                         break;

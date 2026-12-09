@@ -15,6 +15,7 @@ import '../../data/face_api.dart';
 import '../../data/face_recognition_service.dart';
 import '../../data/face_store.dart';
 import '../../data/models/user_model.dart';
+import '../../../../core/theme/app_haptics.dart';
 
 /// Register a face from Settings, or match one from the login face icon.
 class FaceCapturePage extends StatefulWidget {
@@ -356,7 +357,7 @@ class _FaceCapturePageState extends State<FaceCapturePage> with SingleTickerProv
         title: Text(title, style: _style(size: 18, weight: FontWeight.w600, color: Colors.white)),
         actions: [
           if ((_cameras?.length ?? 0) > 1)
-            IconButton(onPressed: _flip, icon: const Icon(Icons.flip_camera_ios, color: Colors.white)),
+            IconButton(onPressed: AppHaptics.press(_flip), icon: const Icon(Icons.flip_camera_ios, color: Colors.white)),
         ],
       ),
       body: Column(
@@ -432,11 +433,11 @@ class _FaceCapturePageState extends State<FaceCapturePage> with SingleTickerProv
                 SizedBox(
                   width: double.infinity,
                   child: FilledButton(
-                    onPressed: _permissionDenied
+                    onPressed: AppHaptics.press(_permissionDenied
                         ? _retryPermission
                         : (_busy || !_ready || !_modelReady)
                             ? null
-                            : (widget.register ? _save : _match),
+                            : (widget.register ? _save : _match)),
                     style: FilledButton.styleFrom(
                       backgroundColor: AppColors.charcoal,
                       foregroundColor: Colors.white,

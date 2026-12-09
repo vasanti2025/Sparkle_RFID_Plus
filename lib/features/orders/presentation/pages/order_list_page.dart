@@ -10,6 +10,8 @@ import '../../../quotation/domain/entities/quotation_detail.dart';
 import '../../../quotation/presentation/pages/pos_quotation_page.dart';
 import '../../../quotation/presentation/quotation_output.dart';
 import '../../domain/entities/order_record.dart';
+import '../../../../core/theme/app_haptics.dart';
+import '../../../../core/widgets/skeleton_list.dart';
 
 class OrderListPage extends StatefulWidget {
   const OrderListPage({super.key});
@@ -144,10 +146,10 @@ class _OrderListPageState extends State<OrderListPage> {
         title: Text(tr('Delete order')),
         content: Text('${tr('Delete order')} ${row.number.isEmpty ? row.id : row.number}?'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Cancel'))),
+          TextButton(onPressed: AppHaptics.press(() => Navigator.pop(context, false)), child: Text(tr('Cancel'))),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: const Color(0xFFB42318)),
-            onPressed: () => Navigator.pop(context, true),
+            onPressed: AppHaptics.press(() => Navigator.pop(context, true)),
             child: Text(tr('Delete')),
           ),
         ],
@@ -194,7 +196,7 @@ class _OrderListPageState extends State<OrderListPage> {
   Widget _action(IconData icon, Color color, String tip, VoidCallback onTap) {
     return IconButton(
       tooltip: tip,
-      onPressed: onTap,
+      onPressed: AppHaptics.press(onTap),
       visualDensity: VisualDensity.compact,
       padding: EdgeInsets.zero,
       style: IconButton.styleFrom(
@@ -231,7 +233,7 @@ class _OrderListPageState extends State<OrderListPage> {
         actions: [
           const LanguageButton(light: true),
           IconButton(
-            onPressed: () => _openForm(),
+            onPressed: AppHaptics.press(() => _openForm()),
             icon: const Icon(Icons.add),
             tooltip: tr('New order'),
           ),
@@ -273,7 +275,7 @@ class _OrderListPageState extends State<OrderListPage> {
             ),
           Expanded(
             child: _waitingForFirst && _rows.isEmpty
-                ? const Center(child: CircularProgressIndicator(color: AppColors.goldText))
+                ? const SkeletonList()
                 : ListView.builder(
                     itemCount: _rows.length,
                     itemBuilder: (context, index) {

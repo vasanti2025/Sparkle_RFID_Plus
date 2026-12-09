@@ -26,6 +26,7 @@ import '../../domain/entities/stored_record.dart';
 import '../import_excel_flow.dart';
 
 import '../demo/product_demo_session.dart';
+import '../../../../core/theme/app_haptics.dart';
 
 enum _ProductPage { list, single, bulk, sync }
 
@@ -916,6 +917,308 @@ class _ProductsPageState extends State<ProductsPage> {
         content: Text(template.replaceAll('{name}', name).replaceAll('{code}', item.id), style: _text(size: 14, color: AppColors.muted)),
         actions: [
           TextButton(
+            onPressed: AppHaptics.press(() => Navigator.pop(context, false)),
+            child: Text(tx('cancel', AppStrings.cancel), style: _text(size: 14, color: AppColors.muted)),
+          ),
+          FilledButton(
+            onPressed: AppHaptics.press(() => Navigator.pop(context, true)),
+            style: FilledButton.styleFrom(backgroundColor: _alertInk),
+            child: Text(tx('delete', AppStrings.delete)),
+          ),
+        ],
+      ),
+    );
+    if (accepted != true || !mounted) return;
+    setState(() => _saving = true);
+    final error = await deleteSingleProduct(item.serverId);
+    if (!mounted) return;
+    if (error != null) {
+      setState(() => _saving = false);
+      _toast(error == AppStrings.couldNotSaveProduct ? tx('couldNotDeleteProduct', AppStrings.couldNotDeleteProduct) : error);
+      return;
+    }
+    try {
+      await Injection.productRepository.deleteStoredProduct(serverId: item.serverId, itemCode: item.id);
+    } catch (_) {}
+    setState(() {
+      _saving = false;
+      _stored.removeWhere((piece) => piece.serverId == item.serverId);
+      if (_storedTotal > 0) _storedTotal--;
+    });
+    _toast(tx('productDeleted', AppStrings.productDeleted));
+  }
+
+  Future<void> _pickProductPhoto(ImageSource source) async {
+    try {
+      final photo = await ImagePicker().pickImage(source: source, imageQuality: 100);
+      if (photo == null || !mounted) return;
+      setState(() {
+        _imagePath = photo.path;
+        _draft.imagePath = photo.path;
+        _session.dirty = true;
+      });
+    } catch (_) {
+      if (mounted) _toast(AppStrings.couldNotSavePhoto);
+    }
+  }
+
+  void _photoSource() {
+    _sheet(AppStrings.productPhoto, [
+      ListTile(
+        leading: const Icon(Icons.photo_camera_outlined, color: _ink),
+        title: const Text(AppStrings.camera),
+        onTap: AppHaptics.press(() {
+          Navigator.pop(context);
+          unawaited(_pickProductPhoto(ImageSource.camera));
+        }),
+      ),
+      ListTile(
+        leading: const Icon(Icons.photo_library_outlined, color: _ink),
+        title: const Text(AppStrings.gallery),
+        onTap: AppHaptics.press(() {
+          Navigator.pop(context);
+          unawaited(_pickProductPhoto(ImageSource.gallery));
+        }),
+      ),
+    ]);
+  }
+
+  void _zoomPhoto(String path) {
+    if (path.trim().isEmpty) return;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (context) => Scaffold(
+          backgroundColor: Colors.black,
+          appBar: AppBar(
+            backgroundColor: Colors.black,
+            foregroundColor: Colors.white,
+            title: const Text(AppStrings.productPhoto),
+          ),
+          body: InteractiveViewer(
+            minScale: 1,
+            maxScale: 6,
+            child: Center(child: _photoImage(path, BoxFit.contain)),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _photoImage(String path, BoxFit fit) {
+    if (path.startsWith('http')) {
+      return Image.network(path, fit: fit);
+    }
+    return Image.file(File(path), fit: fit);
+  }
+
+  Widget _productPhoto() {
+    final path = _imagePath.trim();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(AppStrings.productPhoto, style: _text(size: 13, weight: FontWeight.w700)),
+        const SizedBox(height: 8),
+        if (path.isEmpty)
+          OutlinedButton.icon(
+            onPressed: AppHaptics.press(_photoSource),
+            icon: const Icon(Icons.add_a_photo_outlined, size: 18),
+            label: const Text(AppStrings.productPhoto),
+          )
+        else
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              GestureDetector(
+                onTap: AppHaptics.press(() => _zoomPhoto(path)),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: SizedBox(
+                    height: 220,
+                    width: double.infinity,
+                    child: InteractiveViewer(
+                      minScale: 1,
+                      maxScale: 4,
+                      child: _photoImage(path, BoxFit.cover),
+                    ),
+                  ),
+                ),
+              ),
+              Row(
+                children: [
+                  TextButton.icon(
+                    onPressed: AppHaptics.press(_photoSource),
+                    icon: const Icon(Icons.add_a_photo_outlined, size: 18),
+                    label: const Text(AppStrings.productPhoto),
+                  ),
+                  TextButton(
+                    onPressed: AppHaptics.press(() => setState(() {
+                      _imagePath = '';
+                      _draft.imagePath = '';
+                    })),
+                    child: const Text(AppStrings.clear),
+                  ),
+                ],
+              ),
+            ],
+          ),
+      ],
+    );
+  }
+
+  Future<void> _saveBulk() async {
+    if (_saving) return;
+    _commitBulkRows();
+    final errors = _session.validateBulk();
+    if (errors.isNotEmpty) {
+      setState(() => _error = errors.join('\n'));
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    final items = <Map<String, dynamic>>[];
+    for (var i = 0; i < _session.bulkRows.length; i++) {
+      final row = _session.bulkRows[i];
+      final live = i < _rows.length ? _rows[i].piece : row;
+      final epc = live.epc.trim().isNotEmpty ? live.epc.trim() : row.epc.trim();
+      final tid = live.tid.trim().isNotEmpty
+          ? live.tid.trim()
+          : (row.tid.trim().isNotEmpty ? row.tid.trim() : epc);
+      row.epc = epc;
+      row.tid = tid;
+      items.add({
+        'ItemCode': row.id.trim(),
+        'RFIDCode': row.rfid.trim(),
+        'EPC': epc,
+        'Epc': epc,
+        'epc': epc,
+        'TIDNumber': tid,
+        'TidNumber': tid,
+        'TidValue': tid,
+        'CategoryName': _session.bulkCategory.trim(),
+        'ProductName': _session.bulkName.trim(),
+        'DesignName': _session.bulkDesign.trim(),
+      });
+    }
+    try {
+      await Injection.productRepository.saveBulkProducts(items);
+      await InventoryStock.instance.load();
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      _toast(AppStrings.couldNotSaveProduct);
+      return;
+    }
+    if (!mounted) return;
+    _stopCapture();
+    _session.bulkRows.clear();
+    _reloadRows();
+    _goList();
+    _toast('${records.length} ${AppStrings.productsSaved}');
+  }
+
+  void _loadSample() {
+    _session.mode = 'bulk';
+    _session.bulkCategory = 'GOLD';
+    _session.bulkName = 'Necklace';
+    _session.bulkDesign = 'Abstract';
+    _session.bulkRows
+      ..clear()
+      ..add(BulkPiece(id: 'DEMO-IMPORT-01', rfid: 'DEMO-I001'))
+      ..add(BulkPiece(id: 'DEMO-IMPORT-02', rfid: 'DEMO-I002'))
+      ..add(BulkPiece(id: 'GNK53'));
+    _session.dirty = true;
+    _reloadRows();
+    setState(() {
+      _page = _ProductPage.single;
+      _error = null;
+    });
+  }
+
+  Future<void> _updateProduct(CataloguePiece editing) async {
+    final errors = _session.validateSingle(
+      _draft,
+      exceptId: editing.id,
+      exceptEpc: editing.epc,
+      exceptRfid: editing.rfid,
+    );
+    if (errors.isNotEmpty) {
+      setState(() => _error = errors.join('\n'));
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    final result = await updateSingleProduct(
+      draft: _draft,
+      imagePath: _imagePath,
+      source: editing.source,
+      serverId: editing.serverId,
+    );
+    if (!mounted) return;
+    if (result.error != null || result.payload.isEmpty) {
+      final message = result.error == null || result.error == AppStrings.couldNotSaveProduct
+          ? tx('couldNotUpdateProduct', AppStrings.couldNotUpdateProduct)
+          : result.error!;
+      setState(() {
+        _saving = false;
+        _error = message;
+      });
+      _toast(message);
+      return;
+    }
+    try {
+      await Injection.productRepository.replaceStoredProduct(
+        serverId: editing.serverId,
+        itemCode: editing.id,
+        item: result.payload,
+      );
+    } catch (_) {}
+    final updated = _pieceFromStored(
+      StoredRecord(kind: StoredRecord.kindProduct, payload: result.payload, itemCode: _draft.id, name: _draft.name),
+      editing.origin,
+    );
+    final index = _stored.indexWhere((piece) => piece.serverId == editing.serverId);
+    _editing = null;
+    _saving = false;
+    _imagePath = '';
+    _session.dirty = false;
+    _session.draft = null;
+    _suspend = true;
+    for (final controller in _fields.values) {
+      controller.clear();
+    }
+    _suspend = false;
+    if (index >= 0) _stored[index] = updated;
+    _goList();
+    _toast(tx('productUpdated', AppStrings.productUpdated));
+  }
+
+  void _blocked(CataloguePiece item) {
+    final message = item.statusKey == 'apiactive'
+        ? tx('apiActiveCannotEditDelete', AppStrings.apiActiveCannotEditDelete)
+        : tx('onlyActiveCanEdit', AppStrings.onlyActiveCanEdit);
+    _toast(message);
+  }
+
+  Future<void> _confirmDelete(CataloguePiece item) async {
+    if (!item.canMaintain) {
+      _blocked(item);
+      return;
+    }
+    final name = item.name.trim().isEmpty ? item.id : item.name;
+    final template = tx('confirmDeleteProduct', AppStrings.confirmDeleteProduct);
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: AppColors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(tx('deleteProductTitle', AppStrings.deleteProductTitle), style: _text(size: 18, weight: FontWeight.w700)),
+        content: Text(template.replaceAll('{name}', name).replaceAll('{code}', item.id), style: _text(size: 14, color: AppColors.muted)),
+        actions: [
+          TextButton(
             onPressed: () => Navigator.pop(context, false),
             child: Text(tx('cancel', AppStrings.cancel), style: _text(size: 14, color: AppColors.muted)),
           ),
@@ -1333,7 +1636,7 @@ class _ProductsPageState extends State<ProductsPage> {
         child: Row(
           children: [
             IconButton(
-              onPressed: _back,
+              onPressed: AppHaptics.press(_back),
               icon: const Icon(Icons.arrow_back, size: 21),
               color: _ink,
               tooltip: AppStrings.home,
@@ -1357,9 +1660,9 @@ class _ProductsPageState extends State<ProductsPage> {
             ],
             IconButton(
               tooltip: AppStrings.moreActions,
-              onPressed: _page == _ProductPage.single || _page == _ProductPage.bulk
+              onPressed: AppHaptics.press(_page == _ProductPage.single || _page == _ProductPage.bulk
                   ? _formMenu
-                  : _dataTools,
+                  : _dataTools),
               icon: const Icon(Icons.more_horiz, size: 21),
               color: _ink,
             ),
@@ -1757,7 +2060,7 @@ class _ProductsPageState extends State<ProductsPage> {
     final color = enabled ? (danger ? _alertInk : _ink) : AppColors.muted;
     return IconButton(
       tooltip: tooltip,
-      onPressed: _saving ? null : onPressed,
+      onPressed: AppHaptics.press(_saving ? null : onPressed),
       visualDensity: VisualDensity.compact,
       padding: EdgeInsets.zero,
       constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
@@ -1811,7 +2114,7 @@ class _ProductsPageState extends State<ProductsPage> {
               Align(
                 alignment: Alignment.centerLeft,
                 child: TextButton.icon(
-                  onPressed: _masterSheet,
+                  onPressed: AppHaptics.press(_masterSheet),
                   icon: const Icon(Icons.add, size: 18),
                   label: const Text(AppStrings.addClassification),
                 ),
@@ -1826,7 +2129,7 @@ class _ProductsPageState extends State<ProductsPage> {
                   Align(
                     alignment: Alignment.centerLeft,
                     child: TextButton.icon(
-                      onPressed: _readingTag ? null : () => unawaited(_readTag()),
+                      onPressed: AppHaptics.press(_readingTag ? null : () => unawaited(_readTag())),
                       icon: const Icon(Icons.document_scanner_outlined, size: 18),
                       label: const Text(AppStrings.readDemoTag),
                     ),
@@ -1980,6 +2283,148 @@ class _ProductsPageState extends State<ProductsPage> {
         final share = constraints.maxHeight * 0.5;
         final panelMax = !_sharedOpen ? 0.0 : (share > 248 ? 248.0 : share);
         return Column(
+          children: [
+            Expanded(
+              child: _rows.isEmpty
+                  ? _empty(AppStrings.readyForBatch, AppStrings.scanOrAddRows)
+                  : ListView.builder(
+                      itemCount: _rows.length,
+                      itemBuilder: (context, index) => _bulkRow(index),
+                    ),
+            ),
+            if (_sharedOpen && panelMax > 0)
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: panelMax),
+                child: DecoratedBox(
+                  decoration: const BoxDecoration(
+                    color: Color(0xFFF8F2E6),
+                    border: Border(top: BorderSide(color: _classLine)),
+                  ),
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Text(AppStrings.sharedDetails, style: _text(size: 13, weight: FontWeight.w700)),
+                            const Spacer(),
+                            InkWell(
+                              onTap: AppHaptics.press(() => setState(() => _sharedOpen = false)),
+                              child: Text(AppStrings.done, style: _text(size: 12, weight: FontWeight.w700, color: _gold)),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        _classDropdowns(
+                          category: _session.bulkCategory,
+                          name: _session.bulkName,
+                          design: _session.bulkDesign,
+                          onChanged: (key, value) => setState(() {
+                            _session.dirty = true;
+                            if (key == 'category') _session.bulkCategory = value;
+                            if (key == 'name') _session.bulkName = value;
+                            if (key == 'design') _session.bulkDesign = value;
+                          }),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _barAction(IconData icon, String label, VoidCallback? onPressed) {
+    final enabled = onPressed != null;
+    return Expanded(
+      child: InkWell(
+        onTap: AppHaptics.press(onPressed),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, size: 20, color: enabled ? _ink : const Color(0xFFC8C2B6)),
+              const SizedBox(height: 2),
+              Text(
+                label,
+                maxLines: 2,
+                textAlign: TextAlign.center,
+                overflow: TextOverflow.ellipsis,
+                style: _text(size: 9, weight: FontWeight.w600, color: enabled ? _ink : const Color(0xFFC8C2B6)),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _bulkHeader() {
+    return Container(
+      color: _ink,
+      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 36,
+            child: Text('Sr', textAlign: TextAlign.center, style: _text(size: 12, weight: FontWeight.w700, color: AppColors.white)),
+          ),
+          _headerCheck(AppStrings.itemCode, _copyItem, (value) {
+            setState(() => _copyItem = value);
+            if (value) _copyFromFirst();
+          }),
+          _headerCheck(AppStrings.rfidCode, _copyRfid, (value) {
+            setState(() => _copyRfid = value);
+            if (value) _copyFromFirst();
+          }),
+        ],
+      ),
+    );
+  }
+
+  Widget _headerCheck(String label, bool checked, ValueChanged<bool> onChanged) {
+    return Expanded(
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          SizedBox(
+            width: 22,
+            height: 22,
+            child: Checkbox(
+              value: checked,
+              activeColor: AppColors.white,
+              checkColor: const Color(0xFF424242),
+              side: BorderSide(color: AppColors.white.withValues(alpha: checked ? 1 : 0.7), width: 1.5),
+              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              visualDensity: VisualDensity.compact,
+              onChanged: (value) => onChanged(value ?? false),
+            ),
+          ),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              label,
+              overflow: TextOverflow.ellipsis,
+              style: _text(size: 12, weight: FontWeight.w700, color: AppColors.white),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _bulkRow(int index) {
+    final row = _rows[index];
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: _card(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Expanded(
               child: _rows.isEmpty
@@ -2507,10 +2952,10 @@ class _ProductsPageState extends State<ProductsPage> {
       Text(AppStrings.keepDraftBody, style: _text(size: 14, color: AppColors.muted)),
       const SizedBox(height: 12),
       FilledButton(
-        onPressed: () {
+        onPressed: AppHaptics.press(() {
           Navigator.pop(context);
           _goList();
-        },
+        }),
         style: FilledButton.styleFrom(
           backgroundColor: _ink,
           minimumSize: const Size.fromHeight(48),
@@ -2518,10 +2963,10 @@ class _ProductsPageState extends State<ProductsPage> {
         child: const Text(AppStrings.keepDraftReturn),
       ),
       TextButton(
-        onPressed: () {
+        onPressed: AppHaptics.press(() {
           Navigator.pop(context);
           _discard();
-        },
+        }),
         child: const Text(AppStrings.discardDraft),
       ),
     ]);
@@ -2532,10 +2977,10 @@ class _ProductsPageState extends State<ProductsPage> {
       Text(AppStrings.resetDraftBody, style: _text(size: 14, color: AppColors.muted)),
       const SizedBox(height: 12),
       FilledButton.icon(
-        onPressed: () {
+        onPressed: AppHaptics.press(() {
           Navigator.pop(context);
           _discard();
-        },
+        }),
         style: FilledButton.styleFrom(backgroundColor: _ink),
         icon: const Icon(Icons.replay),
         label: const Text(AppStrings.resetDraft),
@@ -2566,7 +3011,7 @@ class _ProductsPageState extends State<ProductsPage> {
       if (item.imagePath.trim().isNotEmpty) ...[
         const SizedBox(height: 8),
         GestureDetector(
-          onTap: () => _zoomPhoto(item.imagePath),
+          onTap: AppHaptics.press(() => _zoomPhoto(item.imagePath)),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(12),
             child: SizedBox(
@@ -2623,7 +3068,7 @@ class _ProductsPageState extends State<ProductsPage> {
       Text(AppStrings.checkEachCode, style: _text(size: 13, color: AppColors.muted)),
       const SizedBox(height: 12),
       FilledButton.icon(
-        onPressed: _saving
+        onPressed: AppHaptics.press(_saving
             ? null
             : () {
                 Navigator.pop(context);
@@ -2632,7 +3077,7 @@ class _ProductsPageState extends State<ProductsPage> {
                 } else {
                   unawaited(_saveSingle());
                 }
-              },
+              }),
         style: FilledButton.styleFrom(
           backgroundColor: _ink,
           minimumSize: const Size.fromHeight(48),
@@ -2701,10 +3146,10 @@ class _ProductsPageState extends State<ProductsPage> {
                     _summaryLine(tx('serverProductCount', AppStrings.serverProductCount), countText),
                     const SizedBox(height: 12),
                     FilledButton.icon(
-                      onPressed: () {
+                      onPressed: AppHaptics.press(() {
                         Navigator.pop(context);
                         unawaited(_runServerSync(user));
-                      },
+                      }),
                       style: FilledButton.styleFrom(
                         backgroundColor: _ink,
                         minimumSize: const Size.fromHeight(48),
@@ -2798,10 +3243,10 @@ class _ProductsPageState extends State<ProductsPage> {
       Text(AppStrings.checkConnection, style: _text(size: 13, height: 1.35)),
       const SizedBox(height: 12),
       FilledButton.icon(
-        onPressed: () {
+        onPressed: AppHaptics.press(() {
           Navigator.pop(context);
           _runSync(method.id);
-        },
+        }),
         style: FilledButton.styleFrom(
           backgroundColor: _ink,
           minimumSize: const Size.fromHeight(48),
@@ -2841,27 +3286,39 @@ class _ProductsPageState extends State<ProductsPage> {
     }());
   }
 
-  Future<void> _exportSheet() async {
-    final stored = Injection.ready ? await Injection.productRepository.storedCount() : 0;
-    if (!mounted) return;
-    final total = stored > 0 ? stored : _session.items.length;
-    _sheet(tx('exportProducts', AppStrings.exportProducts), [
-      Text(
-        '$total ${tx('productRecords', AppStrings.productRecords)}',
-        style: _text(size: 14, color: AppColors.muted),
-      ),
+  void _importSheet() {
+    if (_session.dirty) {
+      _toast(AppStrings.saveOrDiscardImport);
+      return;
+    }
+    _sheet(AppStrings.importExcel, [
+      Text(AppStrings.importExcelBody, style: _text(size: 14, color: AppColors.muted)),
       const SizedBox(height: 8),
       Text(tx('csvHint', AppStrings.csvHint), style: _text(size: 12, color: AppColors.muted, height: 1.35)),
       const SizedBox(height: 12),
       FilledButton.icon(
-        onPressed: _exporting
+        onPressed: AppHaptics.press(_exporting
             ? null
             : () {
                 Navigator.pop(context);
                 unawaited(_exportProducts('mail'));
-              },
+              }),
         style: FilledButton.styleFrom(
           backgroundColor: _ink,
+          minimumSize: const Size.fromHeight(48),
+        ),
+        child: const Text(AppStrings.exploreSampleImport),
+      ),
+      const SizedBox(height: 8),
+      OutlinedButton.icon(
+        onPressed: AppHaptics.press(_exporting
+            ? null
+            : () {
+                Navigator.pop(context);
+                unawaited(_exportProducts('device'));
+              }),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: _ink,
           minimumSize: const Size.fromHeight(48),
         ),
         icon: const Icon(Icons.mail_outline),
@@ -2895,7 +3352,7 @@ class _ProductsPageState extends State<ProductsPage> {
       Text(AppStrings.entryPreview, style: _text(size: 12, color: AppColors.muted, height: 1.35)),
       const SizedBox(height: 12),
       FilledButton(
-        onPressed: () => Navigator.pop(context),
+        onPressed: AppHaptics.press(() => Navigator.pop(context)),
         style: FilledButton.styleFrom(backgroundColor: _ink),
         child: const Text(AppStrings.done),
       ),
@@ -3127,7 +3584,7 @@ class _ProductsPageState extends State<ProductsPage> {
           side: const BorderSide(color: _actionLine),
         ),
         child: InkWell(
-          onTap: onPressed,
+          onTap: AppHaptics.press(onPressed),
           borderRadius: BorderRadius.circular(11),
           child: SizedBox(
             height: 48,
@@ -3157,7 +3614,7 @@ class _ProductsPageState extends State<ProductsPage> {
         side: BorderSide(color: active ? _chipOnLine : _chipLine),
       ),
       child: InkWell(
-        onTap: () => setState(() => _session.filter = value),
+        onTap: AppHaptics.press(() => setState(() => _session.filter = value)),
         customBorder: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(100),
         ),
@@ -3191,7 +3648,7 @@ class _ProductsPageState extends State<ProductsPage> {
           side: const BorderSide(color: _panelLine),
         ),
         child: InkWell(
-          onTap: onTap,
+          onTap: AppHaptics.press(onTap),
           borderRadius: BorderRadius.circular(13),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
@@ -3305,7 +3762,7 @@ class _ProductsPageState extends State<ProductsPage> {
         children: [
           if (secondary == null)
             FilledButton.icon(
-              onPressed: onPressed,
+              onPressed: AppHaptics.press(onPressed),
               icon: Icon(icon, size: 18),
               label: Text(label),
               style: FilledButton.styleFrom(
@@ -3322,7 +3779,7 @@ class _ProductsPageState extends State<ProductsPage> {
               children: [
                 Expanded(
                   child: OutlinedButton.icon(
-                    onPressed: onPressed,
+                    onPressed: AppHaptics.press(onPressed),
                     icon: Icon(icon, size: 18, color: _captureInk),
                     label: Text(label, style: _text(size: 12, weight: FontWeight.w600, color: _captureInk)),
                     style: OutlinedButton.styleFrom(
@@ -3337,7 +3794,7 @@ class _ProductsPageState extends State<ProductsPage> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: FilledButton(
-                    onPressed: onSecondary,
+                    onPressed: AppHaptics.press(onSecondary),
                     style: FilledButton.styleFrom(
                       backgroundColor: _ink,
                       foregroundColor: AppColors.white,
@@ -3377,7 +3834,7 @@ class _ProductsPageState extends State<ProductsPage> {
         side: BorderSide(color: border),
       ),
       child: InkWell(
-        onTap: onTap,
+        onTap: AppHaptics.press(onTap),
         borderRadius: BorderRadius.circular(radius),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 13),
@@ -3604,11 +4061,11 @@ class _ClassDialogState extends State<_ClassDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: AppHaptics.press(() => Navigator.of(context).pop()),
           child: Text(AppStrings.cancel, style: _text(size: 14, weight: FontWeight.w600)),
         ),
         FilledButton(
-          onPressed: _submit,
+          onPressed: AppHaptics.press(_submit),
           style: FilledButton.styleFrom(backgroundColor: _ProductsPageState._ink),
           child: Text(title),
         ),

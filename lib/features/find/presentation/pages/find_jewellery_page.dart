@@ -9,6 +9,7 @@ import '../../../../core/rfid/scan_sound.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/sheet_inset.dart';
 import '../../../inventory/data/inventory_stock.dart';
+import '../../../../core/theme/app_haptics.dart';
 
 enum _FindStep { ask, searching, verify }
 
@@ -285,12 +286,12 @@ class _FindJewellerySheetState extends State<_FindJewellerySheet> {
             child: LinearProgressIndicator(color: Color(0xFFB08630), backgroundColor: Color(0xFFE8E0D2)),
           ),
         TextButton(
-          onPressed: _bars > 0
+          onPressed: AppHaptics.press(_bars > 0
               ? () {
                   unawaited(ScanSound.stopAll());
                   setState(() => _step = _FindStep.verify);
                 }
-              : null,
+              : null),
           style: TextButton.styleFrom(
             foregroundColor: const Color(0xFF716044),
             minimumSize: const Size.fromHeight(48),
@@ -360,10 +361,10 @@ class _FindJewellerySheetState extends State<_FindJewellerySheet> {
       textStyle: _text(size: 15, weight: FontWeight.w600, color: AppColors.white),
     );
     if (icon == null) {
-      return FilledButton(onPressed: onPressed, style: style, child: Text(label));
+      return FilledButton(onPressed: AppHaptics.press(onPressed), style: style, child: Text(label));
     }
     return FilledButton.icon(
-      onPressed: onPressed,
+      onPressed: AppHaptics.press(onPressed),
       style: style,
       icon: Icon(icon, size: 19),
       label: Text(label),
@@ -379,7 +380,7 @@ class _CloseButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return IconButton(
-      onPressed: onPressed,
+      onPressed: AppHaptics.press(onPressed),
       tooltip: AppStrings.cancel,
       icon: const Icon(Icons.close, size: 20, color: Color(0xFF20201E)),
       style: IconButton.styleFrom(

@@ -1,9 +1,15 @@
 import 'dart:async';
+import 'dart:io';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../core/error/exceptions.dart';
+import '../../../../core/rfid/rfid_service.dart';
+import '../../../../core/rfid/tray_connect_sheet.dart';
+import '../../../../core/theme/app_haptics.dart';
 import '../../../../core/session/app_session.dart';
+import '../../../quotation/data/catalogues.dart';
 import '../../../quotation/domain/entities/customer_record.dart';
 import '../../data/invoice_api.dart';
 import '../../data/invoice_mapper.dart';
@@ -11,10 +17,10 @@ import '../../data/invoice_layout.dart';
 import '../../domain/invoice_calc.dart';
 import '../../domain/invoice_form.dart';
 import '../../domain/invoice_tax.dart';
+import '../../../products/data/product_sheet_import.dart';
 import '../../invoice_lookup.dart';
 import '../../invoice_models.dart';
 import '../../../delivery/data/page_layout.dart';
-import '../../../../core/theme/sheet_inset.dart';
 import '../../../quotation/presentation/pages/add_customer_page.dart';
 import '../invoice_fields.dart';
 import 'sparkle_invoice_item_page.dart';
@@ -36,17 +42,19 @@ class _SparkleInvoiceFormPageState extends State<SparkleInvoiceFormPage> {
   final _discount = TextEditingController();
   final _ro = TextEditingController();
   final _courier = TextEditingController();
+  final _billAdvance = TextEditingController();
+  final _adjustPay = TextEditingController();
+  final _creditPay = TextEditingController();
   final _mobile = TextEditingController();
   final _soldBy = TextEditingController();
   final _quotation = TextEditingController();
-  final _sheetKey = GlobalKey();
-  var _sheetHidden = 0.0;
-  var _sheetHeight = 0.0;
-  var _sheetDrag = false;
   final _order = TextEditingController();
   var _loading = true;
   var _saving = false;
   var _customerSuggest = false;
+  var _trayBusy = false;
+  var _importing = false;
+  final _tray = RfidTrayScan();
   Timer? _stockTimer;
   var _stockToken = 0;
   List<Map<String, dynamic>> _stockHits = const [];
@@ -59,6 +67,8 @@ class _SparkleInvoiceFormPageState extends State<SparkleInvoiceFormPage> {
   CustomerIndex _customers = CustomerIndex(const []);
   Map<int, Map<String, dynamic>> _customerRows = {};
   List<PageControl> _controls = const [];
+  var _gstInvoiceNo = '';
+  var _plainInvoiceNo = '';
 
   @override
   void initState() {
@@ -73,10 +83,14 @@ class _SparkleInvoiceFormPageState extends State<SparkleInvoiceFormPage> {
   void dispose() {
     _customer.dispose();
     _stockTimer?.cancel();
+    _tray.cancel();
     _scan.dispose();
     _discount.dispose();
     _ro.dispose();
     _courier.dispose();
+    _billAdvance.dispose();
+    _adjustPay.dispose();
+    _creditPay.dispose();
     _mobile.dispose();
     _soldBy.dispose();
     _quotation.dispose();
@@ -118,8 +132,9 @@ class _SparkleInvoiceFormPageState extends State<SparkleInvoiceFormPage> {
         final loaded = await _api.byId(widget.invoiceId);
         _copy(loaded);
         _rememberBranch();
+        if (_form.customerId > 0) _rememberCustomer(_form.customerId);
       } else if (AppSession.clientCode.isNotEmpty) {
-        _form.invoiceNumber = await _api.lastNumber();
+        await _loadInvoiceNumber();
       }
       _controls = await loadInvoiceControls();
     } catch (error) {
@@ -139,9 +154,44 @@ class _SparkleInvoiceFormPageState extends State<SparkleInvoiceFormPage> {
     _discount.text = _form.discountPercent == 0 ? '' : '${_form.discountPercent}';
     _ro.text = _form.manualRODiscountAmount == 0 ? '' : money(_form.manualRODiscountAmount);
     _courier.text = _form.courierCharge == 0 ? '' : money(_form.courierCharge);
+    _billAdvance.text = _form.previousAdvanceUsed == 0 ? '' : money(_form.previousAdvanceUsed);
     if (widget.invoiceId <= 0) _useBranchTax();
     _form.recalculate();
     setState(() => _loading = false);
+  }
+
+  Future<void> _loadInvoiceNumber() async {
+    if (widget.invoiceId > 0 || AppSession.clientCode.isEmpty) return;
+    try {
+      final numbers = await _api.lastNumbers(branchId: _form.branchId);
+      _gstInvoiceNo = numbers.gst;
+      _plainInvoiceNo = numbers.plain;
+      _applyInvoiceNumber();
+    } catch (_) {}
+  }
+
+  void _applyInvoiceNumber() {
+    if (widget.invoiceId > 0) return;
+    final gst = _form.gstCheckbox && _form.gstCheckboxConfirm;
+    final raw = gst ? _gstInvoiceNo : _plainInvoiceNo;
+    _form.invoiceNumber = _nextInvoiceNumber(raw, gst: gst);
+  }
+
+  String _nextInvoiceNumber(String raw, {required bool gst}) {
+    final text = raw.trim();
+    final slash = text.indexOf('/');
+    final head = slash >= 0 ? text.substring(0, slash) : text;
+    final tail = slash >= 0 ? text.substring(slash) : '';
+    final current = int.tryParse(head.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
+    final next = current + 1;
+    if (!gst) return '$next';
+    if (tail.isNotEmpty) return '$next$tail';
+    return '$next/${_financialYear(_form.invoiceDate)}';
+  }
+
+  String _financialYear(DateTime date) {
+    final start = date.month >= 4 ? date.year : date.year - 1;
+    return '$start-${start + 1}';
   }
 
   void _copy(InvoiceForm loaded) {
@@ -181,7 +231,7 @@ class _SparkleInvoiceFormPageState extends State<SparkleInvoiceFormPage> {
       return;
     }
     try {
-      final rows = await _api.labelledStock(code);
+      final rows = await _api.labelledStock(code, branchId: _form.branchId);
       if (!mounted) return;
       Map<String, dynamic>? match;
       for (final row in rows) {
@@ -192,7 +242,6 @@ class _SparkleInvoiceFormPageState extends State<SparkleInvoiceFormPage> {
           break;
         }
       }
-      match ??= rows.isEmpty ? null : rows.first;
       if (match == null) {
         _toast('No labelled stock for $code');
         return;
@@ -230,14 +279,214 @@ class _SparkleInvoiceFormPageState extends State<SparkleInvoiceFormPage> {
       _toast('Select a customer before adding items');
       return;
     }
-    final sku = skuFromStock(row);
-    calculateSku(sku, isGstOnItem: _form.isGstOnItem, taxPercent: _form.taxPercent);
     setState(() {
-      _form.skus.add(sku);
-      _form.recalculate();
+      if (_takeStock(row)) _form.recalculate();
+    });
+  }
+
+  bool _takeStock(Map<String, dynamic> row, {bool clearScan = true}) {
+    final sku = skuFromStock(row);
+    final code = sku.itemCode.trim().toLowerCase();
+    final rfid = sku.rfidCode.trim().toLowerCase();
+    final exists = _form.skus.any((current) {
+      final item = current.itemCode.trim().toLowerCase();
+      final tag = current.rfidCode.trim().toLowerCase();
+      return (code.isNotEmpty && item == code) || (rfid.isNotEmpty && tag == rfid && tag.isNotEmpty);
+    });
+    if (exists) return false;
+    calculateSku(sku, isGstOnItem: _form.isGstOnItem, taxPercent: _form.taxPercent);
+    _form.skus.add(sku);
+    if (clearScan) {
       _scan.clear();
       _stockHits = const [];
+    }
+    return true;
+  }
+
+  void _resetScan() {
+    _stockTimer?.cancel();
+    _scan.clear();
+    setState(() => _stockHits = const []);
+  }
+
+  Future<void> _importExcel() async {
+    if (_importing) return;
+    if (_form.customerName.trim().isEmpty) {
+      _toast('Select a customer before adding items');
+      return;
+    }
+    final picked = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: const ['xlsx', 'xls'],
+      withData: true,
+    );
+    if (!mounted || picked == null || picked.files.isEmpty) return;
+    final file = picked.files.first;
+    final bytes = file.bytes ?? (file.path == null ? null : await File(file.path!).readAsBytes());
+    if (bytes == null || bytes.isEmpty) {
+      _toast('Could not read the Excel file');
+      return;
+    }
+    setState(() => _importing = true);
+    final table = await parseExcelTableAsync(bytes);
+    if (!mounted) return;
+    if (table.rows.isEmpty) {
+      setState(() => _importing = false);
+      _toast('The Excel file has no item rows');
+      return;
+    }
+    var added = 0;
+    for (final row in table.rows) {
+      final code = _excelCode(row, table.headers);
+      if (code.isEmpty) continue;
+      try {
+        final stock = await _matchStock(code);
+        if (stock != null && _takeStock(stock, clearScan: false)) added++;
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    setState(() {
+      _importing = false;
+      if (added > 0) _form.recalculate();
     });
+    _toast(added == 0 ? 'No matching stock in the Excel file' : '$added items added');
+  }
+
+  String _excelCode(Map<String, String> row, List<String> headers) {
+    String? item;
+    String? rfid;
+    for (final header in headers) {
+      final key = header.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+      final value = (row[header] ?? '').trim();
+      if (value.isEmpty) continue;
+      if (key.contains('itemcode') || key == 'item') item ??= value;
+      if (key.contains('rfid')) rfid ??= value;
+    }
+    if (item != null) return item;
+    if (rfid != null) return rfid;
+    for (final value in row.values) {
+      final text = value.trim();
+      if (text.isNotEmpty) return text;
+    }
+    return '';
+  }
+
+  Future<Map<String, dynamic>?> _matchStock(String code) async {
+    final rows = await _api.labelledStock(code, branchId: _form.branchId);
+    final needle = code.toLowerCase();
+    for (final row in rows) {
+      final item = '${row['ItemCode'] ?? ''}'.trim().toLowerCase();
+      final rfid = '${row['RFIDCode'] ?? ''}'.trim().toLowerCase();
+      if (item == needle || rfid == needle) return row;
+    }
+    return null;
+  }
+
+  Future<void> _trayScan() async {
+    if (_trayBusy) return;
+    if (_form.customerName.trim().isEmpty) {
+      _toast('Select a customer before adding items');
+      return;
+    }
+    if (!RfidService.instance.isSupported) {
+      _toast('Bluetooth tray runs on Android.');
+      return;
+    }
+    setState(() => _trayBusy = true);
+    final blocked = await RfidService.instance.init(preferTray: true);
+    if (!mounted) return;
+    if (!RfidService.instance.trayConnected || _needsTray(blocked)) {
+      setState(() => _trayBusy = false);
+      final connected = await showTrayConnectSheet(context);
+      if (!connected || !mounted) return;
+      setState(() => _trayBusy = true);
+    }
+    var read = await _tray.collect(preferTray: true, inventoryBank: kEpcInventoryMode);
+    if (!mounted) return;
+    if (_needsTray(read.error)) {
+      setState(() => _trayBusy = false);
+      final connected = await showTrayConnectSheet(context);
+      if (!connected || !mounted) return;
+      setState(() => _trayBusy = true);
+      read = await _tray.collect(preferTray: true, inventoryBank: kEpcInventoryMode);
+      if (!mounted) return;
+    }
+    if (read.error != null || read.codes.isEmpty) {
+      setState(() => _trayBusy = false);
+      _toast(read.error ?? 'No tag found');
+      return;
+    }
+    final rows = await _stockForTray(read.codes);
+    if (!mounted) return;
+    var added = 0;
+    for (final row in rows) {
+      if (_takeStock(row, clearScan: false)) added++;
+    }
+    setState(() {
+      _trayBusy = false;
+      if (added > 0) _form.recalculate();
+    });
+    _toast(added == 0 ? 'Tags scanned but items were not found in stock.' : '$added items added');
+  }
+
+  bool _needsTray(String? error) {
+    if (error == null) return false;
+    final text = error.toLowerCase();
+    return text.contains('rfid init') || text.contains('bluetooth') || text.contains('tray');
+  }
+
+  Future<List<Map<String, dynamic>>> _stockForTray(List<String> codes) async {
+    final rows = <String, Map<String, dynamic>>{};
+    void keep(Map<String, dynamic> row) {
+      final code = '${row['ItemCode'] ?? row['RFIDCode'] ?? row['Id'] ?? ''}'.trim().toLowerCase();
+      if (code.isEmpty) return;
+      rows[code] = row;
+    }
+
+    try {
+      final tidRows = await _api.labelledByTids(codes, branchId: _form.branchId);
+      final trusted = tidRows.length <= codes.length;
+      for (final row in tidRows) {
+        if (trusted || _rowMatchesScan(row, codes)) keep(row);
+      }
+    } catch (_) {}
+    final queries = <String>[];
+    final seen = <String>{};
+    for (final code in codes) {
+      for (final key in scanLookupKeys(code)) {
+        final text = key.trim();
+        if (text.isEmpty || !seen.add(text.toLowerCase())) continue;
+        queries.add(text);
+        if (queries.length >= 24) break;
+      }
+      if (queries.length >= 24) break;
+    }
+    for (final query in queries) {
+      try {
+        for (final row in await _api.labelledStock(query, branchId: _form.branchId)) {
+          keep(row);
+        }
+      } catch (_) {}
+    }
+    return rows.values.toList();
+  }
+
+  bool _rowMatchesScan(Map<String, dynamic> row, List<String> codes) {
+    final values = [
+      '${row['ItemCode'] ?? ''}',
+      '${row['RFIDCode'] ?? ''}',
+      '${row['TIDNumber'] ?? row['TidNumber'] ?? ''}',
+    ].map((value) => value.trim().toLowerCase()).where((value) => value.isNotEmpty);
+    for (final code in codes) {
+      for (final key in scanLookupKeys(code)) {
+        final needle = key.trim().toLowerCase();
+        if (needle.isEmpty) continue;
+        for (final value in values) {
+          if (value == needle || (needle.length >= 4 && (value.endsWith(needle) || needle.endsWith(value)))) return true;
+        }
+      }
+    }
+    return false;
   }
 
   Future<void> _addManual({bool urd = false}) async {
@@ -253,6 +502,7 @@ class _SparkleInvoiceFormPageState extends State<SparkleInvoiceFormPage> {
           isGstOnItem: _form.isGstOnItem,
           taxPercent: _form.taxPercent,
           controls: invoiceControlsIn(_controls, 'item'),
+          allowUrd: urd || _form.skus.any((line) => !line.oldGoldPurchase),
         ),
       ),
     );
@@ -272,6 +522,7 @@ class _SparkleInvoiceFormPageState extends State<SparkleInvoiceFormPage> {
           isGstOnItem: _form.isGstOnItem,
           taxPercent: _form.taxPercent,
           controls: invoiceControlsIn(_controls, 'item'),
+          allowUrd: false,
         ),
       ),
     );
@@ -282,14 +533,25 @@ class _SparkleInvoiceFormPageState extends State<SparkleInvoiceFormPage> {
 
   Future<void> _addPayment() async {
     final payment = InvoicePayment();
-    final saved = await showModalBottomSheet<bool>(
+    final saved = await showGeneralDialog<bool>(
       context: context,
-      isScrollControlled: true,
-      builder: (context) => SheetInset(child: _PaymentSheet(
+      barrierDismissible: true,
+      barrierLabel: 'Add payment',
+      barrierColor: const Color(0x66000000),
+      transitionDuration: const Duration(milliseconds: 220),
+      pageBuilder: (context, _, _) => _PaymentDialog(
         payment: payment,
         gst: _form.gstCheckbox,
-        controls: invoiceControlsIn(_controls, 'payment'),
-      )),
+        customerAdvance: _form.advanceamount,
+        loyaltyPoints: _customerNumber(_form.customerSource, const ['LoyaltyPoints', 'AvailableLoyaltyPoints', 'AvlLoyaltyPoints', 'LoyaltyBalance']),
+      ),
+      transitionBuilder: (context, animation, _, child) {
+        final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
+        return FadeTransition(
+          opacity: curved,
+          child: ScaleTransition(scale: Tween<double>(begin: 0.94, end: 1).animate(curved), child: child),
+        );
+      },
     );
     if (saved == true) {
       setState(() {
@@ -327,17 +589,32 @@ class _SparkleInvoiceFormPageState extends State<SparkleInvoiceFormPage> {
     }
     setState(() => _saving = true);
     try {
+      await _stampUrdNumbers();
       await _api.save(_form);
       try {
         await _api.updateCustomerLedger(_form);
       } catch (_) {}
       if (!mounted) return;
+      AppHaptics.success();
       _toast(_form.id > 0 ? 'Invoice updated' : 'Invoice saved');
       Navigator.pop(context, true);
     } catch (error) {
       if (!mounted) return;
       setState(() => _saving = false);
+      AppHaptics.error();
       _toast(error is ServerException ? error.message : 'Invoice could not be saved');
+    }
+  }
+
+  Future<void> _stampUrdNumbers() async {
+    final lines = _form.skus.where((sku) => sku.oldGoldPurchase && sku.urdNo.trim().isEmpty).toList();
+    if (lines.isEmpty || widget.invoiceId > 0) return;
+    final numbers = await _api.lastUrdNumbers(branchId: _form.branchId);
+    final pakka = _form.gstCheckboxConfirm;
+    var next = int.tryParse(pakka ? numbers.pakka : numbers.kachha) ?? 0;
+    for (final sku in lines) {
+      next += 1;
+      sku.urdNo = pakka ? 'P$next' : '$next';
     }
   }
 
@@ -353,9 +630,9 @@ class _SparkleInvoiceFormPageState extends State<SparkleInvoiceFormPage> {
           decoration: const InputDecoration(hintText: 'ABCDE1234F'),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          TextButton(onPressed: AppHaptics.press(() => Navigator.pop(context)), child: const Text('Cancel')),
           TextButton(
-            onPressed: () => Navigator.pop(context, field.text.trim().toUpperCase()),
+            onPressed: AppHaptics.press(() => Navigator.pop(context, field.text.trim().toUpperCase())),
             child: const Text('Save'),
           ),
         ],
@@ -374,104 +651,49 @@ class _SparkleInvoiceFormPageState extends State<SparkleInvoiceFormPage> {
     if (_loading) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final box = _sheetKey.currentContext?.findRenderObject() as RenderBox?;
-      if (box == null || !box.hasSize) return;
-      final safe = MediaQuery.paddingOf(context).bottom;
-      final maxHide = (box.size.height - 56 - safe).clamp(0.0, double.infinity);
-      if ((box.size.height - _sheetHeight).abs() < 0.5 && _sheetHidden <= maxHide) return;
-      setState(() {
-        _sheetHeight = box.size.height;
-        if (_sheetHidden > maxHide) _sheetHidden = maxHide;
-      });
-    });
-    return Scaffold(
-      backgroundColor: InvoiceColors.page,
-      appBar: AppBar(
-        backgroundColor: InvoiceColors.primary,
-        foregroundColor: Colors.white,
-        title: Text(
-          widget.invoiceId > 0 ? 'Edit Invoice' : 'Create Invoice',
-          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
-        ),
-        actions: [
-          if (_saveControl() != null)
-            TextButton(
-              onPressed: _saving ? null : _save,
-              child: Text(
-                _saving ? 'Saving' : _saveControl()!.label,
-                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
+    return PopScope(
+      canPop: !_saving,
+      child: Stack(
+        children: [
+          Scaffold(
+            backgroundColor: InvoiceColors.page,
+            appBar: AppBar(
+              backgroundColor: InvoiceColors.primary,
+              foregroundColor: Colors.white,
+              title: Text(
+                widget.invoiceId > 0 ? 'Edit Invoice Entry' : 'Add Invoice Entry',
+                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 18),
               ),
-            ),
-        ],
-      ),
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          final safe = MediaQuery.paddingOf(context).bottom;
-          const peek = 56.0;
-          final maxHide = (_sheetHeight - peek - safe).clamp(0.0, constraints.maxHeight);
-          final visible = _sheetHeight <= 0 ? 220.0 : (_sheetHeight - _sheetHidden).clamp(peek, _sheetHeight);
-          return Stack(
-            children: [
-              ListView(
-                padding: EdgeInsets.fromLTRB(16, 12, 16, 16 + visible),
-                children: _fields(),
-              ),
-              AnimatedPositioned(
-                duration: _sheetDrag ? Duration.zero : const Duration(milliseconds: 240),
-                curve: Curves.easeOutCubic,
-                left: 0,
-                right: 0,
-                bottom: -_sheetHidden,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onVerticalDragUpdate: (details) {
-                    setState(() {
-                      _sheetDrag = true;
-                      _sheetHidden = (_sheetHidden + details.delta.dy).clamp(0.0, maxHide);
-                    });
-                  },
-                  onVerticalDragEnd: (details) {
-                    final velocity = details.primaryVelocity ?? 0;
-                    final collapse = velocity > 350 || (velocity > -350 && _sheetHidden > maxHide * 0.28);
-                    setState(() {
-                      _sheetDrag = false;
-                      _sheetHidden = collapse ? maxHide : 0;
-                    });
-                  },
-                  onVerticalDragCancel: () => setState(() => _sheetDrag = false),
-                  child: Material(
-                    key: _sheetKey,
-                    color: Colors.white,
-                    elevation: 12,
-                    shadowColor: const Color(0x331B1714),
-                    borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-                    child: Padding(
-                      padding: EdgeInsets.fromLTRB(12, 8, 12, 8 + safe),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            width: 42,
-                            height: 4,
-                            margin: const EdgeInsets.only(bottom: 8),
-                            decoration: BoxDecoration(
-                              color: InvoiceColors.card,
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                          ),
-                          for (final control in _summaryBar())
-                            _sumRow(control.label, invoiceControlText(_form, control.key)),
-                        ],
-                      ),
+              actions: [
+                if (_saveControl() != null)
+                  TextButton(
+                    onPressed: AppHaptics.press(_saving ? null : _save),
+                    child: Text(
+                      _saving ? 'Saving' : _saveControl()!.label,
+                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
                     ),
                   ),
-                ),
+              ],
+            ),
+            body: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+              children: _fields(),
+            ),
+          ),
+          if (_saving) ...[
+            const ModalBarrier(dismissible: false, color: Color(0xB3FFFFFF)),
+            const Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  CircularProgressIndicator(color: InvoiceColors.title),
+                  SizedBox(height: 16),
+                  Text('Saving invoice', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: InvoiceColors.ink)),
+                ],
               ),
-            ],
-          );
-        },
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -479,10 +701,7 @@ class _SparkleInvoiceFormPageState extends State<SparkleInvoiceFormPage> {
   List<Widget> _fields() {
     final lookup = invoiceControlsIn(_controls, 'lookup');
     final scan = lookup.where((control) => control.key == 'ItemCode').toList();
-    final scanButton = lookup.where((control) => control.key == 'scan').toList();
-    final manual = lookup.where((control) => control.key == 'manual').toList();
     final urd = lookup.where((control) => control.key == 'urd').toList();
-    final listColumns = invoiceControlsIn(_controls, 'list');
     final payButton = invoiceControlsIn(_controls, 'payment').where((control) => control.key == 'addPayment').toList();
     return [
       if (_error != null)
@@ -490,99 +709,226 @@ class _SparkleInvoiceFormPageState extends State<SparkleInvoiceFormPage> {
           padding: const EdgeInsets.only(bottom: 8),
           child: Text(_error!, style: const TextStyle(color: InvoiceColors.danger)),
         ),
-      for (final control in invoiceControlsIn(_controls, 'top'))
-        if (control.key != 'addCustomer') _header(control),
-      if (scan.isNotEmpty) ...[
-        Row(
-          children: [
-            Expanded(
-              child: _input(
-                scan.first,
-                controller: _scan,
-                onChanged: _queueStock,
+      _section(
+        'Order Details',
+        'Invoice number, branch, date and customer',
+        _topFields(),
+      ),
+      _section('Items', 'Swipe the table sideways to see every column', [
+        if (scan.isNotEmpty)
+          _input(
+            scan.first,
+            controller: _scan,
+            onChanged: _queueStock,
+            onSubmitted: (_) => _scanItem(),
+            suffix: Padding(
+              padding: const EdgeInsets.only(right: 4),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _blackIcon(Icons.upload_file_outlined, 'Import Excel', _importing ? null : _importExcel),
+                  _blackIcon(Icons.bluetooth, 'Tray scan', _trayBusy ? null : _trayScan),
+                  _blackIcon(Icons.restart_alt, 'Reset', _resetScan),
+                  _blackIcon(Icons.add, 'Add Unlabelled stock', () => _addManual()),
+                ],
               ),
-            ),
-            if (scanButton.isNotEmpty) ...[
-              const SizedBox(width: 8),
-              FilledButton(style: invoicePrimaryButton(), onPressed: _scanItem, child: Text(scanButton.first.label)),
-            ],
-          ],
-        ),
-        if (_stockHits.isNotEmpty)
-          Material(
-            color: Colors.white,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-              side: const BorderSide(color: InvoiceColors.card),
-            ),
-            child: Column(
-              children: [
-                for (final row in _stockHits)
-                  ListTile(
-                    dense: true,
-                    title: Text(
-                      '${row['ItemCode'] ?? row['RFIDCode'] ?? 'Item'}',
-                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: InvoiceColors.ink),
-                    ),
-                    subtitle: Text(
-                      '${row['ProductName'] ?? row['SKU'] ?? row['DesignName'] ?? ''}'.trim(),
-                      style: const TextStyle(fontSize: 12, color: InvoiceColors.muted),
-                    ),
-                    onTap: () => _addStock(row),
-                  ),
-              ],
             ),
           ),
-      ],
-      if (manual.isNotEmpty || urd.isNotEmpty)
+          if (_stockHits.isNotEmpty)
+            Material(
+              color: const Color(0xFFF6F5F2),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+                side: const BorderSide(color: InvoiceColors.card),
+              ),
+              child: Column(
+                children: [
+                  for (final row in _stockHits)
+                    ListTile(
+                      dense: true,
+                      title: Text(
+                        '${row['ItemCode'] ?? row['RFIDCode'] ?? 'Item'}',
+                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: InvoiceColors.ink),
+                      ),
+                      subtitle: Text(
+                        '${row['ProductName'] ?? row['SKU'] ?? row['DesignName'] ?? ''}'.trim(),
+                        style: const TextStyle(fontSize: 12, color: InvoiceColors.muted),
+                      ),
+                      onTap: AppHaptics.press(() => _addStock(row)),
+                    ),
+                ],
+              ),
+            ),
+        if (urd.isNotEmpty)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton(
+              style: invoiceOutlineButton(),
+              onPressed: AppHaptics.press(
+                _form.skus.any((line) => !line.oldGoldPurchase) ? () => _addManual(urd: true) : null,
+              ),
+              child: Text(urd.first.label),
+            ),
+          ),
+        _itemList(),
+      ]),
+      _section('Amount Summary', 'Payments, discount and balance settle', [
+        ..._deals(),
+        for (final control in invoiceControlsIn(_controls, 'paymentsummary'))
+          if (!control.readOnly) _summaryInput(control),
+        _summaryTotals(),
         Row(
           children: [
-            if (manual.isNotEmpty)
-              Expanded(child: OutlinedButton(style: invoiceOutlineButton(), onPressed: () => _addManual(), child: Text(manual.first.label))),
-            if (manual.isNotEmpty && urd.isNotEmpty) const SizedBox(width: 8),
-            if (urd.isNotEmpty)
-              Expanded(child: OutlinedButton(style: invoiceOutlineButton(), onPressed: () => _addManual(urd: true), child: Text(urd.first.label))),
+            const Text('Payments', style: TextStyle(fontWeight: FontWeight.w800)),
+            const Spacer(),
+            if (payButton.isNotEmpty)
+              TextButton(onPressed: AppHaptics.press(_addPayment), child: Text(payButton.first.label)),
           ],
         ),
-      const SizedBox(height: 4),
-      const Text('Items', style: TextStyle(fontWeight: FontWeight.w800, color: InvoiceColors.title)),
-      const Text('Tap an item to edit', style: TextStyle(fontSize: 11, color: InvoiceColors.hint)),
-      const SizedBox(height: 8),
-      _itemList(listColumns),
-      ..._deals(),
-      for (final control in invoiceControlsIn(_controls, 'paymentsummary'))
-        if (!control.readOnly) _summaryInput(control),
-      Row(
+        if (_form.payments.isEmpty)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 8),
+            child: Text('No payments', style: TextStyle(color: InvoiceColors.hint)),
+          )
+        else
+          Padding(padding: const EdgeInsets.only(bottom: 8), child: _paymentTable()),
+        if (_form.totals.totalBalanceAmount < 0) _balanceSettle(),
+      ]),
+    ];
+  }
+
+  Widget _section(String title, String subtitle, List<Widget> children) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.fromLTRB(12, 14, 12, 6),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFE6E8EC)),
+        boxShadow: const [BoxShadow(color: Color(0x101B1714), blurRadius: 12, offset: Offset(0, 4))],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text('Payments', style: TextStyle(fontWeight: FontWeight.w800)),
-          const Spacer(),
-          if (payButton.isNotEmpty)
-            TextButton(onPressed: _addPayment, child: Text(payButton.first.label)),
+          Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: InvoiceColors.ink)),
+          const SizedBox(height: 2),
+          Text(subtitle, style: const TextStyle(fontSize: 12, color: InvoiceColors.muted)),
+          const SizedBox(height: 12),
+          ...children,
         ],
       ),
-      if (_form.payments.isEmpty)
-        const Text('No payments', style: TextStyle(color: InvoiceColors.hint))
-      else
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (var i = 0; i < _form.payments.length; i++)
-              InputChip(
-                label: Text('${_form.payments[i].mode} ${money(_form.payments[i].amount)}'),
-                onDeleted: () => setState(() {
-                  _form.payments.removeAt(i);
-                  _form.recalculate();
-                }),
-              ),
-          ],
-        ),
-      if (_form.totals.totalBalanceAmount < 0 && invoiceControlsIn(_controls, 'balancesettle').isNotEmpty) ...[
-        const SizedBox(height: 8),
-        const Text('Balance Settle', style: TextStyle(fontWeight: FontWeight.w800)),
-        for (final control in invoiceControlsIn(_controls, 'balancesettle')) _settle(control),
-      ],
+    );
+  }
+
+  List<Widget> _topFields() {
+    final controls = [
+      for (final control in invoiceControlsIn(_controls, 'top'))
+        if (control.key != 'addCustomer') control,
     ];
+    PageControl? find(String key) {
+      for (final control in controls) {
+        if (control.key == key) return control;
+      }
+      return null;
+    }
+
+    const placed = {'invoiceNumber', 'Branch', 'invoiceDate', 'customerName', 'Mobile', 'gstCheckbox', 'Quotation', 'Order', 'SoldBy'};
+    final rows = <Widget>[_invoiceNoLabel(find('invoiceNumber'), find('gstCheckbox'))];
+    final branch = find('Branch');
+    final date = find('invoiceDate');
+    if (branch != null || date != null) {
+      rows.add(_halfRow(
+        branch == null ? const SizedBox.shrink() : _header(branch),
+        date == null ? const SizedBox.shrink() : _header(date),
+      ));
+    }
+    final name = find('customerName');
+    final mobile = find('Mobile');
+    if (name != null || mobile != null) {
+      rows.add(_halfRow(
+        name == null ? const SizedBox.shrink() : _header(name),
+        mobile == null ? const SizedBox.shrink() : _header(mobile),
+      ));
+    }
+    if (_showCustomerLedger) rows.add(_ledgerRow());
+
+    Widget? pending;
+    void take(Widget field) {
+      if (pending == null) {
+        pending = field;
+        return;
+      }
+      rows.add(_halfRow(pending!, field));
+      pending = null;
+    }
+
+    for (final control in controls) {
+      if (placed.contains(control.key)) continue;
+      take(_header(control));
+    }
+    if (pending != null) rows.add(_halfRow(pending!, const SizedBox.shrink()));
+    return rows;
+  }
+
+  Widget _invoiceNoLabel(PageControl? control, PageControl? gst) {
+    final title = control?.label.trim().isNotEmpty == true ? control!.label.trim() : 'Invoice No';
+    final number = _form.invoiceNumber.trim();
+    final gstLabel = gst == null
+        ? 'GST'
+        : (_form.taxName.trim().isEmpty ? gst.label : _form.taxName);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              '$title  ${number.isEmpty ? '-' : number}',
+              style: const TextStyle(color: Color(0xFF1565C0), fontSize: 16, fontWeight: FontWeight.w800),
+            ),
+          ),
+          if (gst != null) ...[
+            Text(gstLabel, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: InvoiceColors.ink)),
+            Switch(
+              value: _form.gstCheckbox,
+              activeThumbColor: Colors.white,
+              activeTrackColor: InvoiceColors.title,
+              onChanged: gst.readOnly
+                  ? null
+                  : (value) => setState(() {
+                      _form.gstCheckbox = value;
+                      _form.gstCheckboxConfirm = value;
+                      _applyInvoiceNumber();
+                      _form.recalculate();
+                    }),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _ledgerRow() {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: InvoiceBox(label: 'Fine Gold', value: _form.totalFineGold.toStringAsFixed(3), readOnly: true)),
+        const SizedBox(width: 8),
+        Expanded(child: InvoiceBox(label: 'Advance Amount', value: _form.advanceamount.toStringAsFixed(3), readOnly: true)),
+        const SizedBox(width: 8),
+        Expanded(child: InvoiceBox(label: 'Balance Amount', value: _form.balanceamount.toStringAsFixed(3), readOnly: true)),
+      ],
+    );
+  }
+
+  Widget _halfRow(Widget left, Widget right) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: left),
+        const SizedBox(width: 8),
+        Expanded(child: right),
+      ],
+    );
   }
 
   Widget _header(PageControl control) {
@@ -604,6 +950,8 @@ class _SparkleInvoiceFormPageState extends State<SparkleInvoiceFormPage> {
                   });
                   await _loadCustomers();
                   await _loadOffers();
+                  await _loadInvoiceNumber();
+                  if (mounted) setState(() {});
                 },
         );
       case 'customerName':
@@ -611,36 +959,24 @@ class _SparkleInvoiceFormPageState extends State<SparkleInvoiceFormPage> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Expanded(
-                  child: _input(
-                    control,
-                    controller: _customer,
-                    onChanged: (value) {
-                      _form.customerName = value;
-                      _form.customerId = 0;
-                      setState(() => _customerSuggest = value.trim().isNotEmpty);
-                    },
-                  ),
-                ),
-                if (_showAddCustomer)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 8, bottom: 10),
-                    child: IconButton.filled(
-                      tooltip: _addCustomerControl?.label ?? 'Add customer',
-                      style: IconButton.styleFrom(
-                        backgroundColor: InvoiceColors.primary,
-                        foregroundColor: Colors.white,
-                        fixedSize: const Size(48, 48),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+            _input(
+              control,
+              controller: _customer,
+              onChanged: (value) {
+                _form.customerName = value;
+                _form.customerId = 0;
+                setState(() => _customerSuggest = value.trim().isNotEmpty);
+              },
+              suffix: _showAddCustomer
+                  ? Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: _blackIcon(
+                        Icons.add,
+                        _addCustomerControl?.label ?? 'Add customer',
+                        control.readOnly ? null : _addCustomer,
                       ),
-                      onPressed: control.readOnly ? null : _addCustomer,
-                      icon: const Icon(Icons.add),
-                    ),
-                  ),
-              ],
+                    )
+                  : null,
             ),
             if (matches.isNotEmpty)
               Material(
@@ -656,7 +992,7 @@ class _SparkleInvoiceFormPageState extends State<SparkleInvoiceFormPage> {
                         dense: true,
                         title: Text(customer.name, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: InvoiceColors.ink)),
                         subtitle: Text(customer.mobile.isEmpty ? 'No mobile' : customer.mobile, style: const TextStyle(fontSize: 12, color: InvoiceColors.muted)),
-                        onTap: () => setState(() {
+                        onTap: AppHaptics.press(() => setState(() {
                           _customer.text = customer.name;
                           _form.customerName = customer.name;
                           _form.customerId = customer.id;
@@ -664,7 +1000,7 @@ class _SparkleInvoiceFormPageState extends State<SparkleInvoiceFormPage> {
                           _mobile.text = customer.mobile;
                           _rememberCustomer(customer.id);
                           _customerSuggest = false;
-                        }),
+                        })),
                       ),
                   ],
                 ),
@@ -686,6 +1022,7 @@ class _SparkleInvoiceFormPageState extends State<SparkleInvoiceFormPage> {
               : (value) => setState(() {
                   _form.gstCheckbox = value;
                   _form.gstCheckboxConfirm = value;
+                  _applyInvoiceNumber();
                   _form.recalculate();
                 }),
         );
@@ -721,7 +1058,13 @@ class _SparkleInvoiceFormPageState extends State<SparkleInvoiceFormPage> {
     }
   }
 
-  Widget _input(PageControl control, {TextEditingController? controller, ValueChanged<String>? onChanged}) {
+  Widget _input(
+    PageControl control, {
+    TextEditingController? controller,
+    ValueChanged<String>? onChanged,
+    ValueChanged<String>? onSubmitted,
+    Widget? suffix,
+  }) {
     final number = control.kind.contains('number');
     return InvoiceBox(
       label: control.label,
@@ -731,6 +1074,30 @@ class _SparkleInvoiceFormPageState extends State<SparkleInvoiceFormPage> {
       readOnly: control.readOnly,
       keyboardType: number ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text,
       onChanged: onChanged,
+      onSubmitted: onSubmitted,
+      suffix: suffix,
+    );
+  }
+
+  Widget _blackIcon(IconData icon, String tip, VoidCallback? onPressed) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 4),
+      child: IconButton(
+        tooltip: tip,
+        visualDensity: VisualDensity.compact,
+        style: IconButton.styleFrom(
+          backgroundColor: InvoiceColors.primary,
+          foregroundColor: Colors.white,
+          disabledBackgroundColor: const Color(0xFFB7B3AC),
+          fixedSize: const Size(32, 32),
+          minimumSize: const Size(32, 32),
+          padding: EdgeInsets.zero,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        ),
+        onPressed: AppHaptics.press(onPressed),
+        icon: Icon(icon, size: 18),
+      ),
     );
   }
 
@@ -747,109 +1114,239 @@ class _SparkleInvoiceFormPageState extends State<SparkleInvoiceFormPage> {
     return _input(control, controller: controller, onChanged: (_) => setState(_syncMoney));
   }
 
-  Widget _settle(PageControl control) {
-    if (control.key == 'settleAdjust' || control.key == 'settleCredit') {
-      final adjust = control.key == 'settleAdjust';
-      return CheckboxListTile(
-        contentPadding: EdgeInsets.zero,
-        title: Text(control.label, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-        activeColor: InvoiceColors.title,
-        value: adjust ? _form.settleAdjust : _form.settleCredit,
-        onChanged: control.readOnly
-            ? null
-            : (value) => setState(() {
-                if (adjust) {
-                  _form.settleAdjust = value ?? false;
-                } else {
-                  _form.settleCredit = value ?? false;
-                }
-                _fillSettle();
-              }),
+  Widget _paymentTable() {
+    Widget cell(String text, {double width = 72, bool header = false}) {
+      return SizedBox(
+        width: width,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+          child: Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 12, fontWeight: header ? FontWeight.w800 : FontWeight.w600, color: header ? Colors.white : InvoiceColors.ink),
+          ),
+        ),
       );
     }
-    return InvoiceBox(label: control.label, value: invoiceControlText(_form, control.key), readOnly: true);
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: const Color(0xFFE6E8EC)),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Column(
+            children: [
+              ColoredBox(
+                color: const Color(0xFF6B7280),
+                child: Row(
+                  children: [
+                    cell('Sr.No.', width: 52, header: true),
+                    cell('Mode', width: 88, header: true),
+                    cell('Amount', width: 72, header: true),
+                    cell('Gold', width: 64, header: true),
+                    cell('Silver', width: 64, header: true),
+                    cell('Platinum', width: 72, header: true),
+                    cell('Description', width: 110, header: true),
+                    cell('Remove', width: 64, header: true),
+                  ],
+                ),
+              ),
+              for (var index = 0; index < _form.payments.length; index++)
+                Row(
+                  children: [
+                    cell('${index + 1}', width: 52),
+                    cell(_form.payments[index].mode, width: 88),
+                    cell(_whole(_form.payments[index].amount), width: 72),
+                    cell(_form.payments[index].gold == 0 ? '' : grams(_form.payments[index].gold), width: 64),
+                    cell(_form.payments[index].silver == 0 ? '' : grams(_form.payments[index].silver), width: 64),
+                    cell(_form.payments[index].platinum == 0 ? '' : grams(_form.payments[index].platinum), width: 72),
+                    cell(_form.payments[index].description, width: 110),
+                    SizedBox(
+                      width: 64,
+                      child: IconButton(
+                        visualDensity: VisualDensity.compact,
+                        onPressed: AppHaptics.press(() => setState(() {
+                          _form.payments.removeAt(index);
+                          _form.recalculate();
+                        })),
+                        icon: const Icon(Icons.delete_outline, size: 18),
+                      ),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
-  Widget _itemList(List<PageControl> columns) {
+  Widget _balanceSettle() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Padding(
+          padding: EdgeInsets.only(bottom: 8),
+          child: Text('BALANCE SETTLE', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800, letterSpacing: 0.4, color: InvoiceColors.muted)),
+        ),
+        Row(
+          children: [
+            Expanded(
+              child: _settleChoice(
+                label: 'Adjust in Bill/Order',
+                checked: _form.settleAdjust,
+                controller: _adjustPay,
+                onChecked: (on) => _toggleSettle(adjust: true, on: on),
+                onAmount: (value) => _form.adjustInBillOrderBalanceAmount = value,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _settleChoice(
+                label: 'Credit',
+                checked: _form.settleCredit,
+                controller: _creditPay,
+                onChecked: (on) => _toggleSettle(adjust: false, on: on),
+                onAmount: (value) => _form.creditBalanceAmount = value,
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _settleChoice({
+    required String label,
+    required bool checked,
+    required TextEditingController controller,
+    required ValueChanged<bool> onChecked,
+    required ValueChanged<double> onAmount,
+  }) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(2, 2, 8, 2),
+      decoration: BoxDecoration(
+        color: checked ? const Color(0xFFF3F7FC) : Colors.white,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: checked ? const Color(0xFF1565C0) : const Color(0xFFE6E8EC)),
+      ),
+      child: Row(
+        children: [
+          Checkbox(
+            value: checked,
+            visualDensity: VisualDensity.compact,
+            activeColor: const Color(0xFF1565C0),
+            onChanged: (value) {
+              AppHaptics.click();
+              onChecked(value ?? false);
+            },
+          ),
+          Expanded(
+            child: Text(label, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+          ),
+          if (checked)
+            SizedBox(
+              width: 72,
+              child: TextField(
+                controller: controller,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                textAlign: TextAlign.right,
+                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                decoration: const InputDecoration(
+                  isDense: true,
+                  contentPadding: EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+                  border: OutlineInputBorder(),
+                ),
+                onChanged: (value) => onAmount(readNum(value)),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  void _toggleSettle({required bool adjust, required bool on}) {
+    setState(() {
+      if (adjust) {
+        _form.settleAdjust = on;
+        if (!on) {
+          _form.adjustInBillOrderBalanceAmount = 0;
+          _adjustPay.clear();
+        } else if (_form.adjustInBillOrderBalanceAmount == 0) {
+          final seed = _form.settleCredit ? 0.0 : _settleSeed();
+          _form.adjustInBillOrderBalanceAmount = seed;
+          _adjustPay.text = seed.toStringAsFixed(3);
+        }
+      } else {
+        _form.settleCredit = on;
+        if (!on) {
+          _form.creditBalanceAmount = 0;
+          _creditPay.clear();
+        } else if (_form.creditBalanceAmount == 0) {
+          final seed = _form.settleAdjust ? 0.0 : _settleSeed();
+          _form.creditBalanceAmount = seed;
+          _creditPay.text = seed.toStringAsFixed(3);
+        }
+      }
+    });
+  }
+
+  double _settleSeed() {
+    final due = _form.totals.totalBalanceAmount;
+    if (due < 0) return due.abs();
+    if (_form.payments.isEmpty) return 0;
+    return _form.payments.last.amount;
+  }
+
+  Widget _itemList() {
     if (_form.skus.isEmpty) {
       return const Padding(
         padding: EdgeInsets.symmetric(vertical: 8),
         child: Text('No items', style: TextStyle(color: InvoiceColors.hint)),
       );
     }
-    return Column(
-      children: [
-        for (var index = 0; index < _form.skus.length; index++) ...[
-          if (index > 0) const SizedBox(height: 8),
-          _itemRow(index, columns),
-        ],
-      ],
-    );
-  }
-
-  Widget _itemRow(int index, List<PageControl> columns) {
-    final sku = _form.skus[index];
-    final title = sku.itemCode.isEmpty ? (sku.oldGoldPurchase ? 'URD' : 'Unlabelled') : sku.itemCode;
-    final details = [
-      for (final column in columns)
-        if (column.key != 'ItemCode' && column.key != 'TotalItemAmount' && column.key != 'Amount')
-          (label: column.label, value: skuControlText(sku, column.key)),
-    ];
-    final amount = columns.any((column) => column.key == 'TotalItemAmount')
-        ? skuControlText(sku, 'TotalItemAmount')
-        : columns.any((column) => column.key == 'Amount')
-            ? skuControlText(sku, 'Amount')
-            : money(sku.oldGoldPurchase ? sku.amount : sku.totalItemAmount);
-    return Material(
-      color: Colors.white,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: const BorderSide(color: InvoiceColors.card),
+    final rows = _form.skus;
+    final totals = _itemTotals(rows);
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: InvoiceColors.card),
       ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: () => _editSku(index),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Table(
+            defaultColumnWidth: const IntrinsicColumnWidth(),
+            border: const TableBorder(horizontalInside: BorderSide(color: Color(0xFFE6E8EC))),
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+              TableRow(
+                decoration: const BoxDecoration(color: Color(0xFFF6F5F2)),
+                children: [
+                  for (final label in _itemHeaders) _itemCell(label, header: true, width: label == 'Item Details' ? 220 : 76),
+                ],
+              ),
+              for (var index = 0; index < rows.length; index++)
+                TableRow(
                   children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w800, color: InvoiceColors.title),
-                    ),
-                    if (details.isNotEmpty) ...[
-                      const SizedBox(height: 6),
-                      Wrap(
-                        spacing: 12,
-                        runSpacing: 4,
-                        children: [
-                          for (final detail in details)
-                            Text(
-                              '${detail.label}  ${detail.value}',
-                              style: const TextStyle(fontSize: 12, color: InvoiceColors.muted),
-                            ),
-                        ],
-                      ),
-                    ],
-                    const SizedBox(height: 6),
-                    Text(amount, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: InvoiceColors.title)),
+                    _itemCell('${index + 1}', width: 52),
+                    _itemDetail(index),
+                    for (final value in _itemValues(rows[index])) _itemCell(value),
                   ],
                 ),
-              ),
-              IconButton(
-                visualDensity: VisualDensity.compact,
-                onPressed: () => setState(() {
-                  _form.skus.removeAt(index);
-                  _form.recalculate();
-                }),
-                icon: const Icon(Icons.close, size: 18),
+              TableRow(
+                decoration: const BoxDecoration(color: Color(0xFFF6F5F2)),
+                children: [
+                  _itemCell('', width: 52, strong: true),
+                  _itemCell('Total', width: 220, strong: true),
+                  for (final value in totals) _itemCell(value, strong: true),
+                ],
               ),
             ],
           ),
@@ -858,10 +1355,168 @@ class _SparkleInvoiceFormPageState extends State<SparkleInvoiceFormPage> {
     );
   }
 
-  List<PageControl> _summaryBar() {
-    final rows = invoiceControlsIn(_controls, 'paymentsummary').where((control) => control.readOnly).toList();
-    return rows;
+  static const _itemHeaders = [
+    'Sr.No.',
+    'Item Details',
+    'T Wt',
+    'Gr Wt',
+    'St Wt',
+    'Nt Wt',
+    'Fine %',
+    'Wastage %',
+    'F+W Wt',
+    'Rate/Gm',
+    'St Amt',
+    'Dia Amt',
+    'Qty',
+    'Pieces',
+    'Stn Pcs',
+    'Dia Pcs',
+    'Hallmark Amt',
+    'GST',
+    'T Item Amt',
+    'Packing Wt',
+    'Dia Wt',
+    'MRP',
+    'Box Name',
+    'Branch',
+    'Counter',
+    'URD Amount',
+    'Sold By',
+    'Making Amount',
+    'Discount/gm',
+  ];
+
+  List<String> _itemValues(InvoiceSku sku) {
+    final totalWt = sku.totalWt > 0 ? sku.totalWt : sku.grossWt + sku.packingWeight;
+    return [
+      grams(totalWt),
+      grams(sku.grossWt),
+      grams(sku.stoneWt),
+      grams(sku.netWt),
+      _whole(sku.finePercent),
+      _whole(sku.makingPercent),
+      grams(sku.fineWastageWt),
+      money(sku.metalRate),
+      money(sku.stoneAmount),
+      money(sku.diamondAmount),
+      _whole(sku.qty),
+      '${sku.pieces}',
+      '${sku.stonePieces}',
+      '${sku.diamondPieces}',
+      money(sku.hallmarkAmount),
+      money(sku.itemGSTAmount),
+      money(sku.oldGoldPurchase ? sku.amount : sku.totalItemAmount),
+      grams(sku.packingWeight),
+      grams(sku.diamondWeight),
+      money(sku.mrp),
+      sku.boxName,
+      _form.branchName,
+      '',
+      money(sku.oldGoldPurchase ? sku.amount : 0),
+      sku.soldBy,
+      money(sku.totalMakingAmount),
+      money(sku.discountPerGm),
+    ];
   }
+
+  List<String> _itemTotals(List<InvoiceSku> rows) {
+    double sum(double Function(InvoiceSku sku) pick) => rows.fold(0, (total, sku) => total + pick(sku));
+    int count(int Function(InvoiceSku sku) pick) => rows.fold(0, (total, sku) => total + pick(sku));
+    return [
+      grams(sum((sku) => sku.totalWt > 0 ? sku.totalWt : sku.grossWt + sku.packingWeight)),
+      grams(sum((sku) => sku.grossWt)),
+      grams(sum((sku) => sku.stoneWt)),
+      grams(sum((sku) => sku.netWt)),
+      '',
+      '',
+      grams(sum((sku) => sku.fineWastageWt)),
+      '',
+      money(sum((sku) => sku.stoneAmount)),
+      money(sum((sku) => sku.diamondAmount)),
+      _whole(sum((sku) => sku.qty)),
+      '${count((sku) => sku.pieces)}',
+      '${count((sku) => sku.stonePieces)}',
+      '${count((sku) => sku.diamondPieces)}',
+      money(sum((sku) => sku.hallmarkAmount)),
+      money(sum((sku) => sku.itemGSTAmount)),
+      money(sum((sku) => sku.oldGoldPurchase ? sku.amount : sku.totalItemAmount)),
+      grams(sum((sku) => sku.packingWeight)),
+      grams(sum((sku) => sku.diamondWeight)),
+      money(sum((sku) => sku.mrp)),
+      '',
+      '',
+      '',
+      money(sum((sku) => sku.oldGoldPurchase ? sku.amount : 0)),
+      '',
+      money(sum((sku) => sku.totalMakingAmount)),
+      '',
+    ];
+  }
+
+  Widget _itemDetail(int index) {
+    final sku = _form.skus[index];
+    final code = sku.itemCode.trim().isEmpty ? '--' : sku.itemCode.trim();
+    final name = [sku.categoryName, sku.productName, sku.purityName].where((part) => part.trim().isNotEmpty).join(' - ');
+    return SizedBox(
+      width: 220,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+        child: Row(
+          children: [
+            const Icon(Icons.inventory_2_outlined, size: 16, color: InvoiceColors.muted),
+            const SizedBox(width: 4),
+            Expanded(
+              child: Text(
+                name.isEmpty ? code : '$code  $name',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: InvoiceColors.ink),
+              ),
+            ),
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+              onPressed: AppHaptics.press(() => _editSku(index)),
+              icon: const Icon(Icons.edit_outlined, size: 16),
+            ),
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+              onPressed: AppHaptics.press(() => setState(() {
+                _form.skus.removeAt(index);
+                _form.recalculate();
+              })),
+              icon: const Icon(Icons.delete_outline, size: 16),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _itemCell(String text, {bool header = false, bool strong = false, double width = 76}) {
+    return SizedBox(
+      width: width,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+        child: Text(
+          text,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: header ? 11 : 12,
+            fontWeight: header || strong ? FontWeight.w800 : FontWeight.w600,
+            color: header ? InvoiceColors.muted : InvoiceColors.ink,
+          ),
+        ),
+      ),
+    );
+  }
+
+  String _whole(num value) => value == value.roundToDouble() ? '${value.round()}' : '$value';
 
   PageControl? _saveControl() {
     for (final control in invoiceControlsIn(_controls, 'button')) {
@@ -1030,15 +1685,44 @@ class _SparkleInvoiceFormPageState extends State<SparkleInvoiceFormPage> {
     return null;
   }
 
+  static const _fineKeys = ['FineGold', 'TotalFineGold', 'FineGoldWt'];
+  static const _advanceKeys = ['AdvanceAmount', 'AdvanceAmt', 'TotalAdvanceAmount'];
+  static const _balanceKeys = ['BalanceAmount', 'BalanceAmt'];
+
+  bool get _showCustomerLedger {
+    if (_form.customerId <= 0) return false;
+    final row = _form.customerSource;
+    return _customerHas(row, _fineKeys) || _customerHas(row, _advanceKeys) || _customerHas(row, _balanceKeys);
+  }
+
   void _rememberCustomer(int id) {
     final row = _customerRows[id];
     if (row == null) return;
     _form.customerSource = Map<String, dynamic>.from(row);
     _form.customerPan = '${row['PanNo'] ?? ''}'.trim();
     _form.customerState = '${row['CurrAddState'] ?? row['PerAddState'] ?? ''}'.trim();
-    _form.balanceamount = double.tryParse('${row['BalanceAmount'] ?? ''}'.trim()) ?? 0;
-    _form.advanceamount = double.tryParse('${row['AdvanceAmount'] ?? ''}'.trim()) ?? 0;
-    _form.totalFineGold = double.tryParse('${row['FineGold'] ?? ''}'.trim()) ?? 0;
+    _form.balanceamount = _customerNumber(row, _balanceKeys);
+    _form.advanceamount = _customerNumber(row, _advanceKeys);
+    _form.totalFineGold = _customerNumber(row, _fineKeys);
+  }
+
+  bool _customerHas(Map<String, dynamic> row, List<String> keys) {
+    for (final key in keys) {
+      if (!row.containsKey(key) || row[key] == null) continue;
+      final text = '${row[key]}'.trim();
+      if (text.isNotEmpty && text != 'null') return true;
+    }
+    return false;
+  }
+
+  double _customerNumber(Map<String, dynamic> row, List<String> keys) {
+    for (final key in keys) {
+      if (!row.containsKey(key) || row[key] == null) continue;
+      final text = '${row[key]}'.trim().replaceAll(',', '');
+      if (text.isEmpty || text == 'null') continue;
+      return double.tryParse(text) ?? 0;
+    }
+    return 0;
   }
 
   Future<void> _loadCustomers() async {
@@ -1049,6 +1733,7 @@ class _SparkleInvoiceFormPageState extends State<SparkleInvoiceFormPage> {
       setState(() {
         _customers = customers.index;
         _customerRows = customers.rows;
+        if (_form.customerId > 0) _rememberCustomer(_form.customerId);
       });
     } catch (_) {}
   }
@@ -1062,7 +1747,58 @@ class _SparkleInvoiceFormPageState extends State<SparkleInvoiceFormPage> {
     _form.discountPercent = readNum(_discount.text);
     _form.manualRODiscountAmount = readNum(_ro.text);
     _form.courierCharge = readNum(_courier.text);
+    _form.previousAdvanceUsed = readNum(_billAdvance.text);
     _form.recalculate();
+  }
+
+  Widget _summaryTotals() {
+    final totals = _form.totals;
+    final gstLabel = 'GST ${_whole(_form.taxPercent)}%';
+    return Column(
+      children: [
+        _moneyPair('Fine Metal', grams(totals.totalFineMetal), 'Taxable Amount', money(totals.totalTaxableAmount)),
+        _moneyPair('Paid Metal', grams(totals.totalPaidMetal), gstLabel, money(totals.totalGst)),
+        _moneyPair('Balance Metal', grams(totals.totalBalanceMetal), 'TDS (0.1%)', money(totals.tds)),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: InvoiceBox(
+                label: 'Advance Amount',
+                controller: _billAdvance,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                onChanged: (_) => setState(_syncMoney),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(child: InvoiceBox(label: 'Paid Amount', value: money(totals.totalPaidAmount), readOnly: true)),
+          ],
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('TDS (0.1%)', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
+          value: _form.showTds,
+          activeThumbColor: Colors.white,
+          activeTrackColor: InvoiceColors.title,
+          onChanged: (value) => setState(() {
+            _form.showTds = value;
+            _form.recalculate();
+          }),
+        ),
+        _moneyPair('Total Amount', money(totals.totalBillAmount), 'Balance Amount', money(totals.totalBalanceAmount)),
+      ],
+    );
+  }
+
+  Widget _moneyPair(String leftLabel, String leftValue, String rightLabel, String rightValue) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: InvoiceBox(label: leftLabel, value: leftValue, readOnly: true)),
+        const SizedBox(width: 8),
+        Expanded(child: InvoiceBox(label: rightLabel, value: rightValue, readOnly: true)),
+      ],
+    );
   }
 
   bool _missing(PageControl control) {
@@ -1085,64 +1821,56 @@ class _SparkleInvoiceFormPageState extends State<SparkleInvoiceFormPage> {
     }
   }
 
-  void _fillSettle() {
-    final due = _form.totals.totalBalanceAmount.abs();
-    if (_form.settleAdjust && !_form.settleCredit) {
-      _form.adjustInBillOrderBalanceAmount = due;
-      _form.creditBalanceAmount = 0;
-    } else if (_form.settleCredit && !_form.settleAdjust) {
-      _form.creditBalanceAmount = due;
-      _form.adjustInBillOrderBalanceAmount = 0;
-    } else if (!_form.settleAdjust && !_form.settleCredit) {
-      _form.adjustInBillOrderBalanceAmount = 0;
-      _form.creditBalanceAmount = 0;
-    }
-  }
-
   void _syncMoney() {
     _form.discountPercent = readNum(_discount.text);
     _form.manualRODiscountAmount = readNum(_ro.text);
     _form.courierCharge = readNum(_courier.text);
+    _form.previousAdvanceUsed = readNum(_billAdvance.text);
     _form.recalculate();
-  }
-
-  Widget _sumRow(String label, String value) {
-    return Row(
-      children: [
-        Expanded(child: Text(label, style: const TextStyle(fontSize: 12, color: InvoiceColors.muted))),
-        Text(value, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
-      ],
-    );
   }
 }
 
-class _PaymentSheet extends StatefulWidget {
-  const _PaymentSheet({required this.payment, required this.gst, required this.controls});
+class _PaymentDialog extends StatefulWidget {
+  const _PaymentDialog({
+    required this.payment,
+    required this.gst,
+    required this.customerAdvance,
+    required this.loyaltyPoints,
+  });
 
   final InvoicePayment payment;
   final bool gst;
-  final List<PageControl> controls;
+  final double customerAdvance;
+  final double loyaltyPoints;
 
   @override
-  State<_PaymentSheet> createState() => _PaymentSheetState();
+  State<_PaymentDialog> createState() => _PaymentDialogState();
 }
 
-class _PaymentSheetState extends State<_PaymentSheet> {
+class _PaymentDialogState extends State<_PaymentDialog> {
   late String _mode;
   late String _status;
-  final _amount = TextEditingController();
+  final _amount = TextEditingController(text: '0');
   final _note = TextEditingController();
   final _purity = TextEditingController();
   final _fine = TextEditingController();
   final _rate = TextEditingController();
   final _urd = TextEditingController();
   final _credit = TextEditingController();
+  final _bank = TextEditingController();
+  final _commission = TextEditingController();
+  final _points = TextEditingController();
+  final _multiplier = TextEditingController();
+  late DateTime _paidOn;
 
   @override
   void initState() {
     super.initState();
     _mode = widget.payment.mode;
     _status = widget.payment.status;
+    _paidOn = widget.payment.paidOn ?? DateTime.now();
+    _bank.text = widget.payment.bankName;
+    _commission.text = widget.payment.cardCommission == 0 ? '' : '${widget.payment.cardCommission}';
   }
 
   @override
@@ -1154,96 +1882,256 @@ class _PaymentSheetState extends State<_PaymentSheet> {
     _rate.dispose();
     _urd.dispose();
     _credit.dispose();
+    _bank.dispose();
+    _commission.dispose();
+    _points.dispose();
+    _multiplier.dispose();
     super.dispose();
   }
 
+  double get _finalAmount {
+    final amount = readNum(_amount.text);
+    return amount + amount * readNum(_commission.text) / 100;
+  }
+
   List<String> get _modes {
-    final source = [...invoiceCashModes, ...invoiceMetalModes, ...invoiceReceiveOnlyModes];
-    if (!widget.gst) return source;
-    return [for (final mode in source) if (!invoiceMetalModes.contains(mode)) mode];
-  }
-
-  PageControl? _control(String key) {
-    for (final control in widget.controls) {
-      if (control.key == key) return control;
+    final modes = <String>[...invoiceCashModes];
+    if (!widget.gst) modes.addAll(invoiceMetalModes);
+    if (_status != 'paid') modes.addAll(invoiceReceiveOnlyModes);
+    if (const {'LS000482', 'LS000093', 'LS000531'}.contains(AppSession.clientCode)) {
+      modes.add('Square Payment');
     }
-    return null;
+    return modes;
   }
-
-  bool _show(String key) => widget.controls.isEmpty || _control(key) != null;
-
-  String _label(String key, String fallback) => _control(key)?.label ?? fallback;
 
   @override
   Widget build(BuildContext context) {
-    final metal = invoiceMetalModes.contains(_mode);
-    const statuses = ['received', 'paid'];
+    final media = MediaQuery.of(context);
+    final bottom = media.viewInsets.bottom;
     return Padding(
-      padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.viewInsetsOf(context).bottom),
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (_show('mode'))
-              InvoiceSelect<String>(
-                label: _label('mode', 'Payment mode'),
-                required: true,
-                value: _modes.contains(_mode) ? _mode : null,
-                options: [for (final mode in _modes) (value: mode, label: mode)],
-                onChanged: (value) => setState(() {
-                  _mode = value ?? 'Cash';
-                  if (invoiceReceiveOnlyModes.contains(_mode)) _status = 'received';
-                }),
-              ),
-            if (_show('status'))
-              InvoiceSelect<String>(
-                label: _label('status', 'status'),
-                value: statuses.contains(_status) ? _status : null,
-                options: [for (final status in statuses) (value: status, label: status)],
-                onChanged: invoiceReceiveOnlyModes.contains(_mode) ? null : (value) => setState(() => _status = value ?? 'received'),
-              ),
-            if (_show('amount'))
-              InvoiceBox(
-                label: _label('amount', 'amount'),
-                required: true,
-                controller: _amount,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              ),
-            if (_show('description')) InvoiceBox(label: _label('description', 'description'), controller: _note),
-            if (_mode == 'URD Adjust' && _show('advanceFrom'))
-              InvoiceBox(label: _label('advanceFrom', 'URD bill'), controller: _urd),
-            if (_mode == 'Credit Note Used' && _show('creditNoteNo'))
-              InvoiceBox(label: _label('creditNoteNo', 'Credit Note'), controller: _credit),
-            if (metal && _show('MetalPurity')) InvoiceBox(label: _label('MetalPurity', 'MetalPurity'), controller: _purity),
-            if (metal && _show('MetalFinePaid'))
-              InvoiceBox(label: _label('MetalFinePaid', 'MetalFinePaid'), controller: _fine, keyboardType: const TextInputType.numberWithOptions(decimal: true)),
-            if (metal && _show('MetalCashRatePerGram'))
-              InvoiceBox(label: _label('MetalCashRatePerGram', 'Rate / Gm'), controller: _rate, keyboardType: const TextInputType.numberWithOptions(decimal: true)),
-            const SizedBox(height: 8),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                style: invoicePrimaryButton(),
-                onPressed: () {
-                  widget.payment
-                    ..mode = _mode
-                    ..status = _status
-                    ..amount = readNum(_amount.text)
-                    ..description = _note.text.trim()
-                    ..advanceFrom = _urd.text.trim()
-                    ..creditNoteNo = _credit.text.trim()
-                    ..metalPurity = _purity.text.trim()
-                    ..metalFinePaid = readNum(_fine.text)
-                    ..metalCashRatePerGram = readNum(_rate.text)
-                    ..paymentSource = 'Sale Bill';
-                  Navigator.pop(context, true);
-                },
-                child: const Text('Add'),
-              ),
+      padding: EdgeInsets.fromLTRB(16, media.padding.top + 12, 16, bottom + 12),
+      child: Align(
+        alignment: Alignment.center,
+        child: Material(
+          color: Colors.white,
+          elevation: 8,
+          borderRadius: BorderRadius.circular(16),
+          clipBehavior: Clip.antiAlias,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: 520, maxHeight: media.size.height - media.padding.top - bottom - 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 4, 4),
+                  child: Row(
+                    children: [
+                      const Expanded(
+                        child: Text('Add payment', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: InvoiceColors.ink)),
+                      ),
+                      IconButton(onPressed: AppHaptics.press(() => Navigator.pop(context)), icon: const Icon(Icons.close)),
+                    ],
+                  ),
+                ),
+                Flexible(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                    child: Column(
+                      children: [
+                        InvoiceSelect<String>(
+                          label: 'Payment Mode',
+                          required: true,
+                          value: _modes.contains(_mode) ? _mode : null,
+                          options: [for (final mode in _modes) (value: mode, label: mode)],
+                          onChanged: (value) => setState(() {
+                            _mode = value ?? 'Cash';
+                            if (invoiceReceiveOnlyModes.contains(_mode)) _status = 'received';
+                          }),
+                        ),
+                        ..._modeFields(),
+                      ],
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: FilledButton.icon(
+                          style: invoicePrimaryButton(),
+                          onPressed: AppHaptics.press(_save),
+                          icon: const Icon(Icons.add),
+                          label: const Text('Add'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      IconButton.filled(
+                        style: IconButton.styleFrom(backgroundColor: const Color(0xFF1565C0), foregroundColor: Colors.white),
+                        onPressed: AppHaptics.press(_reset),
+                        icon: const Icon(Icons.refresh),
+                        tooltip: 'Reset',
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
+  }
+
+  List<Widget> _modeFields() {
+    final metal = invoiceMetalModes.contains(_mode);
+    switch (_mode) {
+      case 'Cash':
+        return [_amountBox('Amount'), _noteBox('Description')];
+      case 'UPI':
+      case 'RTGS':
+      case 'Square Payment':
+        return [_amountBox('Amount'), _noteBox('Description'), _dateBox(), _bankBox()];
+      case 'Card':
+        return [
+          _amountBox('Amount'),
+          _noteBox('Description'),
+          _dateBox(),
+          _bankBox(),
+          InvoiceBox(
+            label: 'Card Commission (%)',
+            controller: _commission,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            onChanged: (_) => setState(() {}),
+          ),
+          InvoiceBox(label: 'Final Amount', value: money(_finalAmount), readOnly: true),
+        ];
+      case 'Cheque':
+        return [_amountBox('Amount'), _noteBox('Ref No/ Desc'), _dateBox(), _bankBox()];
+      case 'Advance Used':
+        final used = readNum(_amount.text);
+        return [
+          InvoiceBox(label: 'Total Advance Amt', value: money(widget.customerAdvance), readOnly: true),
+          _amountBox('Advance Amt Used'),
+          InvoiceBox(label: 'Balance Advance Amt', value: money(widget.customerAdvance - used), readOnly: true),
+        ];
+      case 'Credit Note Used':
+        return [
+          InvoiceBox(label: 'Credit Note No', controller: _credit, hint: 'Select'),
+          InvoiceBox(label: 'Credit Note Amt', value: money(0), readOnly: true),
+          _amountBox('Credit Note Amt Used'),
+        ];
+      case 'Loyalty Points':
+        final used = readNum(_points.text);
+        return [
+          InvoiceBox(label: 'Avl Loyalty Points', value: money(widget.loyaltyPoints), readOnly: true),
+          InvoiceBox(
+            label: 'Loyalty Point Used',
+            controller: _points,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            onChanged: (_) => setState(() {}),
+          ),
+          InvoiceBox(
+            label: 'Multiplier',
+            controller: _multiplier,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            onChanged: (_) => setState(() {}),
+          ),
+          InvoiceBox(label: 'Amount', value: money(used * readNum(_multiplier.text)), readOnly: true),
+          InvoiceBox(label: 'Balance', value: money(widget.loyaltyPoints - used), readOnly: true),
+        ];
+      case 'URD Adjust':
+        const sources = ['Credit', 'Adjust in Bill/Order'];
+        return [
+          _amountBox('Amount'),
+          InvoiceSelect<String>(
+            label: 'Adjust from',
+            value: sources.contains(_urd.text) ? _urd.text : null,
+            options: [for (final source in sources) (value: source, label: source)],
+            onChanged: (value) => setState(() => _urd.text = value ?? ''),
+          ),
+        ];
+      case 'Gold Scheme':
+        return [_amountBox('Amount'), _noteBox('Description')];
+      default:
+        if (!metal) return [_amountBox('Amount'), _noteBox('Description')];
+        return [
+          _amountBox('Amount'),
+          _noteBox('Description'),
+          InvoiceBox(label: 'Metal Purity', controller: _purity),
+          InvoiceBox(label: 'Fine Paid', controller: _fine, keyboardType: const TextInputType.numberWithOptions(decimal: true)),
+          InvoiceBox(label: 'Rate / Gm', controller: _rate, keyboardType: const TextInputType.numberWithOptions(decimal: true)),
+        ];
+    }
+  }
+
+  Widget _amountBox(String label) {
+    return InvoiceBox(
+      label: label,
+      required: true,
+      controller: _amount,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      onChanged: (_) => setState(() {}),
+    );
+  }
+
+  Widget _noteBox(String label) => InvoiceBox(label: label, controller: _note);
+
+  Widget _bankBox() => InvoiceBox(label: 'Bank', controller: _bank);
+
+  Widget _dateBox() {
+    return InvoiceBox(
+      label: 'Date',
+      value: formatInvoiceDate(_paidOn),
+      readOnly: true,
+      onTap: () async {
+        final picked = await showDatePicker(
+          context: context,
+          initialDate: _paidOn,
+          firstDate: DateTime(2020),
+          lastDate: DateTime(2100),
+        );
+        if (picked != null) setState(() => _paidOn = picked);
+      },
+    );
+  }
+
+  void _reset() {
+    setState(() {
+      _amount.text = '0';
+      _note.clear();
+      _bank.clear();
+      _commission.clear();
+      _credit.clear();
+      _points.clear();
+      _multiplier.clear();
+      _urd.clear();
+      _purity.clear();
+      _fine.clear();
+      _rate.clear();
+      _paidOn = DateTime.now();
+    });
+  }
+
+  void _save() {
+    final loyalty = _mode == 'Loyalty Points';
+    final amount = loyalty ? readNum(_points.text) * readNum(_multiplier.text) : readNum(_amount.text);
+    widget.payment
+      ..mode = _mode
+      ..status = _status
+      ..amount = amount
+      ..description = _note.text.trim()
+      ..advanceFrom = _urd.text.trim()
+      ..creditNoteNo = _credit.text.trim()
+      ..metalPurity = _purity.text.trim()
+      ..metalFinePaid = readNum(_fine.text)
+      ..metalCashRatePerGram = readNum(_rate.text)
+      ..metalCashTotalAmount = _mode == 'Card' ? _finalAmount : amount
+      ..paidOn = _paidOn
+      ..bankName = _bank.text.trim()
+      ..cardCommission = _mode == 'Card' ? readNum(_commission.text) : 0
+      ..loyaltyPointsUsed = loyalty ? readNum(_points.text) : 0
+      ..paymentSource = 'Sale Bill';
+    Navigator.pop(context, true);
   }
 }

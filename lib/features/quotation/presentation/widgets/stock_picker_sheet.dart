@@ -4,6 +4,7 @@ import '../../../../core/di/injection.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/sheet_inset.dart';
 import '../../domain/entities/stock_item.dart';
+import '../../../../core/theme/app_haptics.dart';
 
 Future<StockItem?> showStockPicker({
   required BuildContext context,
@@ -125,7 +126,7 @@ class _StockPickerState extends State<_StockPicker> {
                           '${item.gross.isEmpty ? '' : ' · Gross ${item.gross} g'}',
                         ),
                         trailing: const Icon(Icons.add),
-                        onTap: () => Navigator.pop(context, item),
+                        onTap: AppHaptics.press(() => Navigator.pop(context, item)),
                       );
                     },
                   ),

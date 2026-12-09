@@ -7,6 +7,7 @@ import '../../../../core/di/injection.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../product_sync_controller.dart';
+import '../../../../core/theme/app_haptics.dart';
 
 class ProductSyncBanner extends StatefulWidget {
   const ProductSyncBanner({super.key});
@@ -135,7 +136,7 @@ class _ProductSyncBannerState extends State<ProductSyncBanner>
                         if (failed) ...[
                           const SizedBox(width: 8),
                           TextButton(
-                            onPressed: sync.retry,
+                            onPressed: AppHaptics.press(sync.retry),
                             style: TextButton.styleFrom(
                               foregroundColor: AppColors.charcoal,
                               backgroundColor: AppColors.champagne,

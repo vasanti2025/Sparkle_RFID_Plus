@@ -11,6 +11,7 @@ import '../../../../core/di/injection.dart';
 import '../../../../core/rfid/scan_permissions.dart';
 import '../../../../core/session/app_session.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_haptics.dart';
 import '../../../../core/theme/app_typography.dart';
 import '../../../../core/theme/screen_scale.dart';
 import '../../../../core/theme/sheet_inset.dart';
@@ -126,11 +127,13 @@ class _LoginPageState extends State<LoginPage> {
         if (Injection.ready) {
           unawaited(Injection.productSync.start(data));
         }
+        AppHaptics.success();
         Navigator.of(context).pushReplacement(
           MaterialPageRoute<void>(builder: (_) => const HomePage()),
         );
       case Error(:final failure):
         setState(() => _signingIn = false);
+        AppHaptics.error();
         ScaffoldMessenger.of(
           context,
         ).showSnackBar(SnackBar(content: Text(failure.message)));
@@ -261,9 +264,9 @@ class _LoginPageState extends State<LoginPage> {
                           ),
                         ),
                         IconButton(
-                          onPressed: () => Navigator.of(context).push(
+                          onPressed: AppHaptics.press(() => Navigator.of(context).push(
                             MaterialPageRoute<void>(builder: (_) => const FaceCapturePage(register: false)),
-                          ),
+                          )),
                           icon: const Icon(
                             Icons.face_retouching_natural,
                             size: 22,
@@ -276,7 +279,7 @@ class _LoginPageState extends State<LoginPage> {
                           ),
                         ),
                         IconButton(
-                          onPressed: () {},
+                          onPressed: AppHaptics.press(() {}),
                           icon: const Icon(Icons.help_outline, size: 22),
                           color: AppColors.charcoal,
                           tooltip: AppStrings.help,
@@ -353,11 +356,11 @@ class _LoginPageState extends State<LoginPage> {
                           tooltip: _passwordVisible
                               ? AppStrings.hidePassword
                               : AppStrings.showPassword,
-                          onPressed: () {
+                          onPressed: AppHaptics.press(() {
                             setState(
                               () => _passwordVisible = !_passwordVisible,
                             );
-                          },
+                          }),
                           icon: Icon(
                             _passwordVisible
                                 ? Icons.visibility_off_outlined
@@ -401,7 +404,7 @@ class _LoginPageState extends State<LoginPage> {
                           ),
                         ),
                         TextButton(
-                          onPressed: _showResetPassword,
+                          onPressed: AppHaptics.press(_showResetPassword),
                           style: TextButton.styleFrom(
                             foregroundColor: AppColors.goldText,
                             padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -445,7 +448,7 @@ class _LoginPageState extends State<LoginPage> {
                             child: Material(
                               color: Colors.transparent,
                               child: InkWell(
-                                onTap: _signingIn ? null : _submit,
+                                onTap: AppHaptics.press(_signingIn ? null : _submit),
                                 borderRadius: BorderRadius.circular(
                                   _signingIn
                                       ? AppTypography.mainActionHeight / 2
@@ -511,7 +514,7 @@ class _LoginPageState extends State<LoginPage> {
                           ),
                         ),
                         TextButton(
-                          onPressed: () {},
+                          onPressed: AppHaptics.press(() {}),
                           style: TextButton.styleFrom(
                             foregroundColor: AppColors.goldText,
                             padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -539,7 +542,7 @@ class _LoginPageState extends State<LoginPage> {
                       color: AppColors.fieldBorder,
                     ),
                     InkWell(
-                      onTap: () => showConfigureApiSheet(context),
+                      onTap: AppHaptics.press(() => showConfigureApiSheet(context)),
                       child: SizedBox(
                         height: AppTypography.minTouch,
                         child: Row(
@@ -637,7 +640,7 @@ class _ResetPasswordSheetState extends State<_ResetPasswordSheet> {
                 ),
               ),
               IconButton(
-                onPressed: () => Navigator.pop(context),
+                onPressed: AppHaptics.press(() => Navigator.pop(context)),
                 icon: const Icon(Icons.close, size: 21, color: Color(0xFF20201E)),
               ),
             ],
@@ -707,7 +710,7 @@ class _ResetPasswordSheetState extends State<_ResetPasswordSheet> {
 
   Widget _continueButton(String label, VoidCallback onPressed) {
     return FilledButton(
-      onPressed: onPressed,
+      onPressed: AppHaptics.press(onPressed),
       style: FilledButton.styleFrom(
         backgroundColor: const Color(0xFF20201E),
         foregroundColor: AppColors.white,

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/constants/app_strings.dart';
 import '../../../core/locale/feature_strings.dart';
 import '../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_haptics.dart';
 
 const reportCanvas = Color(0xFFFCF6F5);
 const reportLine = Color(0xFFE6E1D8);
@@ -79,7 +80,7 @@ class ReportHeader extends StatelessWidget {
       child: Row(
         children: [
           IconButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: AppHaptics.press(() => Navigator.pop(context)),
             icon: const Icon(Icons.arrow_back, color: AppColors.charcoal),
           ),
           Expanded(
@@ -122,7 +123,7 @@ class _IconPlate extends StatelessWidget {
       color: AppColors.white,
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
-        onTap: onTap,
+        onTap: AppHaptics.press(onTap),
         borderRadius: BorderRadius.circular(12),
         child: Ink(
           width: 40,

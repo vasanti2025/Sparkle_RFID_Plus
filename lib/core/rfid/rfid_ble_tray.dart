@@ -4,6 +4,13 @@ import 'package:flutter/services.dart';
 import 'package:rfid_flutter_android/rfid_flutter_android.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+class TrayBtDevice {
+  const TrayBtDevice({required this.name, required this.address});
+
+  final String name;
+  final String address;
+}
+
 /// Bluetooth RFID tray on the same Chainway SDK as the handheld reader.
 ///
 /// A tray is used only when Android already shows it connected, the same way
@@ -14,7 +21,8 @@ class RfidBleTray {
       if (event is! Map || event['type'] != 'RFID_TAG') return;
       final tag = RfidTagInfo.fromMap(event);
       if (tag == null) return;
-      if (tag.epc.trim().toUpperCase().startsWith('0000')) return;
+      final epc = tag.epc.trim();
+      if (epc.isNotEmpty && RegExp(r'^0+$').hasMatch(epc)) return;
       if (!_tags.isClosed) _tags.add([tag]);
     }, onError: (_) {});
   }
@@ -46,6 +54,58 @@ class RfidBleTray {
     final chosen = await _choose(rows, allowUnknown: true);
     if (chosen == null) return false;
     return _connect(chosen, 12000);
+  }
+
+  /// Last tray this phone connected, when Bluetooth is on.
+  Future<bool> attachSaved() async {
+    needsPermission = false;
+    if (await _stillConnected()) return true;
+    if (!await bluetoothOn()) return false;
+    final saved = await savedAddress();
+    if (saved.isEmpty || _rejected.contains(saved.toUpperCase())) return false;
+    return _connect({'name': 'Tray', 'address': saved}, 12000);
+  }
+
+  Future<bool> bluetoothOn() async {
+    return await _invoke<bool>('isBluetoothOn') ?? false;
+  }
+
+  Future<String> savedAddress() async {
+    final prefs = await SharedPreferences.getInstance();
+    return (prefs.getString(_addressKey) ?? '').trim();
+  }
+
+  /// Nearby and paired devices, headphones left out.
+  Future<List<TrayBtDevice>> scanDevices({int timeoutMs = 4000}) async {
+    needsPermission = false;
+    if (!await bluetoothOn()) {
+      await _notePermission();
+      return const [];
+    }
+    final devices = await _invoke<List<dynamic>>('scanDevices', {'timeoutMs': timeoutMs});
+    if (devices == null) {
+      await _notePermission();
+      return const [];
+    }
+    final saved = (await savedAddress()).toUpperCase();
+    final rows = _rows(devices);
+    rows.sort((a, b) {
+      final aSaved = a['address']!.toUpperCase() == saved;
+      final bSaved = b['address']!.toUpperCase() == saved;
+      if (aSaved != bSaved) return aSaved ? -1 : 1;
+      final aTray = _looksLikeTray(a['name'] ?? '');
+      final bTray = _looksLikeTray(b['name'] ?? '');
+      if (aTray != bTray) return aTray ? -1 : 1;
+      return (a['name'] ?? '').compareTo(b['name'] ?? '');
+    });
+    return [
+      for (final row in rows)
+        TrayBtDevice(name: (row['name'] ?? '').isEmpty ? 'Bluetooth device' : row['name']!, address: row['address']!),
+    ];
+  }
+
+  Future<bool> connectDevice(TrayBtDevice device) {
+    return _connect({'name': device.name, 'address': device.address}, 15000);
   }
 
   /// Paired tray on a phone, after the handheld UART reader is absent.

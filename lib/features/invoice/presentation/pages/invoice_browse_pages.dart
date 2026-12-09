@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/theme/sheet_inset.dart';
 import '../../invoice_models.dart';
 import '../invoice_fields.dart';
+import '../../../../core/theme/app_haptics.dart';
 
 class InvoiceListPage extends StatefulWidget {
   const InvoiceListPage({super.key});
@@ -180,7 +181,7 @@ class _InvoiceCard extends StatelessWidget {
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(10),
-        onTap: () => _details(context),
+        onTap: AppHaptics.press(() => _details(context)),
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Column(

@@ -60,7 +60,7 @@ class InvoiceForm {
       skus: skus,
       payments: payments,
       gstApplied: gstCheckbox,
-      isGstOnItem: isGstOnItem,
+      isGstOnItem: isGstOnItem && gstCheckbox,
       taxPercent: taxPercent,
       gstDiscount: gstDiscout,
       discountPercent: discountPercent,

@@ -4,6 +4,8 @@ import '../../data/delivery_challan_api.dart';
 import '../../data/page_layout.dart';
 import '../challan_theme.dart';
 import 'delivery_challan_form_page.dart';
+import '../../../../core/theme/app_haptics.dart';
+import '../../../../core/widgets/skeleton_list.dart';
 
 class DeliveryChallanPage extends StatefulWidget {
   const DeliveryChallanPage({super.key});
@@ -101,8 +103,8 @@ class _DeliveryChallanPageState extends State<DeliveryChallanPage> {
           style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
         ),
         actions: [
-          IconButton(onPressed: () => _openForm(), icon: const Icon(Icons.add)),
-          IconButton(onPressed: _load, icon: const Icon(Icons.refresh)),
+          IconButton(onPressed: AppHaptics.press(() => _openForm()), icon: const Icon(Icons.add)),
+          IconButton(onPressed: AppHaptics.press(_load), icon: const Icon(Icons.refresh)),
         ],
       ),
       body: Column(
@@ -123,12 +125,12 @@ class _DeliveryChallanPageState extends State<DeliveryChallanPage> {
             ),
           ),
           const Divider(height: 1),
-          if (_loading) const LinearProgressIndicator(minHeight: 2, color: Color(0xFF5231A7)),
+          if (_loading && rows.isNotEmpty) const LinearProgressIndicator(minHeight: 2, color: Color(0xFF5231A7)),
           Expanded(
             child: _error != null && rows.isEmpty
                 ? _center(_error!, onRetry: _load)
                 : rows.isEmpty
-                ? _center(_loading ? 'Loading challans' : 'No challans found')
+                ? (_loading ? const SkeletonList() : _center('No challans found'))
                 : ListView.builder(
                     itemCount: rows.length + 1,
                     itemBuilder: (context, index) {
@@ -298,7 +300,7 @@ Widget _rowIcon(IconData icon, VoidCallback onTap) {
         minimumSize: const Size(28, 28),
         fixedSize: const Size(28, 28),
       ),
-      onPressed: onTap,
+      onPressed: AppHaptics.press(onTap),
       icon: Icon(icon, size: 16),
     ),
   );
@@ -314,7 +316,7 @@ Widget _center(String message, {VoidCallback? onRetry}) {
           Text(message, textAlign: TextAlign.center),
           if (onRetry != null) ...[
             const SizedBox(height: 12),
-            TextButton(onPressed: onRetry, child: const Text('Try again')),
+            TextButton(onPressed: AppHaptics.press(onRetry), child: const Text('Try again')),
           ],
         ],
       ),

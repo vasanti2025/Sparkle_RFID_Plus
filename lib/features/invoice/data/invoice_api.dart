@@ -1,9 +1,10 @@
+import 'dart:convert';
+
 import '../../../core/constants/app_constants.dart';
 import '../../../core/error/exceptions.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/session/app_session.dart';
 import '../../quotation/domain/entities/customer_record.dart';
-import '../domain/invoice_calc.dart';
 import '../domain/invoice_tax.dart';
 import '../domain/invoice_form.dart';
 import '../domain/invoice_payload.dart';
@@ -14,32 +15,56 @@ class InvoiceApi {
 
   final ApiClient _client;
 
-  Map<String, dynamic> get _context => {
-        'ClientCode': AppSession.clientCode,
-        'CompanyId': 0,
-        'CounterId': 0,
-        'BranchId': AppSession.branchId,
-        'EmployeeId': AppSession.employeeId,
-      };
-
-  Future<List<Map<String, dynamic>>> list({int pageNumber = 1, int pageSize = 25}) async {
+  Future<List<Map<String, dynamic>>> list({
+    int pageNumber = 1,
+    int pageSize = 25,
+    DateTime? from,
+    DateTime? to,
+    int branchId = 0,
+    int counterId = 0,
+    String invoiceType = '',
+  }) async {
     if (AppSession.token.isEmpty) {
       throw const ServerException('Sign in to load invoices');
     }
+    final payload = <String, dynamic>{
+      'ClientCode': AppSession.clientCode,
+      'PageNumber': pageNumber,
+      'PageSize': pageSize,
+    };
+    if (branchId > 0) payload['BranchId'] = branchId;
+    if (counterId > 0) payload['CounterId'] = counterId;
+    final fromText = _filterDay(from, end: false);
+    final toText = _filterDay(to, end: true);
+    if (fromText != null) payload['FromDate'] = fromText;
+    if (toText != null) payload['ToDate'] = toText;
+    final urd = invoiceType == 'URD Invoices';
+    if (!urd && invoiceType.isNotEmpty) payload['BillType'] = invoiceType;
     final body = await _client.post(
-      AppConstants.getAllInvoice,
-      {
-        'ClientCode': AppSession.clientCode,
-        'BranchId': 0,
-        'PageNumber': pageNumber,
-        'PageSize': pageSize,
-      },
+      urd ? AppConstants.getAllUrdPurchase : AppConstants.getAllInvoice,
+      payload,
       baseUrl: AppConstants.qaBaseUrl,
     );
     if (body is Map && body['StatusType'] == false) {
       throw ServerException('${body['Message'] ?? 'Invoices could not be loaded'}');
     }
-    return invoiceListRows(body);
+    final rows = invoiceListRows(body);
+    return urd ? [for (final row in rows) _urdListRow(row)] : rows;
+  }
+
+  Future<List<String>> invoiceTypes() async {
+    final types = <String>{'URD Invoices'};
+    try {
+      final rows = await list(pageNumber: 1, pageSize: 100);
+      for (final row in rows) {
+        for (final key in const ['BillType', 'SaleType', 'OrderType', 'InvoiceType']) {
+          final text = _text(row, [key]);
+          if (text.isNotEmpty) types.add(text);
+        }
+      }
+    } catch (_) {}
+    final names = types.toList()..sort();
+    return names;
   }
 
   Future<List<InvoiceBranchPlace>> branches() async {
@@ -66,6 +91,28 @@ class InvoiceApi {
       );
     }
     return places;
+  }
+
+  Future<List<({int id, String name})>> counters({int branchId = 0}) async {
+    if (AppSession.token.isEmpty) {
+      throw const ServerException('Sign in to load counters');
+    }
+    final body = await _client.post(
+      AppConstants.getAllCounter,
+      {
+        'ClientCode': AppSession.clientCode,
+        if (branchId > 0) 'BranchId': branchId,
+      },
+      baseUrl: AppConstants.qaBaseUrl,
+    );
+    final counters = <({int id, String name})>[];
+    for (final row in invoiceListRows(body)) {
+      final id = int.tryParse('${row['Id'] ?? row['CounterId'] ?? 0}') ?? 0;
+      final name = _text(row, const ['CounterName', 'Name']);
+      if (id <= 0 || name.isEmpty) continue;
+      counters.add((id: id, name: name));
+    }
+    return counters;
   }
 
   Future<List<Map<String, dynamic>>> coupons() async {
@@ -154,11 +201,14 @@ class InvoiceApi {
   }
 
   Future<InvoiceForm> byId(int id) async {
-    final body = await _client.post(AppConstants.getInvoiceById, {
-      'id': id,
-      'clientCode': AppSession.clientCode,
-      'ClientCode': AppSession.clientCode,
-    });
+    final body = await _client.post(
+      AppConstants.getInvoiceById,
+      {
+        'id': id,
+        'clientCode': AppSession.clientCode,
+      },
+      baseUrl: AppConstants.qaBaseUrl,
+    );
     final rows = invoiceRows(body);
     final row = rows.isNotEmpty
         ? rows.first
@@ -166,15 +216,41 @@ class InvoiceApi {
     return invoiceFormFromApi(row);
   }
 
-  Future<String> lastNumber({int categoryId = 0}) async {
-    final categoryWise = invoiceCategoryWiseClients.contains(AppSession.clientCode);
-    final path = categoryWise ? AppConstants.lastInvoiceNoNew : AppConstants.lastInvoiceNo;
-    final body = await _client.post(path, {
-      'ClientCode': AppSession.clientCode,
-      'BranchId': AppSession.branchId,
-      if (categoryWise) 'CategoryId': categoryId,
-    });
-    return _firstText(body, const ['InvoiceNo', 'LastInvoiceNo', 'invoiceNo', 'Data', 'data']);
+  /// Pakka bill is [gst] (`LastInvoiceTrue`). Kachcha bill is [plain] (`LastInvoiceFalse`).
+  Future<({String gst, String plain})> lastNumbers({required int branchId}) async {
+    if (AppSession.token.isEmpty) {
+      throw const ServerException('Sign in to load the invoice number');
+    }
+    final branch = branchId > 0 ? branchId : (AppSession.branchId > 0 ? AppSession.branchId : 1);
+    final body = await _client.post(
+      AppConstants.lastInvoiceNo,
+      {
+        'ClientCode': AppSession.clientCode,
+        'BranchId': branch,
+      },
+      baseUrl: AppConstants.qaBaseUrl,
+    );
+    return (
+      gst: _bestLabel(body, 'LastInvoiceTrue'),
+      plain: _bestLabel(body, 'LastInvoiceFalse'),
+    );
+  }
+
+  /// Pakka URD is [pakka] (`LastURDTrue`). Kachha URD is [kachha] (`LastURDFalse`).
+  Future<({String pakka, String kachha})> lastUrdNumbers({required int branchId}) async {
+    final branch = branchId > 0 ? branchId : (AppSession.branchId > 0 ? AppSession.branchId : 1);
+    final body = await _client.post(
+      AppConstants.lastUrdNo,
+      {
+        'ClientCode': AppSession.clientCode,
+        'BranchId': branch,
+      },
+      baseUrl: AppConstants.qaBaseUrl,
+    );
+    return (
+      pakka: _labeled(body, 'LastURDTrue').replaceAll(RegExp(r'[^0-9]'), ''),
+      kachha: _labeled(body, 'LastURDFalse').replaceAll(RegExp(r'[^0-9]'), ''),
+    );
   }
 
   Future<void> save(InvoiceForm form) async {
@@ -265,41 +341,54 @@ class InvoiceApi {
     final body = await _client.post(
       AppConstants.getAllLabeledStock,
       {
-        'BranchId': branch,
-        'CategoryId': 0,
         'ClientCode': AppSession.clientCode,
-        'CounterId': 0,
-        'DesignId': 0,
-        'FromDate': null,
-        'ListType': 'ascending',
-        'PageNumber': 1,
-        'PageSize': 20,
-        'ProductId': 0,
         'RFIDCode': code,
         'ItemCode': code,
-        'SearchQuery': code,
-        'SortColumn': null,
+        'BranchId': branch,
         'Status': 'Active',
-        'ToDate': null,
       },
       baseUrl: AppConstants.qaBaseUrl,
     );
     final needle = code.trim().toLowerCase();
-    final rows = invoiceListRows(body);
-    if (needle.isEmpty) return rows;
+    if (needle.isEmpty) return const [];
     return [
-      for (final row in rows)
-        if ('${row['ItemCode']} ${row['RFIDCode']} ${row['ProductName']} ${row['SKU']} ${row['DesignName']}'.toLowerCase().contains(needle)) row,
+      for (final row in invoiceListRows(body))
+        if ('${row['ItemCode'] ?? ''}'.trim().toLowerCase() == needle ||
+            '${row['RFIDCode'] ?? ''}'.trim().toLowerCase() == needle)
+          row,
     ];
   }
 
-  Future<List<Map<String, dynamic>>> labelledByTids(List<String> tids) async {
-    final body = await _client.post(AppConstants.labelledStockByTid, {
-      ..._context,
-      'TIDNumbers': tids,
-    });
+  Future<List<Map<String, dynamic>>> labelledByTids(List<String> tids, {int branchId = 0}) async {
+    final branch = branchId > 0 ? branchId : (AppSession.branchId > 0 ? AppSession.branchId : 1);
+    final body = await _client.post(
+      AppConstants.labelledStockByTid,
+      {
+        'ClientCode': AppSession.clientCode,
+        'BranchId': branch,
+        'TIDNumbers': tids,
+      },
+      baseUrl: AppConstants.qaBaseUrl,
+    );
     return invoiceRows(body);
   }
+}
+
+Map<String, dynamic> _urdListRow(Map<String, dynamic> row) {
+  final copy = Map<String, dynamic>.from(row);
+  copy['InvoiceNo'] ??= row['UrdNo'] ?? row['PurchaseInvoiceNo'];
+  copy['InvoiceDate'] ??= row['Date'] ?? row['CreatedOn'];
+  copy['InvoiceAmount'] ??= row['TotalBillAmt'] ?? row['TotalAmount'] ?? row['UrdAmt'];
+  copy['CustomerName'] ??= row['CustomerName'];
+  return copy;
+}
+
+String? _filterDay(DateTime? date, {required bool end}) {
+  if (date == null) return null;
+  final month = date.month.toString().padLeft(2, '0');
+  final day = date.day.toString().padLeft(2, '0');
+  final clock = end ? 'T23:59:59' : 'T00:00:00';
+  return '${date.year}-$month-$day$clock';
 }
 
 String _text(Map<String, dynamic> row, List<String> keys) {
@@ -311,17 +400,59 @@ String _text(Map<String, dynamic> row, List<String> keys) {
   return '';
 }
 
-String _firstText(dynamic body, List<String> keys) {
-  if (body is String && body.trim().isNotEmpty) return body.trim();
+String _bestLabel(dynamic body, String key) {
+  final found = <String>[];
+  _collectLabels(body, key, found);
+  for (final value in found) {
+    if (value != '0' && value != '0.0' && value != '0.00') return value;
+  }
+  return found.isEmpty ? '' : found.first;
+}
+
+void _collectLabels(dynamic body, String key, List<String> found) {
+  if (body is String) {
+    final text = body.trim();
+    if (text.startsWith('{') || text.startsWith('[')) {
+      try {
+        _collectLabels(jsonDecode(text), key, found);
+      } catch (_) {}
+    }
+    return;
+  }
   if (body is Map) {
-    for (final key in keys) {
-      final value = body[key];
-      if (value is String && value.trim().isNotEmpty) return value.trim();
-      if (value is num) return '$value';
-      if (value is Map) {
-        final nested = _firstText(value, keys);
-        if (nested.isNotEmpty) return nested;
+    for (final entry in body.entries) {
+      if ('${entry.key}'.toLowerCase() == key.toLowerCase()) {
+        final text = '${entry.value}'.trim();
+        if (entry.value != null && text.isNotEmpty && text != 'null' && !text.startsWith('{') && !text.startsWith('[')) {
+          found.add(text);
+        }
       }
+      _collectLabels(entry.value, key, found);
+    }
+  } else if (body is List) {
+    for (final value in body) {
+      _collectLabels(value, key, found);
+    }
+  }
+}
+
+String _labeled(dynamic body, String key) {
+  if (body is Map) {
+    for (final entry in body.entries) {
+      if ('${entry.key}'.toLowerCase() == key.toLowerCase()) {
+        final text = '${entry.value}'.trim();
+        if (entry.value != null && text.isNotEmpty && text != 'null') return text;
+      }
+    }
+    for (final value in body.values) {
+      final nested = _labeled(value, key);
+      if (nested.isNotEmpty) return nested;
+    }
+  }
+  if (body is List) {
+    for (final value in body) {
+      final nested = _labeled(value, key);
+      if (nested.isNotEmpty) return nested;
     }
   }
   return '';

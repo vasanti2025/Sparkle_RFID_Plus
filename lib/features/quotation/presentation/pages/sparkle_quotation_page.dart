@@ -8,8 +8,10 @@ import '../../../../core/constants/app_strings.dart';
 import '../../../../core/locale/oq_text.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/rfid/rfid_service.dart';
+import '../../../../core/rfid/tray_connect_sheet.dart';
 import '../../../../core/session/app_session.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/widgets/skeleton_list.dart';
 import '../../../../core/theme/sheet_inset.dart';
 import '../../../../core/utils/result.dart';
 import '../../domain/entities/customer_record.dart';
@@ -20,6 +22,7 @@ import '../../domain/entities/stock_item.dart';
 import '../quotation_output.dart';
 import '../widgets/stock_picker_sheet.dart';
 import 'add_customer_page.dart';
+import '../../../../core/theme/app_haptics.dart';
 
 enum _QuoteScreen { list, editor }
 
@@ -331,12 +334,30 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
       _readingTag = true;
       _seenTags = 0;
     });
-    final read = await _tray.collect(
+    var read = await _tray.collect(
+      inventoryBank: kEpcInventoryMode,
       onCount: (count) {
         if (mounted) setState(() => _seenTags = count);
       },
     );
     if (!mounted) return;
+    if (_needsTrayList(read.error)) {
+      setState(() => _readingTag = false);
+      final connected = await _chooseTray();
+      if (!connected || !mounted) return;
+      setState(() {
+        _readingTag = true;
+        _seenTags = 0;
+      });
+      read = await _tray.collect(
+        preferTray: true,
+        inventoryBank: kEpcInventoryMode,
+        onCount: (count) {
+          if (mounted) setState(() => _seenTags = count);
+        },
+      );
+      if (!mounted) return;
+    }
     if (read.error != null || read.codes.isEmpty) {
       setState(() => _readingTag = false);
       if (typed.isNotEmpty) {
@@ -349,7 +370,7 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
       return;
     }
 
-    final matches = await Injection.quotations.stockForTags(_clientCode, read.codes);
+    final matches = await Injection.quotations.stockForTags(_clientCode, read.codes, tags: read.tags);
     if (!mounted) return;
     var added = 0;
     setState(() {
@@ -372,6 +393,14 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
       );
     }
   }
+
+  bool _needsTrayList(String? error) {
+    if (error == null) return false;
+    final text = error.toLowerCase();
+    return text.contains('rfid init') || text.contains('bluetooth');
+  }
+
+  Future<bool> _chooseTray() => showTrayConnectSheet(context);
 
   Future<void> _findAndAdd(String query) async {
     final result = await Injection.quotations.searchStock(
@@ -403,34 +432,19 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
 
   @override
   Widget build(BuildContext context) {
-    final editing = _screen == _QuoteScreen.editor;
-    final title = editing
-        ? (_quotationNo.isEmpty ? tr(AppStrings.newQuotation) : _quotationNo)
-        : tr(AppStrings.quotations);
-    final subtitle = editing ? tr(AppStrings.customerPath) : tr('All quotations');
-    return OrderQuotationScope(
-      child: PopScope(
-        canPop: !editing || widget.detail != null,
-        onPopInvokedWithResult: (didPop, _) {
-          if (!didPop) _back();
-        },
-        child: AnnotatedRegion<SystemUiOverlayStyle>(
-          value: const SystemUiOverlayStyle(
-            statusBarColor: Color(0x00000000),
-            statusBarIconBrightness: Brightness.dark,
-            statusBarBrightness: Brightness.light,
-            systemNavigationBarColor: _surface,
-            systemNavigationBarIconBrightness: Brightness.dark,
-          ),
-          child: Scaffold(
-            backgroundColor: _surface,
-            body: SafeArea(
-              child: Column(
-                children: [
-                  _header(title, subtitle),
-                  Expanded(child: editing ? _editor() : _list()),
-                ],
-              ),
+    return Scaffold(
+      backgroundColor: AppColors.homeSurface,
+      appBar: AppBar(
+        backgroundColor: AppColors.homeSurface,
+        foregroundColor: AppColors.charcoal,
+        elevation: 0,
+        title: const Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            IconButton(
+              onPressed: AppHaptics.press(_back),
+              tooltip: tr(AppStrings.home),
+              icon: const Icon(Icons.arrow_back, size: 21, color: _ink),
             ),
           ),
         ),
@@ -486,6 +500,550 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
                         child: Text(
                           tr(AppStrings.quotations).toUpperCase(),
                           style: _qText(size: 10, weight: FontWeight.w600, color: const Color(0xFF80745B), letterSpacing: 0.5),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _listQuery,
+                        style: _qText(size: 12),
+                        decoration: InputDecoration(
+                          hintText: tr('Search quotation or customer'),
+                          hintStyle: _qText(size: 12, color: _searchIcon),
+                          prefixIcon: const Icon(Icons.search, size: 18, color: _searchIcon),
+                          filled: true,
+                          fillColor: AppColors.white,
+                          isDense: true,
+                          contentPadding: const EdgeInsets.symmetric(vertical: 14),
+                          border: _qBorder(_searchLine),
+                          enabledBorder: _qBorder(_searchLine),
+                          focusedBorder: _qBorder(const Color(0xFF967431)),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      if (_listError != null)
+                        _empty(tr('Quotations'), _listError!)
+                      else if (_waitingList && rows.isEmpty)
+                        const SkeletonList(count: 4, shrinkWrap: true, padding: EdgeInsets.zero)
+                      else if (rows.isEmpty)
+                        _empty(tr('No quotations found'), tr('Search quotation or customer'))
+                      else
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              '${rows.length} ${tr(AppStrings.quotations)}',
+                              style: _qText(size: 11, color: const Color(0xFF8D7C5A)),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              if (rows.isNotEmpty)
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                  sliver: SliverList(
+                    delegate: SliverChildBuilderDelegate(
+                      (context, index) => _quotationCard(rows[index]),
+                      childCount: rows.length,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        Container(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+          decoration: const BoxDecoration(
+            color: AppColors.white,
+            border: Border(top: BorderSide(color: _line)),
+          ),
+          child: Column(
+            children: [
+              FilledButton.icon(
+                onPressed: AppHaptics.press(_opening ? null : _openNew),
+                icon: const Icon(Icons.add, size: 18),
+                label: Text(tr(AppStrings.newQuotation)),
+                style: FilledButton.styleFrom(
+                  backgroundColor: _ink,
+                  foregroundColor: AppColors.white,
+                  minimumSize: const Size.fromHeight(52),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                tr(AppStrings.newOrderNote),
+                textAlign: TextAlign.center,
+                style: _qText(size: 9, color: _note),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  String _listDate(String raw) {
+    final text = raw.trim();
+    if (text.isEmpty) return '';
+    final head = text.length >= 10 ? text.substring(0, 10) : text;
+    final parts = head.split('-');
+    if (parts.length != 3) return text;
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    final month = int.tryParse(parts[1]) ?? 0;
+    final day = int.tryParse(parts[2]) ?? 0;
+    if (month < 1 || month > 12 || day < 1) return text;
+    return '$day ${months[month - 1]} ${parts[0]}';
+  }
+
+  String _weight(String raw) {
+    final value = double.tryParse(raw.trim());
+    if (value == null) return raw.trim().isEmpty ? '—' : raw.trim();
+    return value.toStringAsFixed(3);
+  }
+
+  Widget _quotationCard(QuotationSummary row) {
+    final number = row.number.isEmpty ? '${row.id}' : row.number;
+    final customer = row.customerName.isEmpty ? '—' : row.customerName;
+    final when = _listDate(row.date);
+    final branch = row.branch.trim().isEmpty ? '—' : row.branch.trim();
+    final pieces = row.pieces;
+    final gross = _weight(row.gross);
+    final net = _weight(row.net);
+    final amount = row.amount.trim();
+    return Container(
+      margin: const EdgeInsets.only(bottom: 11),
+      padding: const EdgeInsets.fromLTRB(15, 8, 6, 12),
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFE2DDD1)),
+      ),
+      child: Column(
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: InkWell(
+                  onTap: AppHaptics.press(() => _openExisting(row)),
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 8, bottom: 6),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(customer, style: _qText(size: 15, weight: FontWeight.w600)),
+                        const SizedBox(height: 4),
+                        Text(
+                          when.isEmpty ? '$number\n$branch' : '$number · $when\n$branch',
+                          style: _qText(size: 10, color: const Color(0xFF7B7467), height: 1.7),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: tr(AppStrings.moreActions),
+                onPressed: AppHaptics.press(() => _rowActions(row)),
+                icon: const Icon(Icons.more_horiz, size: 18),
+              ),
+            ],
+          ),
+          const Divider(height: 16, color: Color(0xFFEEE9DF)),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '$pieces ${pieces == 1 ? tr(AppStrings.piece) : tr(AppStrings.pieces)}'
+                  ' · ${tr(AppStrings.grossShort)} $gross g'
+                  '${net == '—' ? '' : ' · ${tr(AppStrings.netWeight)} $net g'}',
+                  style: _qText(size: 11, color: const Color(0xFF685F4E)),
+                ),
+              ),
+              if (amount.isNotEmpty)
+                Text(amount, style: _qText(size: 11, weight: FontWeight.w600, color: const Color(0xFF685F4E))),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _rowActions(QuotationSummary row) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: _surface,
+      builder: (context) {
+        return oqDirection(SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                title: Text(tr('Edit'), style: _qText(size: 15, weight: FontWeight.w600)),
+                onTap: AppHaptics.press(() {
+                  Navigator.pop(context);
+                  _openExisting(row);
+                }),
+              ),
+              ListTile(
+                title: Text(tr('Print'), style: _qText(size: 15, weight: FontWeight.w600)),
+                onTap: AppHaptics.press(() {
+                  Navigator.pop(context);
+                  _print(row);
+                }),
+              ),
+              ListTile(
+                title: Text(tr('Delete'), style: _qText(size: 15, weight: FontWeight.w600, color: const Color(0xFFB42318))),
+                onTap: AppHaptics.press(() {
+                  Navigator.pop(context);
+                  _delete(row);
+                }),
+              ),
+            ],
+          ),
+        ));
+      },
+    );
+  }
+
+  Future<void> _print(QuotationSummary row) async {
+    if (_opening || row.id == 0) return;
+    final choice = await askPrintChoice(context);
+    if (choice == null || !mounted) return;
+    setState(() => _opening = true);
+    final result = await Injection.quotations.loadQuotation(
+      clientCode: _clientCode,
+      id: row.id,
+    );
+    if (!mounted) return;
+    setState(() => _opening = false);
+    if (result case Error(:final failure)) {
+      _toast(failure.message);
+      return;
+    }
+    final loaded = (result as Success<QuotationDetail>).data;
+    final detail = loaded.customer.name.trim().isNotEmpty
+        ? loaded
+        : QuotationDetail(
+            id: loaded.id,
+            number: loaded.number,
+            customer: CustomerRecord(
+              id: loaded.customer.id,
+              name: row.customerName,
+              mobile: loaded.customer.mobile,
+              email: loaded.customer.email,
+            ),
+            items: loaded.items,
+            gstApplied: loaded.gstApplied,
+            source: loaded.source,
+          );
+    final company = await Injection.quotations.companyProfile(_clientCode);
+    if (!mounted) return;
+    final profile = company is Success<({String name, String address, String gst})>
+        ? company.data
+        : (name: '', address: '', gst: '');
+    final copy = PrintCopy(
+      detail: detail,
+      companyName: profile.name,
+      companyAddress: profile.address,
+      gstNumber: profile.gst,
+      gstFraction: detail.gstApplied ? 0.03 : 0,
+    );
+    try {
+      if (choice == 'pdf') {
+        await printQuotationPdf(copy);
+      } else {
+        await printQuotationOnPos(copy);
+        if (!mounted) return;
+        _toast(tr('Quotation sent to the POS printer'));
+      }
+    } catch (error) {
+      if (!mounted) return;
+      _toast('$error'.replaceFirst('Exception: ', ''));
+    }
+  }
+
+  Future<void> _delete(QuotationSummary row) async {
+    if (_opening || row.id == 0) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => oqDirection(AlertDialog(
+        title: Text(tr('Delete quotation'), style: _qText(size: 18, weight: FontWeight.w700)),
+        content: Text(
+          '${tr('Delete quotation')} ${row.number.isEmpty ? row.id : row.number}?',
+          style: _qText(size: 14),
+        ),
+        actions: [
+          TextButton(onPressed: AppHaptics.press(() => Navigator.pop(context, false)), child: Text(tr('Cancel'))),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFFB42318)),
+            onPressed: AppHaptics.press(() => Navigator.pop(context, true)),
+            child: Text(tr('Delete')),
+          ),
+        ],
+      )),
+    );
+    if (confirmed != true || !mounted) return;
+    final result = await Injection.quotations.deleteQuotation(
+      clientCode: _clientCode,
+      id: row.id,
+    );
+    if (!mounted) return;
+    switch (result) {
+      case Success():
+        _showQuotations();
+        _toast(tr('Quotation deleted'));
+      case Error(:final failure):
+        _toast(failure.message);
+    }
+  }
+
+  Widget _editor() {
+    final count = _items.length;
+    return Column(
+      children: [
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+            children: [
+              Text(
+                _readingTag
+                    ? (_seenTags == 0 ? tr('Scanning') : '${tr('Scan')} $_seenTags')
+                    : tr('A price proposal. It does not move stock.'),
+                style: _qText(size: 10, weight: FontWeight.w600, color: const Color(0xFF80745B), letterSpacing: 0.5),
+              ),
+              const SizedBox(height: 12),
+              _CustomerChooser(
+                customer: _customer,
+                loading: _loadingCustomers,
+                onTap: _chooseCustomer,
+              ),
+              const SizedBox(height: 10),
+              _DetailsLink(
+                branch: _branch.text,
+                validUntil: _validUntil,
+                onTap: _editDetails,
+              ),
+              Row(
+                children: [
+                  Expanded(child: _searchField()),
+                  const SizedBox(width: 8),
+                  Material(
+                    color: const Color(0xFFEEE6D5),
+                    borderRadius: BorderRadius.circular(11),
+                    child: InkWell(
+                      onTap: AppHaptics.press(_openPicker),
+                      borderRadius: BorderRadius.circular(11),
+                      child: const SizedBox(
+                        width: 50,
+                        height: 50,
+                        child: Icon(Icons.add, color: _gold),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (_suggestions.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                for (final item in _suggestions) _suggestionTile(item),
+              ],
+              if (_readingTag) ...[
+                const SizedBox(height: 10),
+                Text(
+                  _seenTags == 0 ? tr('Scanning') : '${tr('Scan')} $_seenTags',
+                  style: _qText(size: 12, weight: FontWeight.w600, color: const Color(0xFF8A682B)),
+                ),
+              ],
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Text(
+                    tr(AppStrings.selectedJewellery).toUpperCase(),
+                    style: _qText(size: 12, weight: FontWeight.w700, letterSpacing: 0.4),
+                  ),
+                  const Spacer(),
+                  Text(
+                    '$count ${count == 1 ? tr(AppStrings.piece) : tr(AppStrings.pieces)}',
+                    style: _qText(size: 12, color: _muted),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              if (_items.isEmpty)
+                _empty(tr(AppStrings.noPiecesYet), tr(AppStrings.scanOrSelect))
+              else
+                for (final item in _items)
+                  _pieceCard(item),
+              TextButton.icon(
+                onPressed: AppHaptics.press(_openPicker),
+                icon: const Icon(Icons.add, size: 16),
+                label: Text(tr(AppStrings.addAnotherPiece), style: _qText(size: 13, weight: FontWeight.w600)),
+              ),
+              const _PricePending(),
+              const SizedBox(height: 8),
+              Text(
+                tr('A price proposal. It does not move stock.'),
+                style: _qText(size: 12, color: _muted),
+              ),
+            ],
+          ),
+        ),
+        Container(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+          decoration: const BoxDecoration(
+            color: AppColors.white,
+            border: Border(top: BorderSide(color: _line)),
+          ),
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  Text('$count', style: _qText(size: 14, weight: FontWeight.w700)),
+                  Text(' ${tr(AppStrings.pieces)}', style: _qText(size: 13, color: _muted)),
+                  const Spacer(),
+                  Text(
+                    '${tr(AppStrings.grossShort)} ${_gross.toStringAsFixed(3)} g',
+                    style: _qText(size: 13),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  SizedBox(
+                    width: 64,
+                    height: 52,
+                    child: OutlinedButton(
+                      onPressed: AppHaptics.press(_readingTag ? null : _readTagIntoQuotation),
+                      style: OutlinedButton.styleFrom(
+                        backgroundColor: const Color(0xFFEEE5D1),
+                        foregroundColor: _gold,
+                        side: const BorderSide(color: Color(0xFFDFCEA9)),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+                        padding: EdgeInsets.zero,
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(_readingTag ? Icons.pause : Icons.document_scanner_outlined, size: 18),
+                          Text(
+                            _readingTag ? tr('Scanning') : tr(AppStrings.scan),
+                            style: _qText(size: 9, weight: FontWeight.w600, color: _gold),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: AppHaptics.press(count == 0 ? null : _review),
+                      icon: const Icon(Icons.arrow_forward, size: 18),
+                      label: Text(tr(AppStrings.reviewQuotation)),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: _ink,
+                        foregroundColor: AppColors.white,
+                        disabledBackgroundColor: const Color(0xFFDDD8CC),
+                        minimumSize: const Size.fromHeight(52),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                tr('Draft only. No stock or order is changed.'),
+                textAlign: TextAlign.center,
+                style: _qText(size: 9, color: _note),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _searchField() {
+    return TextField(
+      controller: _lookup,
+      onChanged: _onLookupChanged,
+      onSubmitted: (_) => _scanLookup(),
+      style: _qText(size: 12),
+      decoration: InputDecoration(
+        hintText: tr(AppStrings.rfidOrItem),
+        hintStyle: _qText(size: 12, color: _searchIcon),
+        prefixIcon: const Icon(Icons.search, size: 18, color: _searchIcon),
+        filled: true,
+        fillColor: AppColors.white,
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(vertical: 14),
+        border: _qBorder(_searchLine),
+        enabledBorder: _qBorder(_searchLine),
+        focusedBorder: _qBorder(const Color(0xFF967431)),
+      ),
+    );
+  }
+
+  Widget _suggestionTile(StockItem item) {
+    final added = _items.any((current) => current.identity == item.identity);
+    final name = item.name.isEmpty ? item.itemCode : item.name;
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      enabled: !added,
+      leading: _thumb(name),
+      title: Text('${item.itemCode} · $name', style: _qText(size: 13, weight: FontWeight.w600)),
+      subtitle: Text(
+        '${tr(AppStrings.grossShort)} ${item.gross.isEmpty ? '—' : item.gross} g',
+        style: _qText(size: 11, color: _muted),
+      ),
+      trailing: Icon(added ? Icons.check : Icons.add, color: _gold),
+      onTap: AppHaptics.press(added ? null : () => _addItem(item)),
+    );
+  }
+
+  Widget _pieceCard(StockItem item) {
+    final name = item.name.isEmpty ? item.itemCode : item.name;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 9),
+      padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: _line),
+      ),
+      child: Row(
+        children: [
+          _thumb(name),
+          const SizedBox(width: 10),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+              children: [
+                _CustomerChooser(
+                  customer: _customer,
+                  loading: _loadingCustomers,
+                  onTap: _chooseCustomer,
+                ),
+                const SizedBox(height: 10),
+                _DetailsLink(
+                  branch: _branch.text,
+                  validUntil: _validUntil,
+                  onTap: _editDetails,
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _lookup,
+                        decoration: const InputDecoration(
+                          hintText: AppStrings.rfidOrItemCode,
+                          prefixIcon: Icon(Icons.search),
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -1024,7 +1582,7 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
           ),
           IconButton(
             tooltip: tr(AppStrings.removeThisPiece),
-            onPressed: () => setState(() => _items.remove(item)),
+            onPressed: AppHaptics.press(() => setState(() => _items.remove(item))),
             icon: const Icon(Icons.delete_outline, size: 18, color: Color(0xFFA27361)),
           ),
         ],
@@ -1136,7 +1694,7 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
                       minimumSize: const Size.fromHeight(52),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                     ),
-                    onPressed: () {
+                    onPressed: AppHaptics.press(() {
                       if (validUntil.isBefore(docDate)) {
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(content: Text(tr('Valid-until date cannot be before the document date.'))),
@@ -1144,7 +1702,7 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
                         return;
                       }
                       Navigator.pop(context, true);
-                    },
+                    }),
                     child: Text(tr('Apply details')),
                   ),
                 ],
@@ -1207,7 +1765,7 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
                   minimumSize: const Size.fromHeight(52),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),
-                onPressed: _saving ? null : _saveQuotation,
+                onPressed: AppHaptics.press(_saving ? null : _saveQuotation),
                 child: Text(_quotationId > 0 ? tr('Update') : tr('Save')),
               ),
               const SizedBox(height: 8),
@@ -1309,7 +1867,7 @@ class _CustomerChooser extends StatelessWidget {
         side: const BorderSide(color: Color(0xFFDFD3B8)),
       ),
       child: InkWell(
-        onTap: onTap,
+        onTap: AppHaptics.press(onTap),
         borderRadius: BorderRadius.circular(13),
         child: Padding(
           padding: const EdgeInsets.all(12),
@@ -1363,7 +1921,7 @@ class _DetailsLink extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return InkWell(
-      onTap: onTap,
+      onTap: AppHaptics.press(onTap),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 8),
         child: Row(
@@ -1492,7 +2050,7 @@ class _CustomerSheetState extends State<_CustomerSheet> {
                     style: _qText(size: 11, color: const Color(0xFF6D6B66)),
                   ),
                   trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.pop(context, customer),
+                  onTap: AppHaptics.press(() => Navigator.pop(context, customer)),
                 );
               },
             ),
@@ -1500,7 +2058,7 @@ class _CustomerSheetState extends State<_CustomerSheet> {
           SafeArea(
             top: false,
             child: TextButton.icon(
-              onPressed: () => _addCustomer(context),
+              onPressed: AppHaptics.press(() => _addCustomer(context)),
               icon: const Icon(Icons.add),
               label: Text(tr(AppStrings.addCustomer), style: _qText(size: 13, weight: FontWeight.w600)),
             ),

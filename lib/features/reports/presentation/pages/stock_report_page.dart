@@ -11,12 +11,14 @@ import '../../../../core/di/injection.dart';
 import '../../../../core/locale/feature_strings.dart';
 import '../../../../core/session/app_session.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/widgets/skeleton_list.dart';
 import '../../../../core/theme/sheet_inset.dart';
 import '../../data/stock_report_api.dart';
 import '../../data/stock_report_parse.dart';
 import '../report_chrome.dart';
 import 'stock_report_batch_page.dart';
 import 'stock_report_items_page.dart';
+import '../../../../core/theme/app_haptics.dart';
 
 class StockReportPage extends StatefulWidget {
   const StockReportPage({super.key});
@@ -305,7 +307,7 @@ class _StockReportPageState extends State<StockReportPage> {
         color: selected ? AppColors.charcoal : Colors.transparent,
         borderRadius: BorderRadius.circular(11),
         child: InkWell(
-          onTap: onTap,
+          onTap: AppHaptics.press(onTap),
           borderRadius: BorderRadius.circular(11),
           child: Center(
             child: Text(
@@ -327,7 +329,7 @@ class _StockReportPageState extends State<StockReportPage> {
       color: AppColors.white,
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
-        onTap: () => unawaited(_openDate()),
+        onTap: AppHaptics.press(() => unawaited(_openDate())),
         borderRadius: BorderRadius.circular(12),
         child: Container(
           height: 44,
@@ -347,7 +349,7 @@ class _StockReportPageState extends State<StockReportPage> {
 
   Widget _batchList() {
     if (_error != null && _sessions.isEmpty) return _message(_error!, retry: _loadSessions);
-    if (_loadingSessions && _sessions.isEmpty) return const Center(child: CircularProgressIndicator(color: AppColors.charcoal));
+    if (_loadingSessions && _sessions.isEmpty) return const SkeletonList();
     if (_sessionsReady && _visible.isEmpty) return _message(tx('noBatches', AppStrings.noBatches), retry: _loadSessions);
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -426,7 +428,7 @@ class _StockReportPageState extends State<StockReportPage> {
 
   Widget _summaryList() {
     if (_reportError != null && _tree.isEmpty) return _message(_reportError!, retry: _loadConsolidated);
-    if (_loadingReport && _tree.isEmpty) return const Center(child: CircularProgressIndicator(color: AppColors.charcoal));
+    if (_loadingReport && _tree.isEmpty) return const SkeletonList();
     if (_reportReady && _tree.isEmpty) return _message(tx('noReportForDate', AppStrings.noReportForDate), retry: _loadConsolidated);
     final lines = _treeLines();
     return Column(
@@ -545,7 +547,7 @@ class _StockReportPageState extends State<StockReportPage> {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(text, style: const TextStyle(color: AppColors.muted)),
-          TextButton(onPressed: () => unawaited(retry()), child: Text(tx('tryAgain', AppStrings.tryAgain))),
+          TextButton(onPressed: AppHaptics.press(() => unawaited(retry())), child: Text(tx('tryAgain', AppStrings.tryAgain))),
         ],
       ),
     );
@@ -562,7 +564,7 @@ class _BatchTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return InkWell(
-      onTap: onTap,
+      onTap: AppHaptics.press(onTap),
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 12),
         decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: reportLine))),
@@ -666,7 +668,7 @@ class _SummaryTile extends StatelessWidget {
           Expanded(
             flex: 4,
             child: InkWell(
-              onTap: onToggle,
+              onTap: AppHaptics.press(onToggle),
               child: Padding(
                 padding: EdgeInsets.fromLTRB(line.depth * 14, 14, 0, 14),
                 child: Row(
@@ -703,7 +705,7 @@ class _SummaryTile extends StatelessWidget {
 
   Widget _count(String text, VoidCallback onTap, TextStyle style) {
     return InkWell(
-      onTap: onTap,
+      onTap: AppHaptics.press(onTap),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 14),
         child: Text(text, textAlign: TextAlign.right, style: style),
@@ -776,7 +778,7 @@ class _FilterSheetState extends State<_FilterSheet> {
                 Expanded(
                   child: Text(tx('filterReports', AppStrings.filterReports), style: const TextStyle(color: AppColors.charcoal, fontSize: 18, fontWeight: FontWeight.w700)),
                 ),
-                IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close, color: AppColors.charcoal)),
+                IconButton(onPressed: AppHaptics.press(() => Navigator.pop(context)), icon: const Icon(Icons.close, color: AppColors.charcoal)),
               ],
             ),
             const SizedBox(height: 8),
@@ -806,7 +808,7 @@ class _FilterSheetState extends State<_FilterSheet> {
               children: [
                 Expanded(
                   child: OutlinedButton(
-                    onPressed: () => Navigator.pop(context, const _FilterResult(reset: true)),
+                    onPressed: AppHaptics.press(() => Navigator.pop(context, const _FilterResult(reset: true))),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: AppColors.charcoal,
                       side: const BorderSide(color: reportLine),
@@ -819,10 +821,10 @@ class _FilterSheetState extends State<_FilterSheet> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: FilledButton(
-                    onPressed: () => Navigator.pop(
+                    onPressed: AppHaptics.press(() => Navigator.pop(
                       context,
                       _FilterResult(reset: false, branchId: _branchId, from: _from, to: _to),
-                    ),
+                    )),
                     style: FilledButton.styleFrom(
                       backgroundColor: AppColors.charcoal,
                       foregroundColor: AppColors.white,
@@ -845,7 +847,7 @@ class _FilterSheetState extends State<_FilterSheet> {
       color: AppColors.white,
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
-        onTap: onTap,
+        onTap: AppHaptics.press(onTap),
         borderRadius: BorderRadius.circular(12),
         child: Container(
           height: 48,
@@ -904,9 +906,9 @@ class _DateSheetState extends State<_DateSheet> {
                   child: Text(tx('selectDate', AppStrings.selectDate), style: const TextStyle(color: AppColors.charcoal, fontSize: 18, fontWeight: FontWeight.w700)),
                 ),
                 IconButton(
-                  onPressed: _visible.year <= 2020 && _visible.month == 1
+                  onPressed: AppHaptics.press(_visible.year <= 2020 && _visible.month == 1
                       ? null
-                      : () => setState(() => _visible = DateTime(_visible.year, _visible.month - 1)),
+                      : () => setState(() => _visible = DateTime(_visible.year, _visible.month - 1))),
                   icon: const Icon(Icons.chevron_left, color: AppColors.charcoal),
                 ),
                 PopupMenuButton<int>(
@@ -926,9 +928,9 @@ class _DateSheetState extends State<_DateSheet> {
                   ),
                 ),
                 IconButton(
-                  onPressed: _visible.year > today.year || (_visible.year == today.year && _visible.month >= today.month)
+                  onPressed: AppHaptics.press(_visible.year > today.year || (_visible.year == today.year && _visible.month >= today.month)
                       ? null
-                      : () => setState(() => _visible = DateTime(_visible.year, _visible.month + 1)),
+                      : () => setState(() => _visible = DateTime(_visible.year, _visible.month + 1))),
                   icon: const Icon(Icons.chevron_right, color: AppColors.charcoal),
                 ),
               ],
@@ -953,7 +955,7 @@ class _DateSheetState extends State<_DateSheet> {
                 final future = date.isAfter(DateTime(today.year, today.month, today.day));
                 final selected = date == _selected;
                 return InkWell(
-                  onTap: future ? null : () => setState(() => _selected = date),
+                  onTap: AppHaptics.press(future ? null : () => setState(() => _selected = date)),
                   customBorder: const CircleBorder(),
                   child: Center(
                     child: Container(
@@ -978,13 +980,13 @@ class _DateSheetState extends State<_DateSheet> {
               children: [
                 Expanded(
                   child: TextButton(
-                    onPressed: () => Navigator.pop(context),
+                    onPressed: AppHaptics.press(() => Navigator.pop(context)),
                     child: Text(tx('cancel', AppStrings.cancel), style: TextStyle(color: AppColors.charcoal)),
                   ),
                 ),
                 Expanded(
                   child: FilledButton(
-                    onPressed: () => Navigator.pop(context, _selected),
+                    onPressed: AppHaptics.press(() => Navigator.pop(context, _selected)),
                     style: FilledButton.styleFrom(
                       backgroundColor: AppColors.charcoal,
                       foregroundColor: AppColors.white,

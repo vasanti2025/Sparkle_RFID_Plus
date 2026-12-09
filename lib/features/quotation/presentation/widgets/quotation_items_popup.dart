@@ -4,6 +4,7 @@ import '../../../../core/locale/oq_text.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../domain/entities/stock_item.dart';
 import '../../domain/quotation_math.dart';
+import '../../../../core/theme/app_haptics.dart';
 
 Future<void> showQuotationItemsPopup(
   BuildContext context, {
@@ -117,7 +118,7 @@ class _QuotationItemsPopupState extends State<_QuotationItemsPopup> {
           if (canGoBack)
             IconButton(
               tooltip: tr('Back'),
-              onPressed: _back,
+              onPressed: AppHaptics.press(_back),
               icon: Icon(Icons.arrow_back_rounded, color: Colors.grey.shade800),
             )
           else
@@ -142,7 +143,7 @@ class _QuotationItemsPopupState extends State<_QuotationItemsPopup> {
           ),
           IconButton(
             tooltip: tr('Close'),
-            onPressed: () => Navigator.of(context).pop(),
+            onPressed: AppHaptics.press(() => Navigator.of(context).pop()),
             icon: Icon(Icons.close_rounded, color: Colors.grey.shade700),
           ),
         ],
@@ -156,7 +157,7 @@ class _QuotationItemsPopupState extends State<_QuotationItemsPopup> {
       color: Colors.white,
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
       child: ElevatedButton(
-        onPressed: () => Navigator.of(context).pop(),
+        onPressed: AppHaptics.press(() => Navigator.of(context).pop()),
         style: ElevatedButton.styleFrom(
           backgroundColor: AppColors.charcoal,
           foregroundColor: Colors.white,
@@ -315,7 +316,7 @@ class _ItemCard extends StatelessWidget {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        onTap: onTap,
+        onTap: AppHaptics.press(onTap),
         borderRadius: BorderRadius.circular(14),
         child: DecoratedBox(
           decoration: BoxDecoration(

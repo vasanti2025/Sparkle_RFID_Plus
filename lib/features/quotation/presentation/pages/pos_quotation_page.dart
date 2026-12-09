@@ -9,6 +9,7 @@ import '../../../../core/di/injection.dart';
 import '../../../../core/rfid/rfid_service.dart';
 import '../../../../core/session/app_session.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/widgets/skeleton_list.dart';
 import '../../../../core/theme/sheet_inset.dart';
 import '../../../../core/utils/result.dart';
 import '../../domain/entities/customer_record.dart';
@@ -20,6 +21,7 @@ import '../../domain/quotation_math.dart';
 import '../../domain/entities/stock_item.dart';
 import '../widgets/quotation_items_popup.dart';
 import 'add_customer_page.dart';
+import '../../../../core/theme/app_haptics.dart';
 
 class PosQuotationPage extends StatefulWidget {
   const PosQuotationPage({super.key, this.detail, this.orderMode = false});
@@ -983,7 +985,7 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
           title: Text(tr('Items')),
           content: Text(tr('No items available yet. Add an item to view the summary.')),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('OK'))),
+            TextButton(onPressed: AppHaptics.press(() => Navigator.pop(context)), child: Text(tr('OK'))),
           ],
         )),
       );
@@ -1023,7 +1025,7 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
         actions: [
           const LanguageButton(light: true),
           IconButton(
-            onPressed: _openSummaryPopup,
+            onPressed: AppHaptics.press(_openSummaryPopup),
             icon: const Icon(Icons.view_list_outlined),
             tooltip: tr('Summary'),
           ),
@@ -1090,7 +1092,7 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
         onSubmitted: (_) => _scanLookup(),
         actions: [
           IconButton(
-            onPressed: _readTagIntoQuotation,
+            onPressed: AppHaptics.press(_readTagIntoQuotation),
             icon: const Icon(Icons.qr_code_scanner, color: AppColors.goldText),
             tooltip: tr('Scan RFID tag'),
           ),
@@ -1626,7 +1628,7 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
                 ),
                 IconButton(
                   tooltip: 'Summary',
-                  onPressed: _openSummaryPopup,
+                  onPressed: AppHaptics.press(_openSummaryPopup),
                   visualDensity: VisualDensity.compact,
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
@@ -1751,7 +1753,7 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
         padding: const EdgeInsets.symmetric(vertical: 14),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
-      onPressed: onTap,
+      onPressed: AppHaptics.press(onTap),
       icon: Icon(icon, size: 18),
       label: Text(label),
     );
@@ -1840,7 +1842,7 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
         shape: const CircleBorder(side: BorderSide(color: AppColors.goldText, width: 1.4)),
         child: InkWell(
           customBorder: const CircleBorder(),
-          onTap: onTap,
+          onTap: AppHaptics.press(onTap),
           child: const SizedBox(
             width: 34,
             height: 34,
@@ -1925,7 +1927,7 @@ class _PosCustomerSheetState extends State<_PosCustomerSheet> {
                 return ListTile(
                   title: Text(customer.name),
                   subtitle: Text(customer.mobile),
-                  onTap: () => Navigator.pop(context, customer),
+                  onTap: AppHaptics.press(() => Navigator.pop(context, customer)),
                 );
               },
             ),
@@ -1952,7 +1954,272 @@ class _ErrorState extends StatelessWidget {
           children: [
             Text(message, textAlign: TextAlign.center),
             const SizedBox(height: 12),
-            FilledButton(onPressed: onRetry, child: const Text('Retry')),
+            FilledButton(onPressed: AppHaptics.press(onRetry), child: const Text('Retry')),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CatalogPicker extends StatefulWidget {
+  const _CatalogPicker({required this.title, required this.choices});
+
+  final String title;
+  final List<String> choices;
+
+  @override
+  State<_CatalogPicker> createState() => _CatalogPickerState();
+}
+
+class _CatalogPickerState extends State<_CatalogPicker> {
+  final TextEditingController _query = TextEditingController();
+  late List<String> _matches = widget.choices;
+
+  @override
+  void dispose() {
+    _query.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final height = MediaQuery.sizeOf(context).height * 0.7;
+    return SizedBox(
+      height: height,
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            child: TextField(
+              controller: _query,
+              decoration: InputDecoration(
+                hintText: tr(widget.title),
+                prefixIcon: const Icon(Icons.search),
+              ),
+              onChanged: (value) {
+                final needle = value.trim().toLowerCase();
+                setState(() {
+                  _matches = needle.isEmpty
+                      ? widget.choices
+                      : widget.choices.where((choice) => choice.toLowerCase().contains(needle)).toList();
+                });
+              },
+            ),
+          ),
+          Expanded(
+            child: _matches.isEmpty
+                ? Center(child: Text(tr('No matching item')))
+                : ListView.builder(
+                    itemCount: _matches.length,
+                    itemBuilder: (context, index) {
+                      final choice = _matches[index];
+                      return ListTile(
+                        title: Text(choice),
+                        onTap: AppHaptics.press(() => Navigator.pop(context, choice)),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PieceSuggestTile extends StatelessWidget {
+  const _PieceSuggestTile({
+    required this.item,
+    required this.added,
+    required this.onAdd,
+  });
+
+  final StockItem item;
+  final bool added;
+  final VoidCallback? onAdd;
+
+  @override
+  Widget build(BuildContext context) {
+    final name = item.name.trim().isEmpty ? tr('Piece') : item.name.trim();
+    final code = item.itemCode.trim().isEmpty ? item.rfid : item.itemCode;
+    final gross = item.gross.trim();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: const Color(0xFFF4EFE4),
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          onTap: AppHaptics.press(onAdd),
+          borderRadius: BorderRadius.circular(16),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Row(
+              children: [
+                Container(
+                  width: 46,
+                  height: 46,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFAF6EE),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(Icons.diamond_outlined, color: AppColors.goldText),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '$code · $name',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: AppColors.charcoal, fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        added ? tr('Already added') : (gross.isEmpty ? '—' : '${tr('Gross')} $gross g'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: added ? const Color(0xFF8A7A58) : AppColors.muted,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(added ? Icons.check : Icons.add, color: AppColors.charcoal),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AddPieceSheet extends StatefulWidget {
+  const _AddPieceSheet({
+    required this.clientCode,
+    required this.initialQuery,
+    required this.alreadyAdded,
+    required this.onAdd,
+  });
+
+  final String clientCode;
+  final String initialQuery;
+  final bool Function(StockItem item) alreadyAdded;
+  final ValueChanged<StockItem> onAdd;
+
+  @override
+  State<_AddPieceSheet> createState() => _AddPieceSheetState();
+}
+
+class _AddPieceSheetState extends State<_AddPieceSheet> {
+  late final TextEditingController _query = TextEditingController(text: widget.initialQuery);
+  List<StockItem> _items = const [];
+  var _waiting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+    if (widget.clientCode.isNotEmpty) {
+      Injection.quotations.warmLabeledStock(widget.clientCode, () {
+        if (mounted) _refresh();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _query.dispose();
+    super.dispose();
+  }
+
+  void _refresh() {
+    final query = _query.text.trim();
+    final local = Injection.quotations.labeledStockMatching(widget.clientCode, query);
+    setState(() {
+      _items = local.length > 40 ? local.sublist(0, 40) : local;
+      _waiting = local.isEmpty && query.length >= 2;
+    });
+    if (query.length < 2 || local.isNotEmpty || widget.clientCode.isEmpty) return;
+    _search(query);
+  }
+
+  Future<void> _search(String query) async {
+    final result = await Injection.quotations.searchStock(
+      clientCode: widget.clientCode,
+      query: query,
+    );
+    if (!mounted || _query.text.trim() != query) return;
+    if (result case Success(:final data)) {
+      setState(() {
+        _items = data.length > 40 ? data.sublist(0, 40) : data;
+        _waiting = false;
+      });
+      return;
+    }
+    if (mounted) setState(() => _waiting = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final height = MediaQuery.sizeOf(context).height * 0.86;
+    return SizedBox(
+      height: height,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    tr('Add a piece'),
+                    style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: AppColors.charcoal),
+                  ),
+                ),
+                IconButton(
+                  onPressed: AppHaptics.press(() => Navigator.pop(context)),
+                  icon: const Icon(Icons.close, color: AppColors.charcoal),
+                ),
+              ],
+            ),
+            TextField(
+              controller: _query,
+              decoration: InputDecoration(
+                hintText: tr('RFID or item code'),
+                prefixIcon: const Icon(Icons.search),
+                filled: true,
+                fillColor: Colors.white,
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
+              ),
+              onChanged: (_) => _refresh(),
+            ),
+            const SizedBox(height: 12),
+            Expanded(
+              child: _waiting
+                  ? const SkeletonList(padding: EdgeInsets.zero)
+                  : ListView.builder(
+                      itemCount: _items.length,
+                      itemBuilder: (context, index) {
+                        final item = _items[index];
+                        final added = widget.alreadyAdded(item);
+                        return _PieceSuggestTile(
+                          item: item,
+                          added: added,
+                          onAdd: added
+                              ? null
+                              : () {
+                                  widget.onAdd(item);
+                                  setState(() {});
+                                },
+                        );
+                      },
+                    ),
+            ),
           ],
         ),
       ),

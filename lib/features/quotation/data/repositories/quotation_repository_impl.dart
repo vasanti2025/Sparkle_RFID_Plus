@@ -166,21 +166,39 @@ class QuotationRepositoryImpl implements QuotationRepository {
     final pending = codes.where((code) {
       if (matched.contains(code)) return false;
       return found.values.every((item) => !stock.matchesTag(item, code));
-    }).take(40);
+    }).take(40).toList();
+    if (pending.isEmpty) return found.values.toList();
+    final queries = <String>[];
+    final seenQuery = <String>{};
     for (final code in pending) {
       for (final key in scanLookupKeys(code)) {
-        final result = await searchStock(clientCode: clientCode, query: key);
-        if (result case Success(:final data)) {
-          for (final item in data) {
-            if (!stock.matchesTag(item, code)) continue;
-            found[item.identity] = item;
-            break;
-          }
-        }
-        if (found.values.any((item) => stock.matchesTag(item, code))) break;
+        final text = key.trim();
+        if (text.isEmpty || !seenQuery.add(text.toLowerCase())) continue;
+        queries.add(text);
+        if (queries.length >= 24) break;
       }
+      if (queries.length >= 24) break;
     }
+    try {
+      final hits = await _remote.lookupScannedStock(clientCode: clientCode, tids: pending, queries: queries);
+      for (final item in hits) {
+        if (item.identity.isEmpty) continue;
+        final hit = pending.any((code) => _scanHit(item, code));
+        if (hit || hits.length <= pending.length) found[item.identity] = item;
+      }
+    } catch (_) {}
     return found.values.toList();
+  }
+
+  bool _scanHit(StockItem item, String code) {
+    if (stock.matchesTag(item, code)) return true;
+    for (final key in scanLookupKeys(code)) {
+      if (stock.matchesTag(item, key)) return true;
+      final needle = key.trim().toLowerCase();
+      if (needle.isEmpty) continue;
+      if (item.itemCode.trim().toLowerCase() == needle || item.rfid.trim().toLowerCase() == needle) return true;
+    }
+    return false;
   }
 
   @override

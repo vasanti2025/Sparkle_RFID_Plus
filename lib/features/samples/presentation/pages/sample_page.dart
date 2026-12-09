@@ -9,6 +9,8 @@ import '../../../../core/rfid/rfid_service.dart';
 import '../../../../core/rfid/scan_sound.dart';
 import '../../../../core/session/app_session.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_haptics.dart';
+import '../../../../core/widgets/skeleton_list.dart';
 import '../../../../core/theme/sheet_inset.dart';
 import '../../../../core/utils/result.dart';
 import '../../../inventory/data/inventory_stock.dart';
@@ -199,11 +201,13 @@ class _SamplePageState extends State<SamplePage> {
     if (!mounted) return;
     setState(() => _saving = false);
     if (error != null) {
+      AppHaptics.error();
       _toast(error);
       return;
     }
     _selected.clear();
     _returned.clear();
+    AppHaptics.success();
     _toast(widget.incoming ? AppStrings.sampleUpdated : AppStrings.sampleSaved);
     if (widget.incoming) await _load();
     if (mounted) setState(() => _out = null);
@@ -278,7 +282,7 @@ class _SamplePageState extends State<SamplePage> {
               child: Row(
                 children: [
                   IconButton(
-                    onPressed: () => Navigator.of(context).maybePop(),
+                    onPressed: AppHaptics.press(() => Navigator.of(context).maybePop()),
                     icon: const Icon(Icons.arrow_back, size: 21, color: _ink),
                   ),
                   Expanded(child: Text(title, style: _text(size: 21, weight: FontWeight.w600))),
@@ -345,7 +349,7 @@ class _SamplePageState extends State<SamplePage> {
       case 'SampleOutNo':
         final chosen = _out == null ? (control.placeholder.isEmpty ? AppStrings.chooseSampleOut : control.placeholder) : '${_out!.number} · ${_out!.customerName}';
         return OutlinedButton(
-          onPressed: control.readOnly ? null : _pickOut,
+          onPressed: AppHaptics.press(control.readOnly ? null : _pickOut),
           child: Align(alignment: Alignment.centerLeft, child: Text('${control.label}: $chosen')),
         );
       default:
@@ -369,10 +373,10 @@ class _SamplePageState extends State<SamplePage> {
           contentPadding: EdgeInsets.zero,
           title: Text(customer.name, style: _text(size: 13, weight: FontWeight.w600)),
           subtitle: Text(customer.mobile, style: _text(size: 12, color: _muted)),
-          onTap: () => setState(() {
+          onTap: AppHaptics.press(() => setState(() {
             _customer = customer;
             _customerQuery.text = customer.name;
-          }),
+          })),
         ),
     ];
   }
@@ -383,9 +387,80 @@ class _SamplePageState extends State<SamplePage> {
       readOnly: control.readOnly,
       decoration: _field(control.label, control.placeholder).copyWith(
         suffixIcon: IconButton(
-          onPressed: control.readOnly ? null : () => _pickDate(controller),
+          onPressed: AppHaptics.press(control.readOnly ? null : () => _pickDate(controller)),
           icon: const Icon(Icons.calendar_today, size: 18),
         ),
+      ),
+    );
+  }
+
+  Widget? _lookup() {
+    final fields = _place('lookup');
+    if (fields.isEmpty) return null;
+    final scan = fields.where((control) => control.key == 'scan').toList();
+    final input = fields.where((control) => control.key != 'scan').toList();
+    return Row(
+      children: [
+        if (input.isNotEmpty)
+          Expanded(
+            child: TextField(
+              controller: _itemQuery,
+              readOnly: input.first.readOnly,
+              decoration: _field(input.first.label, input.first.placeholder),
+              onChanged: (_) => setState(() {}),
+              onSubmitted: _applyTyped,
+            ),
+          ),
+        if (scan.isNotEmpty) ...[
+          if (input.isNotEmpty) const SizedBox(width: 8),
+          FilledButton.icon(
+            onPressed: AppHaptics.press(_saving ? null : _toggleScan),
+            icon: Icon(_scanning ? Icons.pause : Icons.crop_free, size: 18),
+            label: Text(_scanning ? AppStrings.pause : scan.first.label),
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFEEE5D1),
+              foregroundColor: const Color(0xFF85652C),
+              minimumSize: const Size(0, 52),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  List<Widget> _summaryLines() {
+    final lines = <Widget>[];
+    for (final control in _place('summary')) {
+      lines.add(const SizedBox(height: 12));
+      lines.add(Text('${control.label}: ${_summaryValue(control.key)}', style: _text(size: 12, color: _muted)));
+    }
+    if (lines.isNotEmpty) lines.add(const SizedBox(height: 8));
+    return lines;
+  }
+
+  String _summaryValue(String key) {
+    if (key == 'returnedCount') return '${_returned.length}';
+    return '${_selected.length}';
+  }
+
+  List<Widget> _itemRows() {
+    if (widget.incoming) {
+      final record = _out;
+      if (record == null) return const [];
+      final needle = _itemQuery.text.trim().toLowerCase();
+      return [
+        for (final item in record.items)
+          if (needle.isEmpty || '${item['ItemCode'] ?? ''} ${item['ProductName'] ?? ''} ${item['RFIDCode'] ?? ''}'.toLowerCase().contains(needle))
+            _issueRow(item),
+      ];
+    }
+    final chosen = InventoryStock.instance.pieces.where((piece) => _selected.contains(piece.id));
+    final pieces = InventoryStock.instance.pieces.take(40);
+    final needle = _itemQuery.text.trim().toLowerCase();
+    return [
+      OutlinedButton(
+        onPressed: _pickOut,
+        child: Text(_out == null ? AppStrings.chooseSampleOut : '${_out!.number} · ${_out!.customerName}'),
       ),
     );
   }
@@ -476,7 +551,7 @@ class _SamplePageState extends State<SamplePage> {
               ListTile(
                 title: Text('${record.number} · ${record.customerName}', style: _text(size: 14, weight: FontWeight.w600)),
                 subtitle: Text('${record.items.length} ${AppStrings.pieces}', style: _text(size: 12, color: _muted)),
-                onTap: () => Navigator.pop(context, record),
+                onTap: AppHaptics.press(() => Navigator.pop(context, record)),
               ),
           ],
           ),
@@ -618,13 +693,13 @@ class _SamplePageState extends State<SamplePage> {
     switch (control.key) {
       case 'records':
         return OutlinedButton(
-          onPressed: _showRecords,
+          onPressed: AppHaptics.press(_showRecords),
           style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52), foregroundColor: _ink),
           child: Text(control.label),
         );
       case 'save':
         return FilledButton(
-          onPressed: count == 0 || _saving ? null : _save,
+          onPressed: AppHaptics.press(count == 0 || _saving ? null : _save),
           style: FilledButton.styleFrom(
             backgroundColor: _ink,
             foregroundColor: AppColors.white,
@@ -634,7 +709,7 @@ class _SamplePageState extends State<SamplePage> {
         );
       case 'scan':
         return FilledButton.icon(
-          onPressed: _saving ? null : _toggleScan,
+          onPressed: AppHaptics.press(_saving ? null : _toggleScan),
           icon: Icon(_scanning ? Icons.pause : Icons.crop_free, size: 18),
           label: Text(_scanning ? AppStrings.pause : control.label),
           style: FilledButton.styleFrom(
@@ -724,7 +799,7 @@ class _RecordListState extends State<_RecordList> {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(22, 16, 22, 16),
         child: _loading
-            ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
+            ? const SkeletonList(padding: EdgeInsets.zero)
             : _error != null
                 ? Text(_error!, style: _text(size: 13, color: const Color(0xFF964A32)))
                 : ListView(

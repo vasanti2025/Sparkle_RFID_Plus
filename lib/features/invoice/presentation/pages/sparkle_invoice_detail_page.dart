@@ -6,6 +6,7 @@ import '../../domain/invoice_form.dart';
 import '../../invoice_models.dart';
 import '../invoice_fields.dart';
 import 'sparkle_invoice_form_page.dart';
+import '../../../../core/theme/app_haptics.dart';
 
 class SparkleInvoiceDetailPage extends StatefulWidget {
   const SparkleInvoiceDetailPage({super.key, required this.invoiceId});
@@ -72,7 +73,7 @@ class _SparkleInvoiceDetailPageState extends State<SparkleInvoiceDetailPage> {
         ),
         actions: [
           if (form != null)
-            IconButton(onPressed: _edit, icon: const Icon(Icons.edit_outlined), tooltip: 'Edit'),
+            IconButton(onPressed: AppHaptics.press(_edit), icon: const Icon(Icons.edit_outlined), tooltip: 'Edit'),
         ],
       ),
       body: _loading

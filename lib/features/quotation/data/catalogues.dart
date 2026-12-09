@@ -40,8 +40,10 @@ class LabeledStockIndex {
       _indexTag(map, item.itemCode, item);
       _indexTag(map, item.extras['tidnumber'], item, tid: true);
       _indexTag(map, item.extras['tid'], item, tid: true);
+      _indexTag(map, item.extras['tidvalue'], item, tid: true);
       _indexTag(map, item.extras['rfidcode'], item, tid: true);
       _indexTag(map, item.extras['epc'], item, tid: true);
+      _indexTag(map, item.extras['epcvalue'], item, tid: true);
       _indexTag(map, item.extras['barcode'], item);
       _indexTag(map, item.extras['barcodenumber'], item);
     }
@@ -66,8 +68,10 @@ class LabeledStockIndex {
         _tagKeysMatch(item.itemCode, raw) ||
         _tagKeysMatch(item.extras['tidnumber'] ?? '', raw, tid: true) ||
         _tagKeysMatch(item.extras['tid'] ?? '', raw, tid: true) ||
+        _tagKeysMatch(item.extras['tidvalue'] ?? '', raw, tid: true) ||
         _tagKeysMatch(item.extras['rfidcode'] ?? '', raw, tid: true) ||
         _tagKeysMatch(item.extras['epc'] ?? '', raw, tid: true) ||
+        _tagKeysMatch(item.extras['epcvalue'] ?? '', raw, tid: true) ||
         _tagKeysMatch(item.extras['barcode'] ?? '', raw) ||
         _tagKeysMatch(item.extras['barcodenumber'] ?? '', raw);
   }
@@ -320,18 +324,20 @@ Set<String> _tagAliases(String compact, {required bool tid}) {
 }
 
 String? _asciiFromHex(String compact) {
-  if (compact.length < 4 || compact.length > 40 || compact.length.isOdd) return null;
+  if (compact.length < 4 || compact.length.isOdd) return null;
   if (!RegExp(r'^[0-9a-f]+$').hasMatch(compact)) return null;
+  // Chainway EPCs that start with E are looked up as-is. Other EPCs are the
+  // item code in hex, often padded with 00 bytes. Scan to Display strips those.
+  if (compact.startsWith('e')) return null;
   final chars = StringBuffer();
   for (var i = 0; i < compact.length; i += 2) {
     final byte = int.parse(compact.substring(i, i + 2), radix: 16);
-    if (byte < 48 || byte > 122 || (byte > 57 && byte < 65) || (byte > 90 && byte < 97)) {
-      return null;
-    }
+    if (byte < 32) continue;
+    if (byte > 126) return null;
     chars.writeCharCode(byte);
   }
-  final text = chars.toString().toLowerCase();
-  if (text.length < 2 || !RegExp(r'[a-z]').hasMatch(text)) return null;
+  final text = chars.toString().trim().toLowerCase();
+  if (text.length < 2 || text.length > 32) return null;
   return text;
 }
 
@@ -378,11 +384,13 @@ class QuotationListIndex {
 
   List<QuotationSummary> filter(String query) {
     final needle = query.trim().toLowerCase();
-    if (needle.isEmpty) return rows.map(_named).toList();
-    return [
-      for (final row in rows)
-        if (_named(row).searchText.contains(needle)) _named(row),
-    ];
+    final matched = needle.isEmpty
+        ? rows.map(_named).toList()
+        : [
+            for (final row in rows)
+              if (_named(row).searchText.contains(needle)) _named(row),
+          ];
+    return matched.reversed.toList();
   }
 
   void remember({required String number, required String customerName}) {

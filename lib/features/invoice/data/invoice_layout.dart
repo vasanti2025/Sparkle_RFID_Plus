@@ -151,10 +151,16 @@ String skuControlText(InvoiceSku sku, String key, {bool blankZero = false}) {
   switch (key) {
     case 'ItemCode':
       return sku.itemCode;
+    case 'TotalWt':
+      return weight(sku.totalWt);
+    case 'PackingWeight':
+      return weight(sku.packingWeight);
     case 'GrossWt':
       return weight(sku.grossWt);
     case 'Qty':
       return sku.qty == 0 ? '' : '${sku.qty}';
+    case 'Pieces':
+      return sku.pieces == 0 ? '' : '${sku.pieces}';
     case 'StoneWt':
       return weight(sku.stoneWt);
     case 'StonePieces':
@@ -181,16 +187,40 @@ String skuControlText(InvoiceSku sku, String key, {bool blankZero = false}) {
       return weight(sku.makingFixedWastage);
     case 'MRP':
       return cash(sku.mrp);
+    case 'MrpWithoutGst':
+      return cash(sku.mrpWithoutGst);
     case 'HallmarkAmount':
       return cash(sku.hallmarkAmount);
     case 'discountPercent':
       return weight(sku.discountPercent);
-    case 'Amount':
-      return cash(sku.amount);
-    case 'HUIDCode':
-      return sku.huidCode;
+    case 'DiscountPerGm':
+      return cash(sku.discountPerGm);
+    case 'ItemWiseDiscount':
+      return cash(sku.itemWiseDiscount);
+    case 'CutGrossWt':
+      return weight(sku.cutGrossWt);
+    case 'CutNetWt':
+      return weight(sku.cutNetWt);
+    case 'MetalAmount':
+      return money(sku.metalAmount);
+    case 'TotalMakingAmount':
+      return money(sku.totalMakingAmount);
+    case 'IncentiveAmount':
+      return cash(sku.incentiveAmount);
+    case 'DeliveryStatus':
+      return sku.deliveryStatus;
+    case 'Box':
+      return sku.boxName;
+    case 'Packet':
+      return sku.packetName;
     case 'soldBy':
       return sku.soldBy;
+    case 'Amount':
+      return cash(sku.amount);
+    case 'URDDescription':
+      return sku.urdDescription;
+    case 'HUIDCode':
+      return sku.huidCode;
     case 'NetWt':
       return grams(sku.netWt);
     case 'FineWt':
@@ -216,11 +246,18 @@ void applySkuControl(InvoiceSku sku, String key, String value) {
   switch (key) {
     case 'ItemCode':
       sku.itemCode = value.trim();
+    case 'TotalWt':
+      sku.totalWt = readNum(value);
+    case 'PackingWeight':
+      sku.packingWeight = readNum(value);
     case 'GrossWt':
       sku.grossWt = readNum(value);
     case 'Qty':
       sku.qty = readNum(value);
       if (sku.qty <= 0) sku.qty = 1;
+    case 'Pieces':
+      sku.pieces = readNum(value).round();
+      if (sku.pieces <= 0) sku.pieces = 1;
     case 'StoneWt':
       sku.stoneWt = readNum(value);
     case 'StonePieces':
@@ -248,17 +285,188 @@ void applySkuControl(InvoiceSku sku, String key, String value) {
       sku.makingFixedWastage = readNum(value);
     case 'MRP':
       sku.mrp = readNum(value);
+    case 'MrpWithoutGst':
+      sku.mrpWithoutGst = readNum(value);
     case 'HallmarkAmount':
       sku.hallmarkAmount = readNum(value);
     case 'discountPercent':
       sku.discountPercent = readNum(value);
+    case 'DiscountPerGm':
+      sku.discountPerGm = readNum(value);
+    case 'ItemWiseDiscount':
+      sku.itemWiseDiscount = readNum(value);
+    case 'CutGrossWt':
+      sku.cutGrossWt = readNum(value);
+    case 'CutNetWt':
+      sku.cutNetWt = readNum(value);
+    case 'IncentiveAmount':
+      sku.incentiveAmount = readNum(value);
+    case 'Box':
+      sku.boxName = value.trim();
+    case 'Packet':
+      sku.packetName = value.trim();
     case 'Amount':
       sku.amount = readNum(value);
+    case 'URDDescription':
+      sku.urdDescription = value.trim();
     case 'HUIDCode':
       sku.huidCode = value.trim();
     case 'soldBy':
       sku.soldBy = value.trim();
+    case 'DeliveryStatus':
+      sku.deliveryStatus = value.trim().isEmpty ? 'Delivered' : value.trim();
   }
+}
+
+/// Item form in the same order as the current invoice entry screen.
+/// A server control can hide a field. Missing fields are still shown.
+List<PageControl> invoiceItemFields(List<PageControl> incoming) {
+  final known = {for (final control in incoming) control.key: control};
+  final fields = <PageControl>[];
+  for (final control in _itemFields) {
+    final server = known[control.key];
+    if (server != null && server.hidden) continue;
+    fields.add(control);
+  }
+  for (final control in incoming) {
+    if (control.hidden || _itemFieldKeys.contains(control.key)) continue;
+    fields.add(control);
+  }
+  return fields;
+}
+
+const _itemFieldKeys = {
+  'OldGoldPurchase',
+  'SKU',
+  'Category',
+  'Product',
+  'Design',
+  'Purity',
+  'TotalWt',
+  'PackingWeight',
+  'GrossWt',
+  'StoneWt',
+  'DiamondWeight',
+  'NetWt',
+  'Qty',
+  'Pieces',
+  'MetalRate',
+  'FinePercent',
+  'MakingPercent',
+  'MakingPerGram',
+  'MakingFixedWastage',
+  'MakingFixedAmt',
+  'StonePieces',
+  'StoneAmount',
+  'DiamondAmount',
+  'HallmarkAmount',
+  'MetalAmount',
+  'TotalMakingAmount',
+  'TotalItemAmount',
+  'FineWt',
+  'WastageWt',
+  'FineWastageWt',
+  'CutGrossWt',
+  'CutNetWt',
+  'MRP',
+  'AddStone',
+  'AddDiamond',
+  'ItemGSTAmount',
+  'ItemAmount',
+  'MrpWithoutGst',
+  'DeliveryStatus',
+  'IncentiveAmount',
+  'soldBy',
+  'Box',
+  'Packet',
+  'ItemWiseDiscount',
+  'DiscountPerGm',
+  'discountPercent',
+  'ItemCode',
+  'HUIDCode',
+  'IsMrpTaxInclusive',
+  'Amount',
+  'URDDescription',
+  'BillType',
+};
+
+final List<PageControl> _itemFields = [
+  _item(1, 'OldGoldPurchase', 'URD Purchase', 'checkbox', 'ReadWrite'),
+  _item(48, 'URDDescription', 'URD Description', 'input', 'ReadWrite'),
+  _item(2, 'SKU', 'Enter Sku', 'dropdown', 'ReadWrite', placeholder: 'Enter Sku'),
+  _item(3, 'Category', 'Category', 'dropdown', 'ReadWrite', placeholder: 'Select category', mandatory: true),
+  _item(4, 'Product', 'Product', 'dropdown', 'ReadWrite', placeholder: 'Select product', mandatory: true),
+  _item(5, 'Design', 'Design', 'dropdown', 'ReadWrite', placeholder: 'Select design', mandatory: true),
+  _item(6, 'Purity', 'Purity', 'dropdown', 'ReadWrite', placeholder: 'Select purity', mandatory: true),
+  _item(7, 'TotalWt', 'Total Wt', 'number', 'ReadWrite', placeholder: '0.000', mandatory: true),
+  _item(8, 'PackingWeight', 'Packing Weight', 'number', 'ReadWrite', placeholder: '0.000'),
+  _item(9, 'GrossWt', 'Gross Weight', 'number', 'ReadOnly'),
+  _item(10, 'StoneWt', 'Stone Wt', 'number', 'ReadWrite', placeholder: '0.000'),
+  _item(11, 'DiamondWeight', 'Diamond Weight', 'number', 'ReadWrite', placeholder: '0.000'),
+  _item(12, 'NetWt', 'Net Weight', 'number', 'ReadOnly'),
+  _item(13, 'Qty', 'Quantity', 'number', 'ReadWrite', placeholder: '1'),
+  _item(14, 'Pieces', 'Pieces', 'number', 'ReadWrite', placeholder: '1'),
+  _item(15, 'MetalRate', 'Rate/Gm', 'number', 'ReadWrite', placeholder: '0.00'),
+  _item(16, 'FinePercent', 'Fine %', 'number', 'ReadWrite', placeholder: '0.000'),
+  _item(17, 'MakingPercent', 'Making %', 'number', 'ReadWrite', placeholder: '0.000'),
+  _item(18, 'MakingPerGram', 'Making/Gram', 'number', 'ReadWrite', placeholder: '0.00'),
+  _item(19, 'MakingFixedWastage', 'Making Fixed Wt', 'number', 'ReadWrite', placeholder: '0.000'),
+  _item(20, 'MakingFixedAmt', 'Fixed Amount', 'number', 'ReadWrite', placeholder: '0.00'),
+  _item(21, 'StonePieces', 'Stone Pieces', 'number', 'ReadWrite', placeholder: '0'),
+  _item(22, 'StoneAmount', 'Stone Amount', 'number', 'ReadWrite', placeholder: '0.00'),
+  _item(23, 'DiamondAmount', 'Diamond Amount', 'number', 'ReadWrite', placeholder: '0.00'),
+  _item(24, 'HallmarkAmount', 'Hallmark', 'number', 'ReadWrite', placeholder: '0.00'),
+  _item(25, 'MetalAmount', 'Metal Amount', 'number', 'ReadOnly'),
+  _item(26, 'TotalMakingAmount', 'Total Making Amount', 'number', 'ReadOnly'),
+  _item(27, 'TotalItemAmount', 'Total Item Amount', 'number', 'ReadOnly'),
+  _item(28, 'FineWt', 'Fine Wt', 'number', 'ReadOnly'),
+  _item(29, 'WastageWt', 'Wastage Wt', 'number', 'ReadOnly'),
+  _item(30, 'FineWastageWt', 'Fine Wastage Wt', 'number', 'ReadOnly'),
+  _item(31, 'CutGrossWt', 'Cut Gross Wt', 'number', 'ReadWrite', placeholder: '0.000'),
+  _item(32, 'CutNetWt', 'Cut Net Wt', 'number', 'ReadWrite', placeholder: '0.000'),
+  _item(33, 'MRP', 'MRP / Retail', 'number', 'ReadWrite', placeholder: '0.00'),
+  _item(34, 'AddStone', 'Add Stone', 'button', 'ReadWrite'),
+  _item(35, 'AddDiamond', 'Add Diamond', 'button', 'ReadWrite'),
+  _item(36, 'ItemGSTAmount', 'Tax Amount', 'number', 'ReadOnly'),
+  _item(37, 'ItemAmount', 'Item Amount', 'number', 'ReadOnly'),
+  _item(38, 'MrpWithoutGst', 'MRP W/O GST', 'number', 'ReadWrite', placeholder: '0.00'),
+  _item(39, 'DeliveryStatus', 'Delivery Status', 'dropdown', 'ReadWrite', options: ['Delivered', 'Pending', 'Partial']),
+  _item(40, 'IncentiveAmount', 'Incentive Amount', 'number', 'ReadWrite', placeholder: '0.00'),
+  _item(41, 'soldBy', 'Sold By', 'input', 'ReadWrite', placeholder: 'Sold by'),
+  _item(42, 'Box', 'Box', 'input', 'ReadWrite', placeholder: 'Box'),
+  _item(43, 'Packet', 'Packet', 'input', 'ReadWrite', placeholder: 'Packet'),
+  _item(44, 'ItemWiseDiscount', 'Item Wise Discount', 'number', 'ReadWrite', placeholder: '0.00'),
+  _item(45, 'DiscountPerGm', 'Discount/gm', 'number', 'ReadWrite', placeholder: '0.00'),
+  _item(46, 'discountPercent', 'Discount %', 'number', 'ReadWrite', placeholder: '0'),
+  _item(47, 'ItemCode', 'Item Code', 'input', 'ReadWrite', placeholder: 'Item code'),
+  _item(48, 'HUIDCode', 'HUID', 'input', 'ReadWrite', placeholder: 'HUID'),
+  _item(49, 'IsMrpTaxInclusive', 'MRP includes tax', 'checkbox', 'ReadWrite'),
+  _item(50, 'Amount', 'URD Amount', 'number', 'ReadWrite', placeholder: '0.00'),
+  _item(51, 'BillType', 'Bill Type', 'input', 'ReadOnly'),
+];
+
+PageControl _item(
+  int id,
+  String key,
+  String label,
+  String type,
+  String visibility, {
+  String placeholder = '',
+  bool mandatory = false,
+  List<String> options = const [],
+}) {
+  return PageControl(
+    id: 127200 + id,
+    key: key,
+    label: label,
+    placeholder: placeholder,
+    priority: id,
+    type: type,
+    visibility: visibility,
+    place: 'item',
+    options: options,
+    mandatory: mandatory,
+  );
 }
 
 bool skuFlag(InvoiceSku sku, String key) {
