@@ -21,6 +21,7 @@ import '../../samples/presentation/pages/sample_page.dart';
 import '../../delivery/presentation/pages/delivery_challan_page.dart';
 import '../../grn/presentation/pages/grn_page.dart';
 import '../../../core/theme/app_haptics.dart';
+import '../../location/location_sync_service.dart';
 
 class WorkspaceModule {
   const WorkspaceModule(this.name, this.icon, this.group);
@@ -419,6 +420,7 @@ Future<void> _signOut(BuildContext context) async {
   final navigator = Navigator.of(context);
   navigator.pop();
   if (Injection.ready) {
+    await LocationSyncService.applySettings(false);
     await Injection.signOut();
     Injection.productSync.abandon();
   }

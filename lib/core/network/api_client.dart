@@ -12,6 +12,9 @@ class ApiClient {
 
   final http.Client _client;
 
+  /// Called when the server rejects the signed-in token. Login itself is ignored.
+  static void Function(String path)? onUnauthorized;
+
   Future<dynamic> post(
     String path,
     Map<String, dynamic> body, {
@@ -30,6 +33,22 @@ class ApiClient {
     Duration timeout = const Duration(seconds: 120),
   }) async {
     return (await _send(path, body, timeout)).body;
+  }
+
+  /// Status and decoded body, including a non-2xx response.
+  Future<({int status, dynamic body})> postResult(
+    String path,
+    Object body, {
+    Duration timeout = const Duration(seconds: 30),
+  }) async {
+    final response = await _send(path, body, timeout, strict: false);
+    final text = response.body.trim();
+    if (text.isEmpty) return (status: response.statusCode, body: null);
+    try {
+      return (status: response.statusCode, body: jsonDecode(text));
+    } catch (_) {
+      return (status: response.statusCode, body: text);
+    }
   }
 
   /// JSON object or list. Used by Scan to Desktop, which posts a row array.
@@ -58,6 +77,7 @@ class ApiClient {
     request.files.add(await http.MultipartFile.fromPath('jsonFile', filePath));
     final streamed = await request.send().timeout(timeout);
     final response = await http.Response.fromStream(streamed);
+    if (response.statusCode == 401) _reportUnauthorized(path);
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw ServerException(_failureMessage(response.statusCode, response.body));
     }
@@ -68,6 +88,7 @@ class ApiClient {
     Object body,
     Duration timeout, {
     String? baseUrl,
+    bool strict = true,
   }) async {
     final host = (baseUrl ?? ApiHost.base).replaceAll(RegExp(r'/+$'), '');
     final uri = Uri.parse('$host$path');
@@ -91,6 +112,7 @@ class ApiClient {
         status: response.statusCode,
         response: response.body,
       );
+      if (response.statusCode == 401) _reportUnauthorized(path);
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw ServerException(_failureMessage(response.statusCode, response.body));
       }
@@ -101,6 +123,12 @@ class ApiClient {
       debugApiBox(method: 'POST', url: uri.toString(), payload: body, error: error);
       throw ServerException(error.toString());
     }
+  }
+
+  static void _reportUnauthorized(String path) {
+    if (path.toLowerCase().contains('clientonboardinglogin')) return;
+    final notify = onUnauthorized;
+    if (notify != null) notify(path);
   }
 }
 

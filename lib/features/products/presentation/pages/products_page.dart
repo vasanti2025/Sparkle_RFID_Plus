@@ -1654,10 +1654,6 @@ class _ProductsPageState extends State<ProductsPage> {
                 ],
               ),
             ),
-            if (_page == _ProductPage.bulk) ...[
-              _powerButton(),
-              const SizedBox(width: 4),
-            ],
             IconButton(
               tooltip: AppStrings.moreActions,
               onPressed: AppHaptics.press(_page == _ProductPage.single || _page == _ProductPage.bulk
@@ -1666,6 +1662,11 @@ class _ProductsPageState extends State<ProductsPage> {
               icon: const Icon(Icons.more_horiz, size: 21),
               color: _ink,
             ),
+            if (!Injection.settings.enablePos &&
+                (_page == _ProductPage.single || _page == _ProductPage.bulk)) ...[
+              _powerButton(),
+              const SizedBox(width: 8),
+            ],
           ],
         ),
       ),

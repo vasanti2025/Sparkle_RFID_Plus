@@ -8,6 +8,8 @@ abstract final class AppConstants {
   static const getAllTaxMasterNew = '/api/ClientOnboarding/GetAllTaxMasterNew';
   static const addCustomer = '/api/ClientOnboarding/AddCustomer';
   static const getAllBranchMaster = '/api/ClientOnboarding/GetAllBranchMaster';
+  static const addClientLocation = '/api/ClientOnboarding/AddClientLocation';
+  static const getClientLocations = '/api/ClientOnboarding/GetClientLocations';
   static const getAllLabeledStock = '/api/ProductMaster/GetAllLabeledStock';
   static const getAllDailyRate = '/api/ProductMaster/GetAllDailyRate';
   static const updateDailyRates = '/api/ProductMaster/UpdateDailyRates';
@@ -24,6 +26,7 @@ abstract final class AppConstants {
   static const quotationPageName = 'mob_quotation';
   static const invoicePageName = 'mob_invoice';
   static const orderPageName = 'mob_order';
+  static const grnPageName = 'mob_grn';
 
   static const deliveryPageName = 'mob_delivery_chalan';
   static const sampleOutPageName = 'mob_sample_out';
@@ -98,11 +101,14 @@ abstract final class AppConstants {
   static const getAllPartyDetails = '/api/ProductMaster/GetAllPartyDetails';
   static const getAllDynamicColumnSelection = '/api/ProductMaster/GetAllDynamicColumnSelection';
   static const addPartyDetails = '/api/ProductMaster/AddPartyDetails';
+  static const updatePartyDetails = '/api/ProductMaster/UpdatePartyDetails';
+  static const addProductActivity = '/api/UserManagement/AddProductActivity';
   static const getAllRdPurchase = '/api/Invoice/GetAllRDPurchase';
   static const addRdPurchaseOnly = '/api/Invoice/AddRdPurchaseOnly';
   static const updateRdPurchaseOnly = '/api/Invoice/UpdateRDPurchaseOnly';
   static const addRdPurchaseItem = '/api/Invoice/AddRdPurchaseItem';
   static const updateRdPurchaseItem = '/api/Invoice/UpdateRdPurchaseItem';
+  static const hardDeleteRdPurchase = '/api/Invoice/HardDeleteRDPurchase';
   static const getRdPurchaseById = '/api/Invoice/GetRDPurchaseById';
   static const getRdPurchaseItems = '/api/Invoice/GetRDPurchaseItemByPurchaseId';
   static const lastLotNumber = '/api/Invoice/LastLotNumber';

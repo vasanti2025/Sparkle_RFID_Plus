@@ -14,5 +14,8 @@ abstract class AuthRepository {
 
   Future<User?> restoreSession();
 
+  /// Signs in again with the password saved for this session.
+  Future<User?> refreshWithSavedCredentials();
+
   Future<void> signOut();
 }

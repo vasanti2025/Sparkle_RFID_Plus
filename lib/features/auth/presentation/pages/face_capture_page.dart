@@ -11,6 +11,7 @@ import '../../../../core/locale/feature_strings.dart';
 import '../../../../core/session/app_session.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../home/presentation/pages/home_page.dart';
+import '../../../location/location_sync_service.dart';
 import '../../data/face_api.dart';
 import '../../data/face_recognition_service.dart';
 import '../../data/face_store.dart';
@@ -305,6 +306,7 @@ class _FaceCapturePageState extends State<FaceCapturePage> with SingleTickerProv
         employeeId: user.staffId,
       );
       if (Injection.ready) unawaited(Injection.productSync.start(user));
+      unawaited(LocationSyncService.initializeIfEnabled());
       if (!mounted) return;
       _toast(tx('faceMatched', AppStrings.faceMatched));
       Navigator.of(context).pushAndRemoveUntil(

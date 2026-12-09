@@ -14,7 +14,10 @@ import '../../../../core/theme/app_haptics.dart';
 /// Vendor form for GRN only. Same layout as customer add, plus the vendor
 /// fields used on the web.
 class AddVendorPage extends StatefulWidget {
-  const AddVendorPage({super.key});
+  const AddVendorPage({super.key, this.branchId = 0, this.branchName = ''});
+
+  final int branchId;
+  final String branchName;
 
   @override
   State<AddVendorPage> createState() => _AddVendorPageState();
@@ -42,7 +45,7 @@ class _AddVendorPageState extends State<AddVendorPage> {
     r'^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][A-Z0-9][A-Z][0-9]$',
   );
 
-  static const _types = ['Supplier', 'Karigar', 'Manufacturer'];
+  static const _types = ['Trader', 'Gold Smith', 'Other Vendor'];
 
   List<String> _countries = const [];
   List<String> _states = const [];
@@ -179,7 +182,8 @@ class _AddVendorPageState extends State<AddVendorPage> {
         state: _state?.trim() ?? '',
         country: _country!.trim(),
         pincode: _pincode.text.trim(),
-        branchId: AppSession.branchId,
+        branchId: widget.branchId > 0 ? widget.branchId : AppSession.branchId,
+        branchName: widget.branchName.trim().isNotEmpty ? widget.branchName.trim() : AppSession.branchName,
       );
       if (!mounted) return;
       Navigator.pop(context, vendor);

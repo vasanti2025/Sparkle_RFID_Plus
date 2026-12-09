@@ -8,6 +8,8 @@ import 'package:path_provider/path_provider.dart';
 import '../../../../core/constants/app_strings.dart';
 import '../../../../core/locale/oq_text.dart';
 import '../../../../core/di/injection.dart';
+import '../../../../core/rfid/module_power_button.dart';
+import '../../../../core/rfid/reader_power.dart';
 import '../../../../core/rfid/rfid_service.dart';
 import '../../../../core/session/app_session.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -16,6 +18,7 @@ import '../../../../core/utils/result.dart';
 import '../../../quotation/domain/entities/customer_record.dart';
 import '../../domain/order_math.dart';
 import '../demo/order_demo_session.dart';
+import '../order_pdf.dart';
 import '../sparkle_order_live.dart';
 import '../../../../core/theme/app_haptics.dart';
 
@@ -143,6 +146,7 @@ class _OrdersPageState extends State<OrdersPage> {
       return;
     }
     setState(() => _capturing = true);
+    await ReaderPower.apply(ReaderPower.order);
     final read = await _tray.collect(fast: true);
     if (!mounted) return;
     setState(_stopScan);
@@ -282,6 +286,10 @@ class _OrdersPageState extends State<OrdersPage> {
               onPressed: AppHaptics.press(editing ? _editorMenu : _tools),
               icon: const Icon(Icons.more_horiz, size: 21, color: _ink),
             ),
+            if (editing && !Injection.settings.enablePos) ...[
+              const ModulePowerButton(powerKey: ReaderPower.order),
+              const SizedBox(width: 8),
+            ],
           ],
         ),
       ),
@@ -1475,30 +1483,67 @@ class _OrdersPageState extends State<OrdersPage> {
     ));
   }
 
-  void _print(String id) {
+  Future<void> _print(String id) async {
     final order = _session.orders.cast<DemoOrder?>().firstWhere(
       (item) => item?.id == id,
       orElse: () => null,
     );
-    if (order == null) return;
-    _openSheet(tr(AppStrings.orderPrintPreview), Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _row(tr(AppStrings.orderWord), order.id ?? ''),
-        _row(tr(AppStrings.customerLabel), order.customer),
-        const SizedBox(height: 8),
-        Text(
-          order.items
-              .map((item) => '${item.id} · ${item.name} · ${OrderDemoSession.grams(item.grossMg)} g')
-              .join('\n'),
-          style: _text(size: 12, height: 1.6),
-        ),
-        const SizedBox(height: 8),
-        Text(tr(AppStrings.previewOnlyPrint), style: _text(size: 12, color: _note, height: 1.5)),
-        const SizedBox(height: 12),
-        _filled(tr(AppStrings.done), () => Navigator.pop(context)),
+    if (order == null || !mounted) return;
+    try {
+      await printOrderPdf(_pdfOrder(order));
+    } catch (error) {
+      if (!mounted) return;
+      _toast('$error'.replaceFirst('Exception: ', ''));
+    }
+  }
+
+  Map<String, dynamic> _pdfOrder(DemoOrder order) {
+    if (order.serverId > 0) {
+      final loaded = Injection.orders.detailFor(order.serverId);
+      if (loaded != null && loaded.source.isNotEmpty) {
+        final source = Map<String, dynamic>.from(loaded.source);
+        if ('${source['OrderNo'] ?? ''}'.trim().isEmpty) source['OrderNo'] = order.id ?? '';
+        if ('${source['CustomerName'] ?? ''}'.trim().isEmpty) source['CustomerName'] = order.customer;
+        final customer = _live.customerNamed(order.customer);
+        if (customer != null) {
+          if ('${source['Mobile'] ?? ''}'.trim().isEmpty) source['Mobile'] = customer.mobile;
+          if ('${source['Email'] ?? ''}'.trim().isEmpty) source['Email'] = customer.email;
+        }
+        return source;
+      }
+    }
+    final customer = _live.customerNamed(order.customer);
+    return {
+      'OrderNo': order.id ?? '',
+      'CustomerName': order.customer,
+      'Mobile': customer?.mobile ?? '',
+      'Email': customer?.email ?? '',
+      'OrderDate': order.details.orderDate,
+      'Remark': order.details.remark,
+      'CustomOrderItem': [
+        for (final item in order.items)
+          {
+            'ItemCode': item.id,
+            'ProductName': item.name,
+            'RFIDCode': item.rfid,
+            'GrossWt': _grams(item.grossMg),
+            'NetWt': _grams(item.netMg),
+            'DesignName': item.extras['designname'] ?? order.details.colour,
+            'Quantity': item.extras['quantity'] ?? '1',
+            'StoneWt': item.extras['stonewt'],
+            'DiamondWt': item.extras['diamondwt'],
+            'HallmarkAmount': item.extras['hallmarkamount'],
+            'Size': item.extras['size'] ?? order.details.size,
+            'Remark': item.extras['remark'] ?? order.details.remark,
+            'Image': item.extras['image'] ?? item.extras['images'],
+          },
       ],
-    ));
+    };
+  }
+
+  String _grams(int? milligrams) {
+    if (milligrams == null) return '';
+    return (milligrams / 1000).toStringAsFixed(3);
   }
 
   void _delete(String id) {

@@ -44,6 +44,14 @@
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>Camera is used to register and match your face for sign-in.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Location is uploaded to your company server for the employee location record.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Location is uploaded to your company server every 15 minutes, including when the app is closed.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+	</array>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsArbitraryLoads</key>

@@ -9,6 +9,7 @@ import 'package:rfid_flutter_android/rfid_flutter_android.dart';
 
 import '../../../../core/constants/app_strings.dart';
 import '../../../../core/error/exceptions.dart';
+import '../../../../core/rfid/reader_power.dart';
 import '../../../../core/rfid/rfid_service.dart';
 import '../../../../core/rfid/scan_sound.dart';
 import '../../../../core/session/app_session.dart';
@@ -310,6 +311,7 @@ class _InventoryPageState extends State<InventoryPage> {
       return;
     }
     await RfidService.instance.stopIfRunning();
+    await ReaderPower.apply(ReaderPower.inventory);
     final searching = _searching || _multiSearching;
     await RfidService.instance.setInventoryMode(searching ? kEpcInventoryMode : 1);
     if (searching) await ScanSound.prepare();
@@ -2355,7 +2357,7 @@ class _InventoryPageState extends State<InventoryPage> {
       child: InkWell(
         onTap: AppHaptics.press(onTap),
         borderRadius: BorderRadius.circular(14),
-        child: Padding(
+          child: Padding(
           padding: const EdgeInsets.all(12),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,

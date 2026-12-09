@@ -10,10 +10,12 @@ import '../../../../core/di/injection.dart';
 import '../../../../core/session/app_session.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
+import '../../../auth/data/datasources/auth_local_data_source.dart';
 import '../../../auth/data/models/user_model.dart';
 import '../../../auth/domain/entities/user.dart';
 import '../../../auth/presentation/pages/login_page.dart';
 import '../../../home/presentation/pages/home_page.dart';
+import '../../../location/location_sync_service.dart';
 import '../../../../core/rfid/scan_permissions.dart';
 
 class SplashPage extends StatefulWidget {
@@ -52,8 +54,15 @@ class _SplashPageState extends State<SplashPage> {
           employeeId: user is UserModel ? user.staffId : null,
         );
         unawaited(Injection.productSync.start(user));
+        unawaited(LocationSyncService.initializeIfEnabled());
         await ScanPermissions.request();
         if (!mounted) return;
+        if (AppSession.token.isEmpty || !authTokenUsable(AppSession.token)) {
+          Navigator.of(context).pushReplacement(
+            MaterialPageRoute<void>(builder: (_) => const LoginPage()),
+          );
+          return;
+        }
         Navigator.of(context).pushReplacement(
           MaterialPageRoute<void>(builder: (_) => const HomePage()),
         );

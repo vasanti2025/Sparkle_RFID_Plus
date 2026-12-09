@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:rfid_flutter_android/rfid_flutter_android.dart';
 
 import '../../../../core/constants/app_strings.dart';
+import '../../../../core/rfid/reader_power.dart';
 import '../../../../core/rfid/rfid_service.dart';
 import '../../../../core/rfid/scan_sound.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -97,6 +98,7 @@ class _FindJewellerySheetState extends State<_FindJewellerySheet> {
       return;
     }
     await RfidService.instance.stopIfRunning();
+    await ReaderPower.apply(ReaderPower.search);
     await RfidService.instance.setInventoryMode(kEpcInventoryMode);
     unawaited(ScanSound.prepare());
     _tags ??= RfidService.instance.tagStream.listen(_onFindTags);

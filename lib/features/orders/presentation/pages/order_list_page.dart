@@ -12,6 +12,7 @@ import '../../../quotation/presentation/quotation_output.dart';
 import '../../domain/entities/order_record.dart';
 import '../../../../core/theme/app_haptics.dart';
 import '../../../../core/widgets/skeleton_list.dart';
+import '../order_pdf.dart';
 
 class OrderListPage extends StatefulWidget {
   const OrderListPage({super.key});
@@ -123,7 +124,7 @@ class _OrderListPageState extends State<OrderListPage> {
     );
     try {
       if (choice == 'pdf') {
-        await printQuotationPdf(copy);
+        await printOrderPdf(_pdfOrder(detail, row));
       } else {
         await printQuotationOnPos(copy);
         if (!mounted) return;
@@ -136,6 +137,41 @@ class _OrderListPageState extends State<OrderListPage> {
       final message = '$error'.replaceFirst('Exception: ', '');
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
     }
+  }
+
+  Map<String, dynamic> _pdfOrder(QuotationDetail detail, OrderRecord row) {
+    final source = Map<String, dynamic>.from(detail.source);
+    if ('${source['OrderNo'] ?? ''}'.trim().isEmpty) {
+      source['OrderNo'] = detail.number.isEmpty ? row.number : detail.number;
+    }
+    if ('${source['CustomerName'] ?? ''}'.trim().isEmpty) source['CustomerName'] = row.customerName;
+    if ('${source['Mobile'] ?? ''}'.trim().isEmpty && detail.customer.mobile.isNotEmpty) {
+      source['Mobile'] = detail.customer.mobile;
+    }
+    if ('${source['Email'] ?? ''}'.trim().isEmpty && detail.customer.email.isNotEmpty) {
+      source['Email'] = detail.customer.email;
+    }
+    final existing = source['CustomOrderItem'] ?? source['CustomOrderItems'] ?? source['OrderItem'] ?? source['Items'];
+    if (existing is List && existing.isNotEmpty) return source;
+    source['CustomOrderItem'] = [
+      for (final item in detail.items)
+        {
+          'ItemCode': item.itemCode,
+          'ProductName': item.name,
+          'DesignName': item.design,
+          'RFIDCode': item.rfid.isEmpty ? item.extras['rfidcode'] : item.rfid,
+          'GrossWt': item.gross,
+          'NetWt': item.net,
+          'Quantity': item.extras['quantity'] ?? item.extras['pcs'] ?? '1',
+          'StoneWt': item.extras['stonewt'] ?? item.extras['totalstoneweight'],
+          'DiamondWt': item.extras['diamondwt'] ?? item.extras['diamondweight'],
+          'HallmarkAmount': item.extras['hallmarkamount'] ?? item.extras['huidamount'],
+          'Size': item.extras['size'] ?? item.extras['itemsize'],
+          'Remark': item.extras['remark'] ?? item.extras['description'],
+          'Image': item.extras['image'] ?? item.extras['images'],
+        },
+    ];
+    return source;
   }
 
   Future<void> _delete(OrderRecord row) async {

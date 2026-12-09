@@ -696,9 +696,10 @@ class QuotationRemoteDataSource {
   }) async {
     final requested = pageName.toLowerCase();
     final orderPage = requested == AppConstants.orderPageName;
+    final mobilePage = orderPage || requested == AppConstants.grnPageName;
     final body = await _api.post(
       AppConstants.userPermissions,
-      orderPage
+      mobilePage
           ? {
               'ClientCode': clientCode,
               'PageName': pageName,

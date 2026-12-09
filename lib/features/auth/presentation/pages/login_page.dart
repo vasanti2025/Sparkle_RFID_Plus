@@ -17,6 +17,7 @@ import '../../../../core/theme/screen_scale.dart';
 import '../../../../core/theme/sheet_inset.dart';
 import '../../../../core/utils/result.dart';
 import '../../../home/presentation/pages/home_page.dart';
+import '../../../location/location_sync_service.dart';
 import 'face_capture_page.dart';
 import '../../data/models/user_model.dart';
 import '../../domain/usecases/login.dart';
@@ -128,6 +129,7 @@ class _LoginPageState extends State<LoginPage> {
           unawaited(Injection.productSync.start(data));
         }
         AppHaptics.success();
+        unawaited(LocationSyncService.initializeIfEnabled());
         Navigator.of(context).pushReplacement(
           MaterialPageRoute<void>(builder: (_) => const HomePage()),
         );

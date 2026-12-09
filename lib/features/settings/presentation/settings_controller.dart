@@ -17,6 +17,20 @@ class SettingsController extends ChangeNotifier {
 
   String get sheetUrl => preferences.sheetUrl;
 
+  bool get notifications => preferences.notifications;
+
+  bool get reusableTags => preferences.reusableTags;
+
+  bool get autoSync => preferences.autoSync;
+
+  int get autoSyncMinutes => preferences.autoSyncMinutes;
+
+  String get stockTransferUrl => preferences.stockTransferUrl;
+
+  String get backupEmail => preferences.backupEmail;
+
+  bool get locationEnabled => preferences.locationEnabled;
+
   Future<void> load() async {
     preferences = await _repository.load();
     notifyListeners();
@@ -43,6 +57,42 @@ class SettingsController extends ChangeNotifier {
 
   Future<void> setSheetUrl(String value) async {
     preferences = preferences.copyWith(sheetUrl: value.trim());
+    notifyListeners();
+    await _repository.save(preferences);
+  }
+
+  Future<void> setNotifications(bool value) async {
+    preferences = preferences.copyWith(notifications: value);
+    notifyListeners();
+    await _repository.save(preferences);
+  }
+
+  Future<void> setReusableTags(bool value) async {
+    preferences = preferences.copyWith(reusableTags: value);
+    notifyListeners();
+    await _repository.save(preferences);
+  }
+
+  Future<void> setLocationEnabled(bool value) async {
+    preferences = preferences.copyWith(locationEnabled: value);
+    notifyListeners();
+    await _repository.save(preferences);
+  }
+
+  Future<void> setAutoSync({required bool enabled, required int minutes}) async {
+    preferences = preferences.copyWith(autoSync: enabled, autoSyncMinutes: minutes);
+    notifyListeners();
+    await _repository.save(preferences);
+  }
+
+  Future<void> setStockTransferUrl(String value) async {
+    preferences = preferences.copyWith(stockTransferUrl: value.trim());
+    notifyListeners();
+    await _repository.save(preferences);
+  }
+
+  Future<void> setBackupEmail(String value) async {
+    preferences = preferences.copyWith(backupEmail: value.trim());
     notifyListeners();
     await _repository.save(preferences);
   }

@@ -209,6 +209,11 @@ const _text = <String, Map<String, String>>{
     'grnListEmpty': 'अभी कोई GRN नहीं।',
     'chooseVendor': 'वेंडर चुनें।',
     'grnNeedsItem': 'कम से कम एक आइटम स्कैन या जोड़ें।',
+    'grnActions': 'GRN विकल्प',
+    'printGrn': 'प्रिंट',
+    'deleteGrn': 'GRN हटाएं',
+    'deleteGrnAsk': 'क्या यह GRN हटाना है?',
+    'grnDeleted': 'GRN हटा दिया गया।',
   },
   'ar': {
     'language': 'اللغة',
@@ -405,5 +410,10 @@ const _text = <String, Map<String, String>>{
     'grnListEmpty': 'لا توجد إدخالات GRN.',
     'chooseVendor': 'اختر مورداً.',
     'grnNeedsItem': 'امسح أو أضف صنفاً واحداً على الأقل.',
+    'grnActions': 'خيارات GRN',
+    'printGrn': 'طباعة',
+    'deleteGrn': 'حذف GRN',
+    'deleteGrnAsk': 'حذف هذا GRN؟',
+    'grnDeleted': 'تم حذف GRN.',
   },
 };
