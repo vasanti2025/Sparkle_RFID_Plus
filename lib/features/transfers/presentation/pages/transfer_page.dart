@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:rfid_flutter_android/rfid_flutter_android.dart';
 
 import '../../../../core/constants/app_strings.dart';
+import '../../../../core/rfid/reader_power.dart';
 import '../../../../core/rfid/rfid_service.dart';
 import '../../../../core/rfid/scan_sound.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -155,6 +156,7 @@ class _TransferPageState extends State<TransferPage> {
       return;
     }
     await RfidService.instance.stopIfRunning();
+    await ReaderPower.apply(ReaderPower.transfer);
     await RfidService.instance.setInventoryMode(kEpcInventoryMode);
     final error = await RfidService.instance.startInventory();
     if (!mounted) return;

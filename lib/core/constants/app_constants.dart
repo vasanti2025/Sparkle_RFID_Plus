@@ -8,6 +8,8 @@ abstract final class AppConstants {
   static const getAllTaxMasterNew = '/api/ClientOnboarding/GetAllTaxMasterNew';
   static const addCustomer = '/api/ClientOnboarding/AddCustomer';
   static const getAllBranchMaster = '/api/ClientOnboarding/GetAllBranchMaster';
+  static const addClientLocation = '/api/ClientOnboarding/AddClientLocation';
+  static const getClientLocations = '/api/ClientOnboarding/GetClientLocations';
   static const getAllLabeledStock = '/api/ProductMaster/GetAllLabeledStock';
   static const getAllDailyRate = '/api/ProductMaster/GetAllDailyRate';
   static const updateDailyRates = '/api/ProductMaster/UpdateDailyRates';

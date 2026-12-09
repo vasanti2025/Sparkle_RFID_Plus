@@ -328,7 +328,7 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
       ),
       builder: (context) => SheetInset(child: oqDirection(
         _AddPieceSheet(
-          clientCode: _clientCode,
+      clientCode: _clientCode,
           initialQuery: _lookup.text,
           alreadyAdded: _alreadyAdded,
           onAdd: (item) {
@@ -1035,11 +1035,11 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
           ? _ErrorState(
               message: _error!,
               onRetry: () {
-                setState(() {
-                  _loading = true;
-                  _error = null;
-                });
-                _load();
+              setState(() {
+                _loading = true;
+                _error = null;
+              });
+              _load();
               },
             )
           : Column(
@@ -1049,12 +1049,12 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
                     padding: const EdgeInsets.fromLTRB(14, 14, 14, 18),
                     children: [
                       if (widget.orderMode || _layout.any((field) => field.isCustomer)) ...[
-                        _customerTile(),
-                        const SizedBox(height: 12),
+                      _customerTile(),
+                      const SizedBox(height: 12),
                       ],
                       _lookupBar(),
                       if (_suggestions.isNotEmpty) ...[
-                        const SizedBox(height: 8),
+                      const SizedBox(height: 8),
                         _suggestionList(),
                       ],
                       const SizedBox(height: 16),
@@ -1215,7 +1215,7 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
         children: [
           _header(field.label),
           const SizedBox(height: 4),
-          Text(
+                      Text(
             controller.text.isEmpty ? '—' : controller.text,
             maxLines: 1,
             softWrap: false,
@@ -1631,9 +1631,9 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                   icon: const Icon(Icons.chevron_right, color: AppColors.muted),
-                ),
-              ],
-            ),
+                          ),
+                    ],
+                  ),
             const Divider(height: 8),
             Row(
               children: [
@@ -1712,8 +1712,8 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
     return Material(
       color: AppColors.homeSurface,
       child: SafeArea(
-        top: false,
-        child: Padding(
+                  top: false,
+                  child: Padding(
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
           child: Row(
             children: [
@@ -1734,12 +1734,12 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
                   Icons.save_outlined,
                   AppColors.charcoal,
                   _saving ? null : _save,
+                  ),
                 ),
-              ),
-            ],
+              ],
           ),
         ),
-      ),
+            ),
     );
   }
 
@@ -1807,14 +1807,14 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
       child: Row(
         children: [
           Expanded(
-            child: TextField(
-              controller: controller,
+      child: TextField(
+        controller: controller,
               readOnly: readOnly,
               onTap: onTap,
               textInputAction: TextInputAction.search,
               onChanged: onChanged,
               onSubmitted: onSubmitted,
-              decoration: InputDecoration(
+        decoration: InputDecoration(
                 hintText: hint,
                 hintStyle: const TextStyle(color: AppColors.muted),
                 border: InputBorder.none,

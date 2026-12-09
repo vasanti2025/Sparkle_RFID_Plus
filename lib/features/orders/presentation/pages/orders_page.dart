@@ -8,6 +8,8 @@ import 'package:path_provider/path_provider.dart';
 import '../../../../core/constants/app_strings.dart';
 import '../../../../core/locale/oq_text.dart';
 import '../../../../core/di/injection.dart';
+import '../../../../core/rfid/module_power_button.dart';
+import '../../../../core/rfid/reader_power.dart';
 import '../../../../core/rfid/rfid_service.dart';
 import '../../../../core/session/app_session.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -143,6 +145,7 @@ class _OrdersPageState extends State<OrdersPage> {
       return;
     }
     setState(() => _capturing = true);
+    await ReaderPower.apply(ReaderPower.order);
     final read = await _tray.collect(fast: true);
     if (!mounted) return;
     setState(_stopScan);
@@ -282,6 +285,10 @@ class _OrdersPageState extends State<OrdersPage> {
               onPressed: editing ? _editorMenu : _tools,
               icon: const Icon(Icons.more_horiz, size: 21, color: _ink),
             ),
+            if (editing && !Injection.settings.enablePos) ...[
+              const ModulePowerButton(powerKey: ReaderPower.order),
+              const SizedBox(width: 8),
+            ],
           ],
         ),
       ),

@@ -12,6 +12,9 @@ class ApiClient {
 
   final http.Client _client;
 
+  /// Called when the server rejects the signed-in token. Login itself is ignored.
+  static void Function(String path)? onUnauthorized;
+
   Future<dynamic> post(
     String path,
     Map<String, dynamic> body, {
@@ -74,6 +77,7 @@ class ApiClient {
     request.files.add(await http.MultipartFile.fromPath('jsonFile', filePath));
     final streamed = await request.send().timeout(timeout);
     final response = await http.Response.fromStream(streamed);
+    if (response.statusCode == 401) _reportUnauthorized(path);
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw ServerException('QA API ${response.statusCode}');
     }
@@ -108,6 +112,7 @@ class ApiClient {
         status: response.statusCode,
         response: response.body,
       );
+      if (response.statusCode == 401) _reportUnauthorized(path);
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw ServerException('QA API ${response.statusCode}');
       }
@@ -120,15 +125,9 @@ class ApiClient {
     }
   }
 
-  static String _rejected(String host, int status, [String raw = '']) {
-    final text = raw.trim();
-    if (text.isNotEmpty && !text.startsWith('<') && text.length <= 280) return text;
-    final lower = host.toLowerCase();
-    final name = lower.contains('rrgold')
-        ? 'rrgold'
-        : lower.contains('qa-rfid-api.sparklerfid.net')
-            ? 'QA'
-            : host;
-    return '$name API $status';
+  static void _reportUnauthorized(String path) {
+    if (path.toLowerCase().contains('clientonboardinglogin')) return;
+    final notify = onUnauthorized;
+    if (notify != null) notify(path);
   }
 }

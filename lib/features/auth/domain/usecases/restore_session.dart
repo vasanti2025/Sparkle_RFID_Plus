@@ -7,4 +7,6 @@ class RestoreSession {
   final AuthRepository repository;
 
   Future<User?> call() => repository.restoreSession();
+
+  Future<User?> refresh() => repository.refreshWithSavedCredentials();
 }

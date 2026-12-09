@@ -7,6 +7,8 @@ import '../../../../core/constants/app_constants.dart';
 import '../../../../core/constants/app_strings.dart';
 import '../../../../core/locale/oq_text.dart';
 import '../../../../core/di/injection.dart';
+import '../../../../core/rfid/module_power_button.dart';
+import '../../../../core/rfid/reader_power.dart';
 import '../../../../core/rfid/rfid_service.dart';
 import '../../../../core/session/app_session.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -331,6 +333,7 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
       _readingTag = true;
       _seenTags = 0;
     });
+    await ReaderPower.apply(ReaderPower.quotation);
     final read = await _tray.collect(
       onCount: (count) {
         if (mounted) setState(() => _seenTags = count);
@@ -463,6 +466,11 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
               ),
             ),
             const LanguageButton(),
+            if (_screen == _QuoteScreen.editor && !Injection.settings.enablePos) ...[
+              const SizedBox(width: 4),
+              const ModulePowerButton(powerKey: ReaderPower.quotation),
+              const SizedBox(width: 8),
+            ],
           ],
         ),
       ),

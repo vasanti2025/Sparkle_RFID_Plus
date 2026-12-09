@@ -4,6 +4,13 @@ class AppPreferences {
     this.localWifiMode = false,
     this.language = 'en',
     this.sheetUrl = '',
+    this.notifications = true,
+    this.reusableTags = false,
+    this.autoSync = false,
+    this.autoSyncMinutes = 30,
+    this.stockTransferUrl = '',
+    this.backupEmail = '',
+    this.locationEnabled = false,
   });
 
   final bool enablePos;
@@ -15,15 +22,41 @@ class AppPreferences {
   final String language;
 
   final String sheetUrl;
+  final bool notifications;
+  final bool reusableTags;
+  final bool autoSync;
+  final int autoSyncMinutes;
+  final String stockTransferUrl;
+  final String backupEmail;
+  final bool locationEnabled;
 
   static const empty = AppPreferences(enablePos: false);
 
-  AppPreferences copyWith({bool? enablePos, bool? localWifiMode, String? language, String? sheetUrl}) {
+  AppPreferences copyWith({
+    bool? enablePos,
+    bool? localWifiMode,
+    String? language,
+    String? sheetUrl,
+    bool? notifications,
+    bool? reusableTags,
+    bool? autoSync,
+    int? autoSyncMinutes,
+    String? stockTransferUrl,
+    String? backupEmail,
+    bool? locationEnabled,
+  }) {
     return AppPreferences(
       enablePos: enablePos ?? this.enablePos,
       localWifiMode: localWifiMode ?? this.localWifiMode,
       language: language ?? this.language,
       sheetUrl: sheetUrl ?? this.sheetUrl,
+      notifications: notifications ?? this.notifications,
+      reusableTags: reusableTags ?? this.reusableTags,
+      autoSync: autoSync ?? this.autoSync,
+      autoSyncMinutes: autoSyncMinutes ?? this.autoSyncMinutes,
+      stockTransferUrl: stockTransferUrl ?? this.stockTransferUrl,
+      backupEmail: backupEmail ?? this.backupEmail,
+      locationEnabled: locationEnabled ?? this.locationEnabled,
     );
   }
 }

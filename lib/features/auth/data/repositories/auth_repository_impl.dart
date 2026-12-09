@@ -62,22 +62,31 @@ class AuthRepositoryImpl implements AuthRepository {
   Future<User?> restoreSession() async {
     final user = await localDataSource.readSession();
     if (user != null && authTokenUsable(user.token)) return user;
-    final saved = await localDataSource.readSessionCredentials();
-    if (saved == null) return user;
     try {
-      final fresh = await remoteDataSource.login(
-        username: saved.username,
-        password: saved.password,
-      );
-      await localDataSource.saveSession(fresh);
-      await localDataSource.saveSessionCredentials(
-        username: saved.username,
-        password: saved.password,
-      );
-      return fresh;
-    } catch (_) {
-      return user;
+      final fresh = await refreshWithSavedCredentials();
+      if (fresh != null) return fresh;
+    } catch (_) {}
+    if (user != null && user.token.isNotEmpty && !authTokenUsable(user.token)) {
+      await localDataSource.clearSession();
+      return null;
     }
+    return user;
+  }
+
+  @override
+  Future<User?> refreshWithSavedCredentials() async {
+    final saved = await localDataSource.readSessionCredentials();
+    if (saved == null) return null;
+    final fresh = await remoteDataSource.login(
+      username: saved.username,
+      password: saved.password,
+    );
+    await localDataSource.saveSession(fresh);
+    await localDataSource.saveSessionCredentials(
+      username: saved.username,
+      password: saved.password,
+    );
+    return fresh;
   }
 
   @override
