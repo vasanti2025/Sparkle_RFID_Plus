@@ -10,6 +10,9 @@ import '../../../../core/rfid/scan_sound.dart';
 import '../../../../core/session/app_session.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_haptics.dart';
+import '../../../../core/utils/list_fields.dart';
+import '../../../../core/widgets/list_field_sheet.dart';
+import '../../../../core/locale/oq_text.dart';
 import '../../../../core/widgets/skeleton_list.dart';
 import '../../../../core/theme/sheet_inset.dart';
 import '../../../../core/utils/result.dart';
@@ -291,7 +294,7 @@ class _SamplePageState extends State<SamplePage> {
             ),
             Expanded(
               child: _loading
-                  ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
+                  ? const SkeletonList(count: 4)
                   : ListView(
                       padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                       children: [
@@ -688,11 +691,21 @@ class _RecordListState extends State<_RecordList> {
   String? _error;
   List<SampleOutRecord> _outs = const [];
   List<SampleInRecord> _ins = const [];
+  late Set<String> _fieldKeys = {for (final column in widget.columns) column.key};
+
+  String get _fieldPref => widget.incoming ? 'sample_in_list_fields' : 'sample_out_list_fields';
 
   @override
   void initState() {
     super.initState();
     unawaited(_load());
+    unawaited(_loadFieldKeys());
+  }
+
+  Future<void> _loadFieldKeys() async {
+    final saved = await ListFieldChoice.read(_fieldPref, _fieldKeys);
+    if (!mounted) return;
+    setState(() => _fieldKeys = saved);
   }
 
   @override
@@ -733,7 +746,16 @@ class _RecordListState extends State<_RecordList> {
                 ? Text(_error!, style: _text(size: 13, color: const Color(0xFF964A32)))
                 : ListView(
                     children: [
-                      Text(widget.title, style: _text(size: 18, weight: FontWeight.w700)),
+                      Row(
+                        children: [
+                          Expanded(child: Text(widget.title, style: _text(size: 18, weight: FontWeight.w700))),
+                          IconButton(
+                            tooltip: tr('List fields'),
+                            onPressed: _chooseFields,
+                            icon: const Icon(Icons.tune, size: 20, color: Color(0xFF20201E)),
+                          ),
+                        ],
+                      ),
                       if (search != null) ...[
                         const SizedBox(height: 10),
                         TextField(
@@ -765,6 +787,7 @@ class _RecordListState extends State<_RecordList> {
 
   Map<String, String> _outValues(SampleOutRecord record) {
     return {
+      ...record.fields,
       'SampleOutNo': record.number,
       'CustomerName': record.customerName,
       'Date': record.date,
@@ -777,6 +800,7 @@ class _RecordListState extends State<_RecordList> {
 
   Map<String, String> _inValues(SampleInRecord record) {
     return {
+      ...record.fields,
       'ItemCode': record.itemCode,
       'ProductName': record.name,
       'SampleOutNo': record.sampleOutNo,
@@ -786,23 +810,63 @@ class _RecordListState extends State<_RecordList> {
     };
   }
 
+  List<(String, String)> _columnsFor(Iterable<Map<String, String>> rows) {
+    final labels = {for (final control in widget.columns) control.key: control.label};
+    return listFieldColumns(
+      [
+        ...rows,
+        {for (final control in widget.columns) control.key: ''},
+      ],
+      labels: labels,
+      prefer: [for (final control in widget.columns) control.key],
+    );
+  }
+
+  Future<void> _chooseFields() async {
+    final rows = widget.incoming ? _ins.map(_inValues) : _outs.map(_outValues);
+    final chosen = await ListFieldChoice.show(context, columns: _columnsFor(rows), selected: _fieldKeys);
+    if (chosen == null || !mounted) return;
+    setState(() => _fieldKeys = chosen);
+    await ListFieldChoice.write(_fieldPref, chosen);
+  }
+
   Widget _recordTile(Map<String, String> values) {
-    final columns = widget.columns;
-    if (columns.isEmpty) {
-      final head = values.values.where((value) => value.isNotEmpty).take(2).join(' · ');
-      return ListTile(
-        contentPadding: EdgeInsets.zero,
-        title: Text(head, style: _text(size: 13, weight: FontWeight.w600)),
-      );
-    }
-    final shown = [
-      for (final control in columns)
-        if ((values[control.key] ?? '').isNotEmpty) '${control.label}: ${values[control.key]}',
+    final columns = _columnsFor([values]);
+    final chosen = [
+      for (final column in columns)
+        if (_fieldKeys.map((key) => key.toLowerCase()).contains(column.$1.toLowerCase()))
+          if ((values[column.$1] ?? listFieldValue(values, column.$1)).isNotEmpty) column,
     ];
-    return ListTile(
-      contentPadding: EdgeInsets.zero,
-      title: Text(shown.isEmpty ? '' : shown.first, style: _text(size: 13, weight: FontWeight.w600)),
-      subtitle: Text(shown.skip(1).join('\n'), style: _text(size: 12, color: const Color(0xFF6D6B66))),
+    if (chosen.isEmpty) {
+      final head = values.values.where((value) => value.isNotEmpty).take(1).join();
+      return _sampleCard(head, const []);
+    }
+    final title = '${chosen.first.$2}: ${listFieldValue(values, chosen.first.$1)}';
+    final extras = [
+      for (final column in chosen.skip(1)) (column.$2, listFieldValue(values, column.$1)),
+    ];
+    return _sampleCard(title, extras);
+  }
+
+  Widget _sampleCard(String title, List<(String, String)> extras) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 11),
+      padding: const EdgeInsets.fromLTRB(15, 12, 15, 12),
+      decoration: BoxDecoration(
+        color: AppColors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFE2DDD1)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(title, style: _text(size: 15, weight: FontWeight.w600)),
+          if (extras.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            ListFieldBits(fields: extras),
+          ],
+        ],
+      ),
     );
   }
 }

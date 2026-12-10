@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:sqflite/sqflite.dart';
 
 import '../../../core/di/injection.dart';
+import '../../../core/utils/list_fields.dart';
 import '../../../core/session/app_session.dart';
 import '../../../core/utils/result.dart';
 import '../../quotation/domain/entities/customer_record.dart';
@@ -209,6 +210,7 @@ class SparkleOrderLive {
         branch: '${source['BranchName'] ?? 'Branch'}',
         remark: '${source['Remark'] ?? ''}',
       ),
+      fields: listScalarFields(source),
     );
   }
 
@@ -336,6 +338,7 @@ class SparkleOrderLive {
       'deliveryDate': order.details.deliveryDate,
       'branch': order.details.branch,
       'remark': order.details.remark,
+      'fields': order.fields,
       'items': [
         for (final item in order.items)
           {
@@ -376,6 +379,11 @@ class SparkleOrderLive {
         );
       }
     }
+    final storedFields = <String, String>{};
+    final rawFields = map['fields'];
+    if (rawFields is Map) {
+      rawFields.forEach((key, value) => storedFields['$key'] = '$value');
+    }
     return DemoOrder(
       id: '${map['id'] ?? ''}',
       serverId: map['serverId'] as int? ?? 0,
@@ -384,6 +392,7 @@ class SparkleOrderLive {
       gst: map['gst'] == true,
       pending: map['pending'] == true,
       items: items,
+      fields: storedFields,
       details: OrderDetails(
         orderDate: '${map['orderDate'] ?? ''}',
         deliveryDate: '${map['deliveryDate'] ?? ''}',

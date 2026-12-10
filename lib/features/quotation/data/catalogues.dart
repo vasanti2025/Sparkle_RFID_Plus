@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../../../../core/constants/app_constants.dart';
+import '../../../../core/utils/record_time.dart';
 import '../../products/data/datasources/product_local_data_source.dart';
 import '../domain/entities/quotation_summary.dart';
 import '../domain/entities/stock_item.dart';
@@ -390,7 +391,12 @@ class QuotationListIndex {
             for (final row in rows)
               if (_named(row).searchText.contains(needle)) _named(row),
           ];
-    return matched.reversed.toList();
+    matched.sort((a, b) {
+      final byDate = recordTime(b.date).compareTo(recordTime(a.date));
+      if (byDate != 0) return byDate;
+      return b.id.compareTo(a.id);
+    });
+    return matched;
   }
 
   void remember({required String number, required String customerName}) {
@@ -418,6 +424,7 @@ class QuotationListIndex {
       pieces: row.pieces,
       gross: row.gross,
       net: row.net,
+      fields: row.fields,
     );
   }
 

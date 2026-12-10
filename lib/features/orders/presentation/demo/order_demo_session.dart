@@ -1,5 +1,6 @@
 import '../../../../core/constants/app_strings.dart';
 import '../../../../core/locale/oq_text.dart';
+import '../../../../core/utils/record_time.dart';
 
 class OrderPiece {
   OrderPiece({
@@ -99,8 +100,10 @@ class DemoOrder {
     this.gst = false,
     this.dirty = false,
     this.pending = false,
+    Map<String, String>? fields,
   }) : items = items ?? [],
-       details = details ?? OrderDetails();
+       details = details ?? OrderDetails(),
+       fields = fields ?? const {};
 
   String? id;
   int serverId;
@@ -111,6 +114,7 @@ class DemoOrder {
   bool gst;
   bool dirty;
   bool pending;
+  final Map<String, String> fields;
 
   DemoOrder copy() => DemoOrder(
     id: id,
@@ -122,6 +126,7 @@ class DemoOrder {
     gst: gst,
     dirty: dirty,
     pending: pending,
+    fields: Map<String, String>.from(fields),
   );
 }
 
@@ -162,7 +167,7 @@ class OrderDemoSession {
   String to = '';
 
   List<DemoOrder> get visible {
-    return orders.where((order) {
+    final shown = orders.where((order) {
       final haystack = '${order.id} ${order.customer}'.toLowerCase();
       if (!haystack.contains(query.trim().toLowerCase())) return false;
       final date = dateField == 'deliveryDate'
@@ -172,6 +177,19 @@ class OrderDemoSession {
       if (to.isNotEmpty && date.compareTo(to) > 0) return false;
       return true;
     }).toList();
+    shown.sort((a, b) {
+      final byDate = recordTime(b.details.orderDate).compareTo(recordTime(a.details.orderDate));
+      if (byDate != 0) return byDate;
+      return _newestStamp(b).compareTo(_newestStamp(a));
+    });
+    return shown;
+  }
+
+  int _newestStamp(DemoOrder order) {
+    final id = order.id ?? '';
+    if (id.startsWith('LOCAL-')) return int.tryParse(id.substring(6)) ?? 0;
+    if (order.serverId != 0) return order.serverId.abs();
+    return int.tryParse(id) ?? 0;
   }
 
   void startNew() {

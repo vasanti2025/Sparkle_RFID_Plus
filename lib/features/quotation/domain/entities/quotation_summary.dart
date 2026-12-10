@@ -9,6 +9,7 @@ class QuotationSummary {
     this.pieces = 0,
     this.gross = '',
     this.net = '',
+    this.fields = const {},
   });
 
   final int id;
@@ -20,6 +21,7 @@ class QuotationSummary {
   final int pieces;
   final String gross;
   final String net;
+  final Map<String, String> fields;
 
   String get searchText =>
       '${number.toLowerCase()} ${customerName.toLowerCase()} ${amount.toLowerCase()} ${branch.toLowerCase()} ${date.toLowerCase()}';

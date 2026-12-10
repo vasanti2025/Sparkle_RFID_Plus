@@ -11,6 +11,7 @@ import '../../../find/presentation/pages/find_jewellery_page.dart';
 import '../../../inventory/presentation/pages/inventory_page.dart';
 import '../../../orders/presentation/orders_entry.dart';
 import '../../../products/presentation/pages/products_page.dart';
+import '../../../delivery/presentation/pages/delivery_challan_page.dart';
 import '../../../grn/presentation/pages/grn_page.dart';
 import '../../../tools/presentation/workspace_flow.dart';
 import '../../../transfers/presentation/pages/transfer_page.dart';
@@ -437,7 +438,7 @@ class _ToolGrid extends StatelessWidget {
   static const _tools = <(String, IconData)>[
     (AppStrings.orders, Icons.receipt_long_outlined),
     (AppStrings.quotations, Icons.description_outlined),
-    (AppStrings.estimations, Icons.calculate_outlined),
+    (AppStrings.deliveryChallan, Icons.local_shipping_outlined),
     (AppStrings.grn, Icons.inventory_2_outlined),
     (AppStrings.transfers, Icons.swap_horiz),
     (AppStrings.reports, Icons.show_chart),
@@ -481,6 +482,8 @@ class _ToolGrid extends StatelessWidget {
                 Text(
                   label,
                   textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: _text(
                     size: AppTypography.label,
                     weight: FontWeight.w600,
@@ -660,6 +663,10 @@ void _openTool(BuildContext context, String label) {
     case AppStrings.orders:
       Navigator.of(context).push(
         MaterialPageRoute<void>(builder: (_) => ordersScreen()),
+      );
+    case AppStrings.deliveryChallan:
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => const DeliveryChallanPage()),
       );
     case AppStrings.grn:
       Navigator.of(context).push(

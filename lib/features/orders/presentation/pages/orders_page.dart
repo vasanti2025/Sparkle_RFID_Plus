@@ -13,9 +13,14 @@ import '../../../../core/rfid/reader_power.dart';
 import '../../../../core/rfid/rfid_service.dart';
 import '../../../../core/session/app_session.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/utils/list_fields.dart';
+import '../../../../core/widgets/list_field_sheet.dart';
+import '../../../../core/widgets/skeleton_list.dart';
 import '../../../../core/theme/sheet_inset.dart';
 import '../../../../core/utils/result.dart';
 import '../../../quotation/domain/entities/customer_record.dart';
+import '../../../quotation/domain/entities/quotation_detail.dart';
+import '../../../quotation/presentation/pages/pos_quotation_page.dart';
 import '../../../quotation/presentation/quotation_output.dart';
 import '../../domain/order_math.dart';
 import '../demo/order_demo_session.dart';
@@ -52,6 +57,20 @@ class _OrdersPageState extends State<OrdersPage> {
   final _orderQuery = TextEditingController();
   final _itemQuery = TextEditingController();
   var _page = _OrderPage.list;
+  static const _fieldPref = 'order_list_card_fields';
+  static const _shownOnCard = {
+    'customername',
+    'name',
+    'orderno',
+    'ordernumber',
+    'customorderno',
+    'orderdate',
+    'branchname',
+    'branch',
+  };
+
+  var _loadingList = true;
+  Set<String> _fieldKeys = const {};
   var _capturing = false;
   Timer? _timer;
   String? _removeId;
@@ -70,7 +89,25 @@ class _OrdersPageState extends State<OrdersPage> {
     });
     _live.open(_session, () {
       if (mounted) setState(() {});
+    }).whenComplete(() {
+      if (mounted) setState(() => _loadingList = false);
     });
+    unawaited(_loadFieldKeys());
+  }
+
+  Future<void> _loadFieldKeys() async {
+    final saved = await ListFieldChoice.read(_fieldPref, const {});
+    if (!mounted) return;
+    setState(() => _fieldKeys = saved);
+  }
+
+  List<(String, String)> get _orderColumns => listFieldColumns(_session.orders.map((order) => order.fields));
+
+  Future<void> _chooseOrderFields() async {
+    final chosen = await ListFieldChoice.show(context, columns: _orderColumns, selected: _fieldKeys);
+    if (chosen == null || !mounted) return;
+    setState(() => _fieldKeys = chosen);
+    await ListFieldChoice.write(_fieldPref, chosen);
   }
 
   void _rememberTypedStock() {
@@ -123,6 +160,10 @@ class _OrdersPageState extends State<OrdersPage> {
   }
 
   void _openNew() {
+    if (Injection.settings.enablePos) {
+      unawaited(_openPosOrder());
+      return;
+    }
     _stopScan();
     _session.startNew();
     _itemQuery.clear();
@@ -130,10 +171,35 @@ class _OrdersPageState extends State<OrdersPage> {
   }
 
   void _openEdit(String id) {
+    if (Injection.settings.enablePos) {
+      final order = _session.orders.cast<DemoOrder?>().firstWhere(
+        (item) => item?.id == id,
+        orElse: () => null,
+      );
+      final detail = order == null ? null : Injection.orders.detailFor(order.serverId);
+      if (detail != null) {
+        unawaited(_openPosOrder(detail));
+        return;
+      }
+    }
     _stopScan();
     _session.startEdit(id);
     _itemQuery.clear();
     setState(() => _page = _OrderPage.editor);
+  }
+
+  Future<void> _openPosOrder([QuotationDetail? detail]) async {
+    final saved = await Navigator.of(context).push<String>(
+      MaterialPageRoute<String>(
+        builder: (_) => PosQuotationPage(detail: detail, orderMode: true),
+      ),
+    );
+    if (!mounted) return;
+    await _live.open(_session, () {
+      if (mounted) setState(() {});
+    });
+    if (!mounted || saved == null || saved.isEmpty) return;
+    _toast(saved);
   }
 
   Future<void> _toggleScan() async {
@@ -281,6 +347,12 @@ class _OrdersPageState extends State<OrdersPage> {
                 ],
               ),
             ),
+            if (!editing)
+              IconButton(
+                tooltip: tr('List fields'),
+                onPressed: AppHaptics.press(_chooseOrderFields),
+                icon: const Icon(Icons.tune, size: 20, color: _ink),
+              ),
             const LanguageButton(),
             IconButton(
               tooltip: tr(AppStrings.moreActions),
@@ -297,8 +369,16 @@ class _OrdersPageState extends State<OrdersPage> {
     );
   }
 
+  bool get _waitingForOrders {
+    if (!_loadingList) return false;
+    final rows = _session.orders;
+    if (rows.isEmpty) return true;
+    return rows.every((order) => (order.id ?? '').startsWith('DEMO-'));
+  }
+
   Widget _list() {
-    final rows = _session.visible;
+    final waiting = _waitingForOrders;
+    final rows = waiting ? const <DemoOrder>[] : _session.visible;
     final names = rows.map((order) => order.customer).toSet().toList();
     return Column(
       children: [
@@ -310,41 +390,19 @@ class _OrdersPageState extends State<OrdersPage> {
                 sliver: SliverToBoxAdapter(
                   child: Column(
                     children: [
-                      Row(
-                        children: [
-                          Text(
-                            tr(AppStrings.yourCommitments),
-                            style: _text(size: 10, weight: FontWeight.w600, color: const Color(0xFF80745B), letterSpacing: 0.5),
-                          ),
-                          const Spacer(),
-                          _tag(tr(AppStrings.demoData)),
-                        ],
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          tr(AppStrings.orders).toUpperCase(),
+                          style: _text(size: 10, weight: FontWeight.w600, color: const Color(0xFF80745B), letterSpacing: 0.5),
+                        ),
                       ),
                       const SizedBox(height: 12),
                       _search(_orderQuery, tr(AppStrings.searchOrders)),
-                      Row(
-                        children: [
-                          TextButton.icon(
-                            onPressed: AppHaptics.press(_views),
-                            icon: const Icon(Icons.expand_more, size: 16, color: Color(0xFF8B7550)),
-                            label: Text(_viewLabel, style: _text(size: 13, weight: FontWeight.w600)),
-                            style: TextButton.styleFrom(foregroundColor: _ink),
-                          ),
-                          const Spacer(),
-                          IconButton(
-                            tooltip: tr(AppStrings.filterOrders),
-                            onPressed: AppHaptics.press(_filters),
-                            style: IconButton.styleFrom(
-                              backgroundColor: const Color(0xFFF0EADC),
-                              foregroundColor: _gold,
-                              fixedSize: const Size(44, 44),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                            ),
-                            icon: const Icon(Icons.tune, size: 18),
-                          ),
-                        ],
-                      ),
-                      if (_session.view == 'sku')
+                      const SizedBox(height: 12),
+                      if (waiting)
+                        const SkeletonList(count: 4, shrinkWrap: true, padding: EdgeInsets.zero)
+                      else if (_session.view == 'sku')
                         _empty(tr(AppStrings.skuSummary), tr(AppStrings.skuSummaryBody))
                       else if (rows.isEmpty)
                         _empty(tr(AppStrings.noOrdersFound), tr(AppStrings.tryAnotherOrder))
@@ -396,12 +454,6 @@ class _OrdersPageState extends State<OrdersPage> {
     );
   }
 
-  String get _viewLabel => switch (_session.view) {
-    'customer' => tr(AppStrings.byCustomer),
-    'sku' => tr(AppStrings.bySku),
-    _ => tr(AppStrings.allOrders),
-  };
-
   Widget _customerCard(String name, List<DemoOrder> rows) {
     final group = rows.where((order) => order.customer == name).toList();
     final pieces = group.expand((order) => order.items).toList();
@@ -430,6 +482,12 @@ class _OrdersPageState extends State<OrdersPage> {
 
   Widget _orderCard(DemoOrder order) {
     final totals = OrderDemoSession.totals(order.items);
+    final extras = selectedListFields(
+      columns: _orderColumns,
+      selected: _fieldKeys,
+      values: order.fields,
+      hiddenOnCard: _shownOnCard,
+    );
     return Container(
       margin: const EdgeInsets.only(bottom: 11),
       padding: const EdgeInsets.fromLTRB(15, 8, 6, 12),
@@ -474,15 +532,18 @@ class _OrdersPageState extends State<OrdersPage> {
             children: [
               Expanded(
                 child: Text(
-                  '${totals.count} ${totals.count == 1 ? tr(AppStrings.piece) : tr(AppStrings.pieces)} · ${OrderDemoSession.grams(totals.gross)} g',
+                  '${totals.count} ${totals.count == 1 ? tr(AppStrings.piece) : tr(AppStrings.pieces)}'
+                  ' · ${tr(AppStrings.grossShort)} ${OrderDemoSession.grams(totals.gross)} g'
+                  '${totals.net == null ? '' : ' · ${tr(AppStrings.netWeight)} ${OrderDemoSession.grams(totals.net)} g'}',
                   style: _text(size: 11, color: const Color(0xFF685F4E)),
                 ),
               ),
-              const Icon(Icons.check, size: 14, color: Color(0xFF3B744E)),
-              const SizedBox(width: 4),
-              Text(tr(AppStrings.savedInDemo), style: _text(size: 11, color: const Color(0xFF685F4E))),
             ],
           ),
+          if (extras.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            ListFieldBits(fields: extras),
+          ],
         ],
       ),
     );
@@ -1626,6 +1687,7 @@ class _OrdersPageState extends State<OrdersPage> {
   }
 
   Future<void> _sync() async {
+    if (_session.orders.isEmpty) setState(() => _loadingList = true);
     await Injection.orders.syncQueued();
     final pending = await _live.syncPending(AppSession.clientCode, _session);
     if (!mounted) return;
@@ -1635,7 +1697,7 @@ class _OrdersPageState extends State<OrdersPage> {
       });
     }
     if (!mounted) return;
-    setState(() {});
+    setState(() => _loadingList = false);
     _openSheet(tr(AppStrings.syncOrders), Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
