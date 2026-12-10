@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../../../core/constants/app_constants.dart';
+import '../../../core/widgets/item_thumb.dart';
 import '../../../core/error/exceptions.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_host.dart';
@@ -318,7 +319,12 @@ class GrnApi {
     final rows = _rows(body).map((row) {
       final values = <String, String>{};
       row.forEach((key, value) {
-        if (value == null || value is Map || value is List) return;
+        if (value is List || value is Map) {
+          final image = mapImage({key: value});
+          if (image.isNotEmpty) values[key] = image;
+          return;
+        }
+        if (value == null) return;
         final text = '$value'.trim();
         if (text.isEmpty || text == 'null') return;
         values[key] = text;

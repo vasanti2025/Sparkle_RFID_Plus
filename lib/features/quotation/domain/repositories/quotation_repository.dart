@@ -35,6 +35,9 @@ abstract class QuotationRepository {
 
   List<StockItem> labeledStockMatching(String clientCode, String query);
 
+  /// Photo from labelled stock for an item code or tag. Empty when none is loaded.
+  String labeledStockImage(String clientCode, Iterable<String> codes);
+
   /// Local labelled-stock match for one scanned code. No network call.
   StockItem? stockForTag(String clientCode, String code);
 

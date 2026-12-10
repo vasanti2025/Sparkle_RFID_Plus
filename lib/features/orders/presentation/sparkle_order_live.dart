@@ -3,7 +3,9 @@ import 'dart:convert';
 import 'package:sqflite/sqflite.dart';
 
 import '../../../core/di/injection.dart';
+import '../../../core/widgets/item_thumb.dart';
 import '../../../core/utils/list_fields.dart';
+import '../../../core/utils/record_time.dart';
 import '../../../core/session/app_session.dart';
 import '../../../core/utils/result.dart';
 import '../../quotation/domain/entities/customer_record.dart';
@@ -191,25 +193,26 @@ class SparkleOrderLive {
   DemoOrder _fromRecord(OrderRecord row) {
     final source = row.source;
     final items = <OrderPiece>[];
-    final raw = source['CustomOrderItem'];
-    if (raw is List) {
-      for (final entry in raw.whereType<Map>()) {
-        items.add(_piece(Map<String, dynamic>.from(entry)));
-      }
+    final raw = _sourceList(source, const ['CustomOrderItem', 'CustomOrderItems', 'OrderItem', 'Items']);
+    for (final entry in raw.whereType<Map>()) {
+      items.add(_piece(Map<String, dynamic>.from(entry)));
     }
     return DemoOrder(
       id: row.number.isEmpty ? '${row.id}' : row.number,
       serverId: row.id,
-      customerId: int.tryParse('${source['CustomerId']}') ?? 0,
+      customerId: int.tryParse(_sourceText(source, const ['CustomerId'])) ?? 0,
       customer: row.customerName,
       items: items,
-      gst: '${source['GSTApplied'] ?? ''}'.toLowerCase() == 'true',
+      gst: _sourceText(source, const ['GSTApplied']).toLowerCase() == 'true',
       details: OrderDetails(
-        orderDate: _day('${source['OrderDate'] ?? ''}'),
-        deliveryDate: _day('${source['DeliverDate'] ?? source['DeliveryDate'] ?? ''}'),
-        branch: '${source['BranchName'] ?? 'Branch'}',
-        remark: '${source['Remark'] ?? ''}',
+        orderDate: _day(_sourceText(source, const ['OrderDate'])),
+        deliveryDate: _day(_sourceText(source, const ['DeliverDate', 'DeliveryDate'])),
+        branch: _sourceText(source, const ['BranchName']).isEmpty
+            ? 'Branch'
+            : _sourceText(source, const ['BranchName']),
+        remark: _sourceText(source, const ['Remark']),
       ),
+      image: mapImage(source),
       fields: listScalarFields(source),
     );
   }
@@ -217,13 +220,19 @@ class SparkleOrderLive {
   OrderPiece _piece(Map<String, dynamic> row) {
     final extras = <String, String>{};
     row.forEach((key, value) {
+      final token = key.toLowerCase().replaceAll(RegExp('[^a-z0-9]'), '');
+      if (value is List || value is Map) {
+        final image = mapImage({key: value});
+        if (image.isNotEmpty) extras[token] = image;
+        return;
+      }
       final text = '$value'.trim();
       if (text.isEmpty || text == 'null') return;
-      extras[key.toLowerCase().replaceAll(RegExp('[^a-z0-9]'), '')] = text;
+      extras[token] = text;
     });
-    final code = '${row['ItemCode'] ?? row['SKU'] ?? row['RFIDCode'] ?? ''}'.trim();
+    final code = (extras['itemcode'] ?? extras['sku'] ?? extras['rfidcode'] ?? extras['rfid'] ?? '').trim();
     return OrderPiece(
-      id: code.isEmpty ? '${row['RFIDCode'] ?? 'item'}' : code,
+      id: code.isEmpty ? '${row['RFIDCode'] ?? row['rfidCode'] ?? 'item'}' : code,
       name: '${row['ProductName'] ?? row['DesignName'] ?? 'Item'}',
       rfid: '${row['RFIDCode'] ?? ''}',
       grossMg: _mg('${row['GrossWt'] ?? ''}'),
@@ -260,8 +269,42 @@ class SparkleOrderLive {
 
   String _day(String value) {
     final text = value.trim();
+    if (text.isEmpty || text.toLowerCase() == 'null') return '';
     if (text.length >= 10 && text[4] == '-') return text.substring(0, 10);
+    final parsed = recordTime(text);
+    if (parsed == 0) return text;
+    final date = DateTime.fromMillisecondsSinceEpoch(parsed);
+    final month = date.month.toString().padLeft(2, '0');
+    final day = date.day.toString().padLeft(2, '0');
+    return '${date.year}-$month-$day';
+  }
+
+  String _sourceText(Map<String, dynamic> row, List<String> keys) {
+    for (final key in keys) {
+      final value = row[key];
+      final text = '${value ?? ''}'.trim();
+      if (text.isNotEmpty && text.toLowerCase() != 'null') return text;
+    }
+    final wanted = keys.map((key) => key.toLowerCase()).toSet();
+    for (final entry in row.entries) {
+      if (!wanted.contains(entry.key.toLowerCase())) continue;
+      final text = '${entry.value ?? ''}'.trim();
+      if (text.isNotEmpty && text.toLowerCase() != 'null') return text;
+    }
     return '';
+  }
+
+  List<dynamic> _sourceList(Map<String, dynamic> row, List<String> keys) {
+    for (final key in keys) {
+      final value = row[key];
+      if (value is List) return value;
+    }
+    final wanted = keys.map((key) => key.toLowerCase()).toSet();
+    for (final entry in row.entries) {
+      if (!wanted.contains(entry.key.toLowerCase())) continue;
+      if (entry.value is List) return entry.value as List;
+    }
+    return const [];
   }
 
   Future<Database> _db() async {
@@ -338,6 +381,7 @@ class SparkleOrderLive {
       'deliveryDate': order.details.deliveryDate,
       'branch': order.details.branch,
       'remark': order.details.remark,
+      'image': order.image,
       'fields': order.fields,
       'items': [
         for (final item in order.items)
@@ -392,6 +436,7 @@ class SparkleOrderLive {
       gst: map['gst'] == true,
       pending: map['pending'] == true,
       items: items,
+      image: '${map['image'] ?? ''}',
       fields: storedFields,
       details: OrderDetails(
         orderDate: '${map['orderDate'] ?? ''}',

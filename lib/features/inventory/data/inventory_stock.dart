@@ -174,11 +174,12 @@ class InventoryStock {
     if (id == null || id.isEmpty) return null;
     final gross = _grams(json, const ['GrossWt', 'grossWt', 'GrossWeight', 'grossWeight', 'TotalGwt']);
     final net = _grams(json, const ['NetWt', 'netWt', 'NetWeight', 'netWeight']);
+    final storedName = record.name?.trim() ?? '';
     final piece = InventoryPiece(
       id: id,
       category: _text(json, const ['CategoryName', 'categoryName']) ?? 'Uncategorised',
-      product: record.name ?? _text(json, const ['ProductName', 'productName']),
-      design: _text(json, const ['DesignName', 'designName']),
+      product: storedName.isNotEmpty ? storedName : _text(json, const ['ProductName', 'productName', 'ProductTitle', 'ItemName']),
+      design: _text(json, const ['DesignName', 'designName', 'Design']),
       milligrams: gross,
       rfid: record.rfid ?? _text(json, const ['RFIDCode', 'Rfid', 'rfid']),
       epc: _text(json, const ['EPC', 'epc', 'Epc']),
@@ -196,6 +197,7 @@ class InventoryStock {
       boxId: _int(json, const ['BoxId', 'boxId']),
       branchId: _int(json, const ['BranchId', 'branchId']),
       packetId: _int(json, const ['PacketId', 'packetId']),
+      image: _image(json),
     );
     _rememberLocation('counter', piece.counter, piece.counterId);
     _rememberLocation('box', piece.box, piece.boxId);
@@ -298,6 +300,30 @@ class InventoryStock {
     }
     final list = set.toList()..sort();
     return list;
+  }
+
+  String? _image(Map<String, dynamic> json) {
+    const names = {'images', 'image', 'imageurl', 'imagepath', 'productimage', 'itemimage', 'photo'};
+    Object? raw;
+    for (final entry in json.entries) {
+      final key = entry.key.toLowerCase().replaceAll(RegExp(r'[^a-z]'), '');
+      if (!names.contains(key)) continue;
+      raw = entry.value;
+      final text = raw is List ? raw.join(',') : '$raw'.trim();
+      if (text.isNotEmpty && text.toLowerCase() != 'null') break;
+      raw = null;
+    }
+    if (raw == null) return null;
+    final text = raw is List ? raw.join(',') : '$raw';
+    final link = RegExp(r'https?://[^\s"<>\],]+').firstMatch(text);
+    if (link != null) return link.group(0);
+    for (final part in text.split(RegExp(r'[,|]'))) {
+      final value = part.trim();
+      if (value.isEmpty || value.toLowerCase() == 'null' || value.startsWith('[')) continue;
+      if (value.length > 500) continue;
+      return value;
+    }
+    return null;
   }
 
   String? _text(Map<String, dynamic> json, List<String> keys) {

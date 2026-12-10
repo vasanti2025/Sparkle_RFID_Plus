@@ -64,8 +64,8 @@ class OrderRemoteDataSource {
     final net = _text(row, const ['TotalNetAmount']);
     final total = _text(row, const ['TotalAmount']);
     return OrderRecord(
-      id: _int(row['CustomOrderId'] ?? row['Id']),
-      number: _text(row, const ['OrderNo', 'OrderNumber']),
+      id: _positiveId(row, const ['CustomOrderId', 'OrderId', 'Id']),
+      number: _text(row, const ['OrderNo', 'OrderNumber', 'CustomOrderNo', 'InvoiceNo']),
       customerName: _customerName(row),
       amount: net.isNotEmpty ? net : total,
       source: row,
@@ -499,7 +499,22 @@ class OrderRemoteDataSource {
       if (text.isEmpty || text.toLowerCase() == 'null') continue;
       return text;
     }
+    final wanted = keys.map((key) => key.toLowerCase()).toSet();
+    for (final entry in row.entries) {
+      if (!wanted.contains(entry.key.toLowerCase())) continue;
+      final text = '${entry.value ?? ''}'.trim();
+      if (text.isEmpty || text.toLowerCase() == 'null') continue;
+      return text;
+    }
     return '';
+  }
+
+  int _positiveId(Map<String, dynamic> row, List<String> keys) {
+    for (final key in keys) {
+      final id = _int(_text(row, [key]));
+      if (id != 0) return id;
+    }
+    return 0;
   }
 
   String _clean(String value) {

@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../../../../core/constants/app_constants.dart';
+import '../../../../core/widgets/item_thumb.dart';
 import '../../../../core/utils/record_time.dart';
 import '../../products/data/datasources/product_local_data_source.dart';
 import '../domain/entities/quotation_summary.dart';
@@ -164,6 +165,7 @@ class LabeledStockIndex {
     final rfid = text(const ['RFIDCode', 'RfidCode', 'RFID']);
     final epc = text(const ['EPC', 'Epc']);
     if (itemCode.isEmpty && rfid.isEmpty && epc.isEmpty) return null;
+    final image = mapImage(payload);
     return StockItem(
       itemCode: itemCode.isEmpty ? rfid : itemCode,
       name: name.isEmpty ? itemCode : name,
@@ -176,6 +178,7 @@ class LabeledStockIndex {
         'tidnumber': text(const ['TIDNumber', 'TidNumber']),
         'rfidcode': rfid,
         'categoryname': text(const ['CategoryName']),
+        if (image.isNotEmpty) 'images': image,
       },
     );
   }
@@ -410,6 +413,11 @@ class QuotationListIndex {
     rows = [for (final row in rows) if (row.id != id) row];
   }
 
+  String _quotationKey(QuotationSummary row) {
+    if (row.id != 0) return 'id:${row.id}';
+    return 'no:${row.number}';
+  }
+
   QuotationSummary _named(QuotationSummary row) {
     if (row.customerName.trim().isNotEmpty) return row;
     final remembered = _names[row.number.trim()];
@@ -425,6 +433,9 @@ class QuotationListIndex {
       gross: row.gross,
       net: row.net,
       fields: row.fields,
+      image: row.image,
+      productName: row.productName,
+      codes: row.codes,
     );
   }
 
@@ -469,7 +480,7 @@ class QuotationListIndex {
       return;
     }
 
-    final seen = rows.map((row) => row.id).toSet();
+    final seen = rows.map(_quotationKey).toSet();
     var page = 2;
     while (clientCode == code && page <= 80) {
       final next = await _remote.quotationPage(
@@ -480,7 +491,7 @@ class QuotationListIndex {
       if (next.isEmpty) break;
       final added = <QuotationSummary>[];
       for (final row in next) {
-        if (seen.add(row.id)) added.add(row);
+        if (seen.add(_quotationKey(row))) added.add(row);
       }
       if (added.isNotEmpty) {
         rows = [...rows, ...added].map(_named).toList();

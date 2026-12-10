@@ -14,6 +14,7 @@ import '../../../../core/rfid/tray_connect_sheet.dart';
 import '../../../../core/session/app_session.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/list_fields.dart';
+import '../../../../core/widgets/item_thumb.dart';
 import '../../../../core/widgets/list_field_sheet.dart';
 import '../../../../core/widgets/skeleton_list.dart';
 import '../../../../core/theme/sheet_inset.dart';
@@ -121,12 +122,14 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
       _listQuery.addListener(() {
         if (mounted && _screen == _QuoteScreen.list) _showQuotations();
       });
-      _loadQuotations();
+      _loadQuotations(refresh: true);
       unawaited(_loadFieldKeys());
     }
     _loadCustomers();
     if (_clientCode.isNotEmpty) {
-      unawaited(Injection.quotations.warmLabeledStock(_clientCode, () {}));
+      unawaited(Injection.quotations.warmLabeledStock(_clientCode, () {
+        if (mounted) setState(() {});
+      }));
     }
   }
 
@@ -741,6 +744,20 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: ItemThumb(
+                  name: row.productName.trim().isEmpty ? customer : row.productName,
+                  image: preferImage(
+                    row.image,
+                    Injection.quotations.labeledStockImage(
+                      _clientCode,
+                      [...row.codes, ...stockLookupCodes([row.fields])],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
               Expanded(
                 child: InkWell(
                   onTap: AppHaptics.press(() => _openExisting(row)),

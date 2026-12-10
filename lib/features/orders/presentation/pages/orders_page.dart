@@ -14,6 +14,7 @@ import '../../../../core/rfid/rfid_service.dart';
 import '../../../../core/session/app_session.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/list_fields.dart';
+import '../../../../core/widgets/item_thumb.dart';
 import '../../../../core/widgets/list_field_sheet.dart';
 import '../../../../core/widgets/skeleton_list.dart';
 import '../../../../core/theme/sheet_inset.dart';
@@ -93,6 +94,11 @@ class _OrdersPageState extends State<OrdersPage> {
       if (mounted) setState(() => _loadingList = false);
     });
     unawaited(_loadFieldKeys());
+    if (AppSession.clientCode.isNotEmpty) {
+      unawaited(Injection.quotations.warmLabeledStock(AppSession.clientCode, () {
+        if (mounted) setState(() {});
+      }));
+    }
   }
 
   Future<void> _loadFieldKeys() async {
@@ -501,6 +507,11 @@ class _OrdersPageState extends State<OrdersPage> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: ItemThumb(name: _orderLeadName(order), image: _orderLeadImage(order)),
+              ),
+              const SizedBox(width: 10),
               Expanded(
                 child: InkWell(
                   onTap: AppHaptics.press(() => _openEdit(order.id!)),
@@ -546,6 +557,32 @@ class _OrdersPageState extends State<OrdersPage> {
           ],
         ],
       ),
+    );
+  }
+
+  String _orderLeadName(DemoOrder order) {
+    for (final item in order.items) {
+      final name = item.name.trim();
+      if (name.isNotEmpty && name.toLowerCase() != 'item') return name;
+    }
+    return order.customer.trim();
+  }
+
+  String _orderLeadImage(DemoOrder order) {
+    for (final item in order.items) {
+      final image = namedImage(item.extras);
+      if (image.isNotEmpty) return image;
+    }
+    final codes = <String>[
+      for (final item in order.items) ...[item.id, item.rfid],
+      ...stockLookupCodes([
+        for (final item in order.items) item.extras,
+        order.fields,
+      ]),
+    ];
+    return preferImage(
+      preferImage(order.image, namedImage(order.fields)),
+      Injection.quotations.labeledStockImage(AppSession.clientCode, codes),
     );
   }
 

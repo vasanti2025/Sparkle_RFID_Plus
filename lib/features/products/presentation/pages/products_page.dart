@@ -10,6 +10,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../../core/constants/app_strings.dart';
+import '../../../../core/network/api_host.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/locale/feature_strings.dart';
 import '../../../../core/rfid/rfid_service.dart';
@@ -1024,10 +1025,12 @@ class _ProductsPageState extends State<ProductsPage> {
   }
 
   Widget _photoImage(String path, BoxFit fit) {
-    if (path.startsWith('http')) {
-      return Image.network(path, fit: fit);
+    final resolved = _picturePath(path);
+    if (resolved.isEmpty) return const SizedBox.shrink();
+    if (resolved.startsWith('http')) {
+      return Image.network(resolved, fit: fit);
     }
-    return Image.file(File(path), fit: fit);
+    return Image.file(File(resolved), fit: fit);
   }
 
   Widget _productPhoto() {
@@ -1703,7 +1706,7 @@ class _ProductsPageState extends State<ProductsPage> {
         onTap: () => _detail(item),
         child: Row(
           children: [
-            _thumb(item.name),
+            _thumb(item.name, image: item.imagePath),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -3434,20 +3437,46 @@ class _ProductsPageState extends State<ProductsPage> {
     );
   }
 
-  Widget _thumb(String name) {
-    return Container(
-      width: 44,
-      height: 44,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
+  Widget _thumb(String name, {String image = ''}) {
+    final letter = Text(
+      name.isEmpty ? '?' : name.characters.first,
+      style: _text(size: 16, weight: FontWeight.w700, color: _gold),
+    );
+    final path = _picturePath(image);
+    Widget picture = letter;
+    if (path.startsWith('http')) {
+      picture = Image.network(path, fit: BoxFit.cover, width: 44, height: 44, errorBuilder: (_, _, _) => letter);
+    } else if (path.isNotEmpty) {
+      picture = Image.file(File(path), fit: BoxFit.cover, width: 44, height: 44, errorBuilder: (_, _, _) => letter);
+    }
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        width: 44,
+        height: 44,
+        alignment: Alignment.center,
         color: AppColors.chipSurface,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Text(
-        name.isEmpty ? '?' : name.characters.first,
-        style: _text(size: 16, weight: FontWeight.w700, color: _gold),
+        child: picture,
       ),
     );
+  }
+
+  String _picturePath(String raw) {
+    var path = raw.trim();
+    if (path.isEmpty || path.toLowerCase() == 'null') return '';
+    final link = RegExp(r'https?://[^\s"<>\],]+').firstMatch(path);
+    if (link != null) return link.group(0)!;
+    path = path.split(RegExp(r'[,|]')).map((part) => part.trim()).firstWhere(
+      (part) => part.isNotEmpty && part.toLowerCase() != 'null',
+      orElse: () => '',
+    );
+    if (path.isEmpty) return '';
+    if (path.startsWith('http://') || path.startsWith('https://') || path.startsWith('file://')) return path;
+    if (RegExp(r'^[A-Za-z]:[\\/]').hasMatch(path) || path.startsWith('/storage/') || path.startsWith('/data/')) return path;
+    final base = ApiHost.base.replaceAll(RegExp(r'/+$'), '');
+    if (base.isEmpty) return path;
+    if (path.startsWith('/')) return '$base$path';
+    return '$base/$path';
   }
 
   Widget _tag(String label) {
