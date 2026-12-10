@@ -749,6 +749,7 @@ class _ProductsPageState extends State<ProductsPage> {
       exceptId: editing?.id ?? '',
       exceptEpc: editing?.epc ?? '',
       exceptRfid: editing?.rfid ?? '',
+      requireItemCode: editing != null,
     );
     if (errors.isNotEmpty) {
       setState(() => _error = errors.join('\n'));
@@ -776,7 +777,7 @@ class _ProductsPageState extends State<ProductsPage> {
       await _updateProduct(editing);
       return;
     }
-    final errors = _session.validateSingle(_draft);
+    final errors = _session.validateSingle(_draft, requireItemCode: false);
     if (errors.isNotEmpty) {
       setState(() => _error = errors.join('\n'));
       return;
@@ -1804,14 +1805,17 @@ class _ProductsPageState extends State<ProductsPage> {
                 ],
               ),
               const SizedBox(height: 12),
-              _field(AppStrings.itemCodeRequired, _fields['id']!, hint: AppStrings.itemCodeExample),
-              const SizedBox(height: 8),
+              if (_editing != null) ...[
+                _field(AppStrings.itemCodeRequired, _fields['id']!, hint: AppStrings.itemCodeExample),
+                const SizedBox(height: 8),
+              ],
               _classDropdowns(
                 category: draft.category,
                 name: draft.name,
                 design: draft.design,
                 purity: draft.purity,
                 showPurity: true,
+                whiteFill: true,
                 onChanged: (key, value) => setState(() {
                   _session.dirty = true;
                   switch (key) {
@@ -2245,7 +2249,7 @@ class _ProductsPageState extends State<ProductsPage> {
                 ),
               ],
               const SizedBox(height: 12),
-              for (final option in ProductDemoSession.methods)
+              for (final option in ProductDemoSession.methods.where((option) => option.id != 'upload'))
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
                   child: _card(
@@ -2623,7 +2627,11 @@ class _ProductsPageState extends State<ProductsPage> {
             return epc.isEmpty ? '${row.id} · $rfid' : '${row.id} · $rfid · $epc';
           }).toList()
         : [
-            '${_draft.id} · ${_draft.rfid.isEmpty ? AppStrings.noRfidCode : _draft.rfid}',
+            () {
+              final code = _draft.id.trim();
+              final tag = _draft.rfid.isEmpty ? AppStrings.noRfidCode : _draft.rfid;
+              return code.isEmpty ? tag : '$code · $tag';
+            }(),
           ];
     final missingTag = bulk
         ? _session.bulkRows.any((row) => row.rfid.isEmpty && row.epc.isEmpty)
@@ -2947,6 +2955,7 @@ class _ProductsPageState extends State<ProductsPage> {
     required String design,
     String purity = '',
     bool showPurity = false,
+    bool whiteFill = false,
     required void Function(String key, String value) onChanged,
   }) {
     return Column(
@@ -2957,6 +2966,7 @@ class _ProductsPageState extends State<ProductsPage> {
           _withValue(_session.masters['category']!, category),
           true,
           (value) => onChanged('category', value),
+          whiteFill: whiteFill,
           addLabel: AppStrings.addNewCategory,
           onAdd: () => _addMasterValue(
             'category',
@@ -2972,6 +2982,7 @@ class _ProductsPageState extends State<ProductsPage> {
           _withValue(_session.masters['name']!, name),
           category.isNotEmpty,
           (value) => onChanged('name', value),
+          whiteFill: whiteFill,
           addLabel: AppStrings.addNewProduct,
           onAdd: category.isEmpty
               ? null
@@ -2989,6 +3000,7 @@ class _ProductsPageState extends State<ProductsPage> {
           _withValue(_session.masters['design']!, design),
           name.isNotEmpty,
           (value) => onChanged('design', value),
+          whiteFill: whiteFill,
           addLabel: AppStrings.addNewDesign,
           onAdd: name.isEmpty
               ? null
@@ -3007,6 +3019,7 @@ class _ProductsPageState extends State<ProductsPage> {
             _withValue(_session.masters['purity']!, purity),
             design.isNotEmpty,
             (value) => onChanged('purity', value),
+            whiteFill: whiteFill,
             addLabel: AppStrings.addNewPurity,
             onAdd: design.isEmpty
                 ? null
@@ -3051,6 +3064,7 @@ class _ProductsPageState extends State<ProductsPage> {
     ValueChanged<String> onChanged, {
     VoidCallback? onAdd,
     String? addLabel,
+    bool whiteFill = false,
   }) {
     final unique = <String>[];
     for (final option in options) {
@@ -3060,7 +3074,7 @@ class _ProductsPageState extends State<ProductsPage> {
     final field = InputDecorator(
       decoration: _input.copyWith(
         labelText: label,
-        fillColor: enabled ? AppColors.white : const Color(0xFFEEEAE2),
+        fillColor: enabled || whiteFill ? AppColors.white : const Color(0xFFEEEAE2),
         enabled: enabled,
         suffixIcon: Icon(Icons.expand_more, color: enabled ? _ink : AppColors.muted),
       ),
