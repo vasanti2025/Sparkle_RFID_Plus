@@ -51,6 +51,31 @@ class InvoiceApi {
     return urd ? [for (final row in rows) _urdListRow(row)] : rows;
   }
 
+  /// One page of invoices for the dashboard. BranchId 0 means all branches.
+  /// Pages stay small so the full invoice payload does not hit the request timeout.
+  Future<List<Map<String, dynamic>>> dashboard({
+    int pageNumber = 1,
+    int pageSize = 20,
+  }) async {
+    if (AppSession.token.isEmpty) {
+      throw const ServerException('Sign in to load invoices');
+    }
+    final body = await _client.post(
+      AppConstants.getAllInvoice,
+      {
+        'ClientCode': AppSession.clientCode,
+        'BranchId': 0,
+        'PageNumber': pageNumber,
+        'PageSize': pageSize,
+      },
+      timeout: const Duration(seconds: 60),
+    );
+    if (body is Map && body['StatusType'] == false) {
+      throw ServerException('${body['Message'] ?? 'Invoices could not be loaded'}');
+    }
+    return invoiceListRows(body);
+  }
+
   Future<List<String>> invoiceTypes() async {
     final types = <String>{'URD Invoices'};
     try {
