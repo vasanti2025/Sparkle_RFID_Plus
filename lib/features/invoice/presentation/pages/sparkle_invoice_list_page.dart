@@ -1,8 +1,4 @@
-import 'dart:typed_data';
-
 import 'package:flutter/material.dart';
-import 'package:pdf/pdf.dart';
-import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
 import '../../../../core/di/injection.dart';
@@ -19,6 +15,8 @@ import '../../domain/invoice_form.dart';
 import '../../domain/invoice_tax.dart';
 import '../../invoice_models.dart';
 import '../invoice_fields.dart';
+import '../invoice_print.dart';
+import 'invoice_dashboard_page.dart';
 import 'sparkle_invoice_detail_page.dart';
 import 'sparkle_invoice_form_page.dart';
 
@@ -276,6 +274,13 @@ class _SparkleInvoiceListPageState extends State<SparkleInvoiceListPage> {
         elevation: 0,
         title: const Text('Invoices', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18)),
         actions: [
+          IconButton(
+            tooltip: 'Dashboard',
+            onPressed: AppHaptics.press(() {
+              Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const InvoiceDashboardPage()));
+            }),
+            icon: const Icon(Icons.dashboard_outlined),
+          ),
           if (_showAction('create'))
             Padding(
               padding: const EdgeInsets.only(right: 12),
@@ -507,7 +512,7 @@ class _SparkleInvoiceListPageState extends State<SparkleInvoiceListPage> {
     setState(() => _printingId = id);
     try {
       final form = await _api.byId(id);
-      final bytes = await _invoicePdf(form);
+      final bytes = await invoiceListPdf(form);
       final safe = (form.invoiceNumber.isEmpty ? 'invoice-$id' : form.invoiceNumber).replaceAll(RegExp(r'[^\w.-]+'), '-');
       await Printing.sharePdf(bytes: bytes, filename: '$safe.pdf');
       if (mounted) AppHaptics.success();
@@ -627,59 +632,6 @@ String _person(Object? raw) {
   final name = [bit(raw['FirstName']), bit(raw['MiddleName']), bit(raw['LastName'])].where((part) => part.isNotEmpty).join(' ');
   if (name.isNotEmpty) return name;
   return bit(raw['Name'] ?? raw['CustomerName'] ?? raw['FirmName']);
-}
-
-Future<Uint8List> _invoicePdf(InvoiceForm form) async {
-  final document = pw.Document();
-  document.addPage(
-    pw.MultiPage(
-      pageFormat: PdfPageFormat.a4,
-      margin: const pw.EdgeInsets.fromLTRB(28, 28, 28, 28),
-      build: (context) => [
-        pw.Text('Tax Invoice', style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold)),
-        pw.SizedBox(height: 8),
-        pw.Text('Voucher No : ${form.invoiceNumber.isEmpty ? '-' : form.invoiceNumber}'),
-        pw.Text('Invoice Date : ${formatInvoiceDate(form.invoiceDate)}'),
-        pw.Text('Customer : ${form.customerName.isEmpty ? '-' : form.customerName}'),
-        if (form.mobile.isNotEmpty) pw.Text('Mobile : ${form.mobile}'),
-        pw.Text('Branch : ${form.branchName.isEmpty ? '-' : form.branchName}'),
-        pw.SizedBox(height: 14),
-        pw.TableHelper.fromTextArray(
-          headers: const ['Item', 'Gross Wt', 'Net Wt', 'Amount'],
-          data: form.skus.isEmpty
-              ? const [
-                  ['-', '-', '-', '-'],
-                ]
-              : [
-                  for (final sku in form.skus)
-                    [
-                      sku.itemCode.isEmpty ? (sku.oldGoldPurchase ? 'URD' : '-') : sku.itemCode,
-                      grams(sku.grossWt),
-                      grams(sku.netWt),
-                      money(sku.oldGoldPurchase ? sku.amount : sku.totalItemAmount),
-                    ],
-                ],
-          headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 10),
-          cellStyle: const pw.TextStyle(fontSize: 10),
-        ),
-        pw.SizedBox(height: 12),
-        pw.Align(
-          alignment: pw.Alignment.centerRight,
-          child: pw.Column(
-            crossAxisAlignment: pw.CrossAxisAlignment.end,
-            children: [
-              pw.Text('Invoice Amount : ${money(form.totals.totalTaxableAmount)}'),
-              pw.Text('Tax : ${money(form.totals.totalGst)}'),
-              pw.Text('Bill Amount : ${money(form.totals.totalBillAmount)}', style: pw.TextStyle(fontWeight: pw.FontWeight.bold)),
-              pw.Text('Paid : ${money(form.totals.totalPaidAmount)}'),
-              pw.Text('Balance : ${money(form.totals.totalBalanceAmount)}'),
-            ],
-          ),
-        ),
-      ],
-    ),
-  );
-  return document.save();
 }
 
 class _CardEntrance extends StatefulWidget {

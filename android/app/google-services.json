@@ -1,0 +1,67 @@
+{
+  "project_info": {
+    "project_number": "473397877235",
+    "project_id": "sparklerfid",
+    "storage_bucket": "sparklerfid.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:473397877235:android:a87f36871a8db599605a86",
+        "android_client_info": {
+          "package_name": "com.loyal.sparklepos"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDFCNgI0k8oRB6T_gWUMbflmR1L02jfrEg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:473397877235:android:1a8bbcd8b9d350cf605a86",
+        "android_client_info": {
+          "package_name": "com.loyalstring.rfid"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDFCNgI0k8oRB6T_gWUMbflmR1L02jfrEg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:473397877235:android:e6ea8c51fd244ca3605a86",
+        "android_client_info": {
+          "package_name": "com.loyalstring.sparkle_rfid_plus"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDFCNgI0k8oRB6T_gWUMbflmR1L02jfrEg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

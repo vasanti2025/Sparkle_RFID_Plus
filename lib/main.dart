@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import 'app.dart';
 import 'core/di/injection.dart';
+import 'core/notifications/fcm_service.dart';
 import 'core/locale/app_language.dart';
 import 'core/network/api_client.dart';
 import 'core/session/session_expiry.dart';
@@ -20,6 +21,11 @@ Future<void> main() async {
     androidTv ? const [DeviceOrientation.landscapeLeft] : const [DeviceOrientation.portraitUp],
   );
   await Injection.init();
+  try {
+    await FcmService.start();
+  } catch (error) {
+    debugPrint('FCM did not start: $error');
+  }
   ApiClient.onUnauthorized = SessionExpiry.onUnauthorized;
   unawaited(LocationSyncService.initializeIfEnabled());
   OrderSync.start();
