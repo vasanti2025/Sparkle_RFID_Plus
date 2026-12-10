@@ -13,6 +13,8 @@ import '../../../../core/rfid/rfid_service.dart';
 import '../../../../core/rfid/tray_connect_sheet.dart';
 import '../../../../core/session/app_session.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/utils/list_fields.dart';
+import '../../../../core/widgets/list_field_sheet.dart';
 import '../../../../core/widgets/skeleton_list.dart';
 import '../../../../core/theme/sheet_inset.dart';
 import '../../../../core/utils/result.dart';
@@ -24,6 +26,7 @@ import '../../domain/entities/stock_item.dart';
 import '../quotation_output.dart';
 import '../widgets/stock_picker_sheet.dart';
 import 'add_customer_page.dart';
+import 'pos_quotation_page.dart';
 import '../../../../core/theme/app_haptics.dart';
 
 enum _QuoteScreen { list, editor }
@@ -76,6 +79,30 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
   var _waitingList = true;
   String? _listError;
   List<QuotationSummary> _quotations = const [];
+  static const _fieldPref = 'quotation_list_card_fields';
+  static const _shownOnCard = {
+    'customername',
+    'quotationno',
+    'quotationnumber',
+    'quotationdate',
+    'date',
+    'createdon',
+    'branchname',
+    'branch',
+    'totalnetamount',
+    'totalamount',
+    'grosswt',
+    'grossweight',
+    'totalgrosswt',
+    'netwt',
+    'netweight',
+    'totalnetwt',
+    'qty',
+    'pieces',
+    'totalpieces',
+    'quotationcount',
+  };
+  Set<String> _fieldKeys = const {};
 
   String get _clientCode => AppSession.clientCode;
 
@@ -95,6 +122,7 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
         if (mounted && _screen == _QuoteScreen.list) _showQuotations();
       });
       _loadQuotations();
+      unawaited(_loadFieldKeys());
     }
     _loadCustomers();
     if (_clientCode.isNotEmpty) {
@@ -113,6 +141,21 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
     _reference.dispose();
     _notes.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadFieldKeys() async {
+    final saved = await ListFieldChoice.read(_fieldPref, const {});
+    if (!mounted) return;
+    setState(() => _fieldKeys = saved);
+  }
+
+  List<(String, String)> get _quoteColumns => listFieldColumns(_quotations.map((row) => row.fields));
+
+  Future<void> _chooseQuoteFields() async {
+    final chosen = await ListFieldChoice.show(context, columns: _quoteColumns, selected: _fieldKeys);
+    if (chosen == null || !mounted) return;
+    setState(() => _fieldKeys = chosen);
+    await ListFieldChoice.write(_fieldPref, chosen);
   }
 
   void _applyDetail(QuotationDetail detail) {
@@ -189,10 +232,23 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
   }
 
   void _openNew() {
+    if (Injection.settings.enablePos) {
+      unawaited(_openPosForm());
+      return;
+    }
     _disarmTrigger();
     _clearDraft();
     _armTrigger();
     setState(() => _screen = _QuoteScreen.editor);
+  }
+
+  Future<void> _openPosForm({QuotationDetail? detail}) async {
+    final saved = await Navigator.of(context).push<String>(
+      MaterialPageRoute<String>(builder: (_) => PosQuotationPage(detail: detail)),
+    );
+    if (!mounted) return;
+    _loadQuotations(refresh: true);
+    if (saved != null && saved.isNotEmpty) _toast(saved);
   }
 
   Future<void> _openExisting(QuotationSummary row) async {
@@ -204,6 +260,29 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
     );
     if (!mounted) return;
     setState(() => _opening = false);
+    if (Injection.settings.enablePos) {
+      if (result case Success(:final data)) {
+        final detail = data.customer.name.trim().isNotEmpty
+            ? data
+            : QuotationDetail(
+                id: data.id,
+                number: data.number,
+                customer: CustomerRecord(
+                  id: data.customer.id,
+                  name: row.customerName,
+                  mobile: data.customer.mobile,
+                  email: data.customer.email,
+                ),
+                items: data.items,
+                gstApplied: data.gstApplied,
+                source: data.source,
+              );
+        await _openPosForm(detail: detail);
+      } else if (result case Error(:final failure)) {
+        _toast(failure.message);
+      }
+      return;
+    }
     switch (result) {
       case Success(:final data):
         final detail = data.customer.name.trim().isNotEmpty
@@ -494,6 +573,12 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
                 ],
               ),
             ),
+            if (_screen == _QuoteScreen.list)
+              IconButton(
+                tooltip: tr('List fields'),
+                onPressed: AppHaptics.press(_chooseQuoteFields),
+                icon: const Icon(Icons.tune, size: 20, color: _ink),
+              ),
             const LanguageButton(),
             if (_screen == _QuoteScreen.editor && !Injection.settings.enablePos) ...[
               const SizedBox(width: 4),
@@ -637,6 +722,12 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
     final gross = _weight(row.gross);
     final net = _weight(row.net);
     final amount = row.amount.trim();
+    final extras = selectedListFields(
+      columns: _quoteColumns,
+      selected: _fieldKeys,
+      values: row.fields,
+      hiddenOnCard: _shownOnCard,
+    );
     return Container(
       margin: const EdgeInsets.only(bottom: 11),
       padding: const EdgeInsets.fromLTRB(15, 8, 6, 12),
@@ -691,6 +782,10 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
                 Text(amount, style: _qText(size: 11, weight: FontWeight.w600, color: const Color(0xFF685F4E))),
             ],
           ),
+          if (extras.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            ListFieldBits(fields: extras),
+          ],
         ],
       ),
     );

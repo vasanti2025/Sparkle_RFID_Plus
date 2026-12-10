@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 
 import '../../data/delivery_challan_api.dart';
 import '../../data/page_layout.dart';
-import '../challan_theme.dart';
 import 'delivery_challan_form_page.dart';
+import '../../../../core/locale/oq_text.dart';
 import '../../../../core/theme/app_haptics.dart';
+import '../../../../core/utils/list_fields.dart';
+import '../../../../core/utils/record_time.dart';
+import '../../../../core/widgets/list_field_sheet.dart';
 import '../../../../core/widgets/skeleton_list.dart';
 
 class DeliveryChallanPage extends StatefulWidget {
@@ -18,8 +21,22 @@ class _DeliveryChallanPageState extends State<DeliveryChallanPage> {
   final _search = TextEditingController();
   var _loading = true;
   String? _error;
+  static const _fieldPref = 'delivery_challan_list_fields';
+  static const _shownOnCard = {
+    'customername',
+    'customer',
+    'challanno',
+    'challannumber',
+    'deliverychallanno',
+    'date',
+    'challandate',
+    'deliverydate',
+  };
+
   List<ChallanRecord> _rows = const [];
   List<PageControl> _listColumns = const [];
+  Set<String> _fieldKeys = const {};
+  var _fieldsReady = false;
 
   @override
   void initState() {
@@ -46,6 +63,19 @@ class _DeliveryChallanPageState extends State<DeliveryChallanPage> {
           for (final control in module.controls)
             if (control.place == 'list' && !control.hidden) control,
       ]..sort((a, b) => a.priority.compareTo(b.priority));
+      if (!_fieldsReady) {
+        final defaults = {
+          for (final column in columns)
+            if (!_isActionColumn(column)) column.key,
+        };
+        _fieldKeys = await ListFieldChoice.read(_fieldPref, defaults);
+        _fieldsReady = true;
+      }
+      rows.sort((a, b) {
+        final byDate = recordTime(b.date).compareTo(recordTime(a.date));
+        if (byDate != 0) return byDate;
+        return b.id.compareTo(a.id);
+      });
       if (!mounted) return;
       setState(() {
         _rows = rows;
@@ -93,217 +123,190 @@ class _DeliveryChallanPageState extends State<DeliveryChallanPage> {
   Widget build(BuildContext context) {
     final rows = _shown;
     return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: AppBar(
-        elevation: 0,
-        backgroundColor: challanHeader,
-        foregroundColor: Colors.white,
-        title: const Text(
-          'Delivery Challan List',
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
-        ),
-        actions: [
-          IconButton(onPressed: AppHaptics.press(() => _openForm()), icon: const Icon(Icons.add)),
-          IconButton(onPressed: AppHaptics.press(_load), icon: const Icon(Icons.refresh)),
-        ],
-      ),
-      body: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
-            child: TextField(
-              controller: _search,
-              onChanged: (_) => setState(() {}),
-              decoration: InputDecoration(
-                hintText: 'Search Challan No or Customer Name...',
-                prefixIcon: const Icon(Icons.search, size: 20),
-                isDense: true,
-                filled: true,
-                fillColor: Colors.white,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+      backgroundColor: const Color(0xFFFAF9F7),
+      body: SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 6, 8, 6),
+              child: Row(
+                children: [
+                  IconButton(
+                    onPressed: AppHaptics.press(() => Navigator.of(context).maybePop()),
+                    icon: const Icon(Icons.arrow_back, size: 21, color: Color(0xFF20201E)),
+                  ),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Delivery challan',
+                          style: TextStyle(fontSize: 21, fontWeight: FontWeight.w600, color: Color(0xFF20201E), letterSpacing: -0.7),
+                        ),
+                        SizedBox(height: 4),
+                        Text('All challans', style: TextStyle(fontSize: 10, color: Color(0xFF787166))),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: tr('List fields'),
+                    onPressed: AppHaptics.press(_chooseFields),
+                    icon: const Icon(Icons.tune, size: 20, color: Color(0xFF20201E)),
+                  ),
+                  IconButton(onPressed: AppHaptics.press(_load), icon: const Icon(Icons.refresh, size: 20, color: Color(0xFF20201E))),
+                ],
               ),
             ),
-          ),
-          const Divider(height: 1),
-          if (_loading && rows.isNotEmpty) const LinearProgressIndicator(minHeight: 2, color: Color(0xFF5231A7)),
-          Expanded(
-            child: _error != null && rows.isEmpty
-                ? _center(_error!, onRetry: _load)
-                : rows.isEmpty
-                ? (_loading ? const SkeletonList() : _center('No challans found'))
-                : ListView.builder(
-                    itemCount: rows.length + 1,
-                    itemBuilder: (context, index) {
-                      if (index == 0) return _ListHeader(_listColumns);
-                      final row = rows[index - 1];
-                      return _ListLine(
-                        serial: index,
-                        columns: _listColumns,
-                        row: row,
-                        onEdit: () => _openForm(row: row),
-                        onPrint: () {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('Print challan ${row.number}')),
-                          );
-                        },
-                      );
-                    },
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                children: [
+                  TextField(
+                    controller: _search,
+                    onChanged: (_) => setState(() {}),
+                    decoration: InputDecoration(
+                      hintText: 'Search challan or customer',
+                      prefixIcon: const Icon(Icons.search, size: 18),
+                      filled: true,
+                      fillColor: Colors.white,
+                      isDense: true,
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
                   ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ListHeader extends StatelessWidget {
-  const _ListHeader(this.columns);
-
-  final List<PageControl> columns;
-
-  @override
-  Widget build(BuildContext context) {
-    return ColoredBox(
-      color: challanHeader,
-      child: SizedBox(
-        height: 36,
-        child: Row(
-          children: [
-            for (final column in columns) _HeadCell(column.label, flex: _listFlex(column)),
+                  const SizedBox(height: 12),
+                  if (_error != null && rows.isEmpty)
+                    _center(_error!, onRetry: _load)
+                  else if (_loading && rows.isEmpty)
+                    const SkeletonList(count: 4, shrinkWrap: true, padding: EdgeInsets.zero)
+                  else if (rows.isEmpty)
+                    _center('No challans found')
+                  else
+                    for (final row in rows) _card(row),
+                ],
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                border: Border(top: BorderSide(color: Color(0xFFE7E2D8))),
+              ),
+              child: FilledButton.icon(
+                onPressed: AppHaptics.press(() => _openForm()),
+                icon: const Icon(Icons.add, size: 18),
+                label: const Text('New challan'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFF20201E),
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size.fromHeight(52),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+              ),
+            ),
           ],
         ),
       ),
     );
   }
-}
 
-class _ListLine extends StatelessWidget {
-  const _ListLine({
-    required this.serial,
-    required this.columns,
-    required this.row,
-    required this.onEdit,
-    required this.onPrint,
-  });
+  Map<String, String> _values(ChallanRecord row) {
+    final values = Map<String, String>.from(row.fields);
+    for (final column in _listColumns) {
+      if (_isActionColumn(column)) continue;
+      if (listFieldValue(values, column.key).isNotEmpty) continue;
+      final name = '${column.key} ${column.label}'.toLowerCase();
+      final filled = name.contains('customer')
+          ? row.customer
+          : name.contains('date')
+          ? row.date
+          : name.contains('challan')
+          ? row.number
+          : '';
+      if (filled.isNotEmpty) values[column.key] = filled;
+    }
+    return values;
+  }
 
-  final int serial;
-  final List<PageControl> columns;
-  final ChallanRecord row;
-  final VoidCallback onEdit;
-  final VoidCallback onPrint;
+  List<(String, String)> get _challanColumns {
+    final labels = {for (final column in _listColumns) column.key: column.label};
+    return listFieldColumns(
+      [
+        for (final row in _rows) _values(row),
+        {for (final column in _listColumns) if (!_isActionColumn(column)) column.key: ''},
+      ],
+      labels: labels,
+      prefer: [for (final column in _listColumns) if (!_isActionColumn(column)) column.key],
+    );
+  }
 
-  @override
-  Widget build(BuildContext context) {
+  Future<void> _chooseFields() async {
+    final chosen = await ListFieldChoice.show(context, columns: _challanColumns, selected: _fieldKeys);
+    if (chosen == null || !mounted) return;
+    setState(() => _fieldKeys = chosen);
+    await ListFieldChoice.write(_fieldPref, chosen);
+  }
+
+  Widget _card(ChallanRecord row) {
+    final extras = selectedListFields(
+      columns: _challanColumns,
+      selected: _fieldKeys,
+      values: _values(row),
+      hiddenOnCard: _shownOnCard,
+    );
+    final customer = row.customer.isEmpty ? 'Challan' : row.customer;
+    final when = row.date.isEmpty ? row.number : '${row.number} · ${row.date}';
     return Container(
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: Color(0xFFE6E6E6))),
+      margin: const EdgeInsets.only(bottom: 11),
+      padding: const EdgeInsets.fromLTRB(15, 8, 6, 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFE2DDD1)),
       ),
-      padding: const EdgeInsets.symmetric(vertical: 8),
-      child: Row(
+      child: Column(
         children: [
-          for (final column in columns)
-            _isActionColumn(column)
-                ? Expanded(
-                    flex: _listFlex(column),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: InkWell(
+                  onTap: AppHaptics.press(() => _openForm(row: row)),
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 8, bottom: 6),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        _rowIcon(Icons.edit, onEdit),
-                        _rowIcon(Icons.print, onPrint),
+                        Text(customer, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: Color(0xFF20201E))),
+                        const SizedBox(height: 4),
+                        Text(when, style: const TextStyle(fontSize: 10, color: Color(0xFF7B7467), height: 1.7)),
                       ],
                     ),
-                  )
-                : _BodyCell(
-                    _listValue(column, row, serial),
-                    flex: _listFlex(column),
-                    align: column.key == 'customerName' ? TextAlign.left : TextAlign.center,
                   ),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Print',
+                onPressed: AppHaptics.press(() {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('Print challan ${row.number}')),
+                  );
+                }),
+                icon: const Icon(Icons.print, size: 18),
+              ),
+            ],
+          ),
+          if (extras.isNotEmpty) ...[
+            const Divider(height: 16, color: Color(0xFFEEE9DF)),
+            ListFieldBits(fields: extras),
+          ],
         ],
       ),
     );
   }
 }
 
-class _HeadCell extends StatelessWidget {
-  const _HeadCell(this.label, {required this.flex});
-
-  final String label;
-  final int flex;
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      flex: flex,
-      child: Text(
-        label,
-        textAlign: TextAlign.center,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700),
-      ),
-    );
-  }
-}
-
-class _BodyCell extends StatelessWidget {
-  const _BodyCell(this.label, {required this.flex, this.align = TextAlign.center});
-
-  final String label;
-  final int flex;
-  final TextAlign align;
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      flex: flex,
-      child: Text(
-        label.isEmpty ? '—' : label,
-        textAlign: align,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontSize: 12, color: challanInk),
-      ),
-    );
-  }
-}
-
-int _listFlex(PageControl column) {
-  if (column.key == 'serial') return 2;
-  if (column.key == 'customerName') return 5;
-  if (_isActionColumn(column)) return 3;
-  return 3;
-}
-
 bool _isActionColumn(PageControl column) {
   return column.isAction || column.key == 'actions' || column.label.toLowerCase() == 'actions';
-}
-
-String _listValue(PageControl column, ChallanRecord row, int serial) {
-  final name = '${column.key} ${column.label}'.toLowerCase();
-  if (column.key == 'serial' || name.contains('s.no') || name.contains('sno')) return '$serial';
-  if (name.contains('customer')) return row.customer;
-  if (name.contains('date')) return row.date;
-  if (name.contains('challan')) return row.number;
-  return row.fields[column.key] ?? '';
-}
-
-Widget _rowIcon(IconData icon, VoidCallback onTap) {
-  return SizedBox(
-    width: 28,
-    height: 28,
-    child: IconButton(
-      padding: EdgeInsets.zero,
-      visualDensity: VisualDensity.compact,
-      style: IconButton.styleFrom(
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        padding: EdgeInsets.zero,
-        minimumSize: const Size(28, 28),
-        fixedSize: const Size(28, 28),
-      ),
-      onPressed: AppHaptics.press(onTap),
-      icon: Icon(icon, size: 16),
-    ),
-  );
 }
 
 Widget _center(String message, {VoidCallback? onRetry}) {

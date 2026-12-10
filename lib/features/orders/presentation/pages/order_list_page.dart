@@ -11,7 +11,6 @@ import '../../../quotation/presentation/pages/pos_quotation_page.dart';
 import '../../../quotation/presentation/quotation_output.dart';
 import '../../domain/entities/order_record.dart';
 import '../../../../core/theme/app_haptics.dart';
-import '../../../../core/widgets/skeleton_list.dart';
 import '../order_pdf.dart';
 
 class OrderListPage extends StatefulWidget {
@@ -24,7 +23,8 @@ class OrderListPage extends StatefulWidget {
 class _OrderListPageState extends State<OrderListPage> {
   final TextEditingController _search = TextEditingController();
   List<OrderRecord> _rows = const [];
-  var _waitingForFirst = true;
+  var _loading = true;
+  var _syncing = false;
   String? _error;
 
   String get _clientCode => AppSession.clientCode;
@@ -35,7 +35,7 @@ class _OrderListPageState extends State<OrderListPage> {
     final cached = Injection.orders.ordersMatching(_clientCode, '');
     if (cached.isNotEmpty) {
       _rows = cached;
-      _waitingForFirst = false;
+      _loading = false;
     }
     _load();
   }
@@ -49,25 +49,60 @@ class _OrderListPageState extends State<OrderListPage> {
   void _load({bool refresh = false}) {
     if (_clientCode.isEmpty) {
       setState(() {
-        _waitingForFirst = false;
+        _loading = false;
         _error = tr('Sign in to load orders.');
       });
       return;
     }
-    Injection.orders.warmOrders(_clientCode, _showRows, refresh: refresh).catchError((_) {
+    if (refresh && _rows.isEmpty) {
+      setState(() {
+        _loading = true;
+        _error = null;
+      });
+    }
+    final pending = Injection.orders.warmOrders(_clientCode, _showRows, refresh: refresh);
+    pending.catchError((_) {
       if (!mounted || _rows.isNotEmpty) return;
       setState(() {
-        _waitingForFirst = false;
+        _loading = false;
         _error = tr('Orders could not be loaded.');
+      });
+    });
+    pending.whenComplete(() {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        if (_error == null) {
+          _rows = Injection.orders.ordersMatching(_clientCode, _search.text);
+        }
       });
     });
   }
 
+  Future<void> _sync() async {
+    if (_syncing) return;
+    setState(() => _syncing = true);
+    final left = await Injection.orders.syncQueued();
+    if (!mounted) return;
+    setState(() => _syncing = false);
+    _load(refresh: true);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          left == 0
+              ? tr('Orders synced')
+              : tr('Saved on this device. It will sync when you are online.'),
+        ),
+      ),
+    );
+  }
+
   void _showRows() {
     if (!mounted) return;
+    final next = Injection.orders.ordersMatching(_clientCode, _search.text);
     setState(() {
-      _rows = Injection.orders.ordersMatching(_clientCode, _search.text);
-      _waitingForFirst = false;
+      _rows = next;
+      if (next.isNotEmpty) _loading = false;
       _error = null;
     });
   }
@@ -269,6 +304,17 @@ class _OrderListPageState extends State<OrderListPage> {
         actions: [
           const LanguageButton(light: true),
           IconButton(
+            onPressed: _syncing ? null : _sync,
+            icon: _syncing
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                  )
+                : const Icon(Icons.cloud_upload_outlined),
+            tooltip: tr('Sync orders'),
+          ),
+          IconButton(
             onPressed: AppHaptics.press(() => _openForm()),
             icon: const Icon(Icons.add),
             tooltip: tr('New order'),
@@ -310,8 +356,8 @@ class _OrderListPageState extends State<OrderListPage> {
               child: Text(_error!, style: const TextStyle(color: AppColors.goldText)),
             ),
           Expanded(
-            child: _waitingForFirst && _rows.isEmpty
-                ? const SkeletonList()
+            child: _loading && _rows.isEmpty
+                ? const _OrderListSkeleton()
                 : ListView.builder(
                     itemCount: _rows.length,
                     itemBuilder: (context, index) {
@@ -348,5 +394,80 @@ class _OrderListPageState extends State<OrderListPage> {
       ),
     ),
     );
+  }
+}
+
+class _OrderListSkeleton extends StatefulWidget {
+  const _OrderListSkeleton();
+
+  @override
+  State<_OrderListSkeleton> createState() => _OrderListSkeletonState();
+}
+
+class _OrderListSkeletonState extends State<_OrderListSkeleton> with SingleTickerProviderStateMixin {
+  late final AnimationController _shift = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1100),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _shift.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _shift,
+      builder: (context, _) {
+        final travel = (_shift.value * 2) - 1;
+        return ListView.builder(
+          itemCount: 8,
+          itemBuilder: (context, index) => Container(
+            margin: const EdgeInsets.symmetric(horizontal: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 16),
+            decoration: const BoxDecoration(
+              border: Border(bottom: BorderSide(color: AppColors.fieldBorder)),
+            ),
+            child: Row(
+              children: [
+                Expanded(flex: 2, child: _bar(travel, 0.78)),
+                const SizedBox(width: 10),
+                Expanded(flex: 3, child: _bar(travel, 0.86)),
+                const SizedBox(width: 10),
+                Expanded(flex: 2, child: _bar(travel, 0.6)),
+                const SizedBox(width: 12),
+                _bar(travel, 1, width: 78),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _bar(double travel, double widthFactor, {double? width}) {
+    final bar = Container(
+      height: 12,
+      width: width,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(6),
+        gradient: LinearGradient(
+          begin: Alignment(travel - 1.2, 0),
+          end: Alignment(travel + 1.2, 0),
+          colors: const [
+            Color(0xFFD9D3C6),
+            Color(0xFFF7F4EE),
+            Color(0xFFC8BFAE),
+            Color(0xFFF7F4EE),
+            Color(0xFFD9D3C6),
+          ],
+          stops: const [0, 0.35, 0.5, 0.65, 1],
+        ),
+      ),
+    );
+    if (width != null) return bar;
+    return Align(alignment: Alignment.centerLeft, child: FractionallySizedBox(widthFactor: widthFactor, child: bar));
   }
 }

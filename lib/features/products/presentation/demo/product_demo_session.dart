@@ -215,12 +215,13 @@ class ProductDemoSession {
     String exceptId = '',
     String exceptEpc = '',
     String exceptRfid = '',
+    bool requireItemCode = true,
   }) {
     final id = input.id.trim().toUpperCase();
     final epc = input.epc.trim().toUpperCase();
     final rfid = input.rfid.trim().toUpperCase();
     final errors = <String>[];
-    if (id.isEmpty) errors.add(AppStrings.enterItemCode);
+    if (requireItemCode && id.isEmpty) errors.add(AppStrings.enterItemCode);
     if (input.category.trim().isEmpty) errors.add(AppStrings.chooseACategory);
     if (input.name.trim().isEmpty) errors.add(AppStrings.chooseAProduct);
     if (input.design.trim().isEmpty) errors.add(AppStrings.chooseADesign);
@@ -298,7 +299,7 @@ class ProductDemoSession {
   CataloguePiece? saveSingle() {
     final current = draft;
     if (current == null) return null;
-    final errors = validateSingle(current);
+    final errors = validateSingle(current, requireItemCode: current.id.trim().isNotEmpty);
     if (errors.isNotEmpty) return null;
     final record = _pieceFrom(current, origin: 'manual');
     items.insert(0, record);

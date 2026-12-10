@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../../../core/constants/app_constants.dart';
+import '../../../../core/utils/list_fields.dart';
 import '../../../../core/error/exceptions.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/session/app_session.dart';
@@ -314,6 +315,7 @@ class QuotationRemoteDataSource {
       pieces: pieces,
       gross: gross,
       net: net,
+      fields: listScalarFields(row),
     );
   }
 

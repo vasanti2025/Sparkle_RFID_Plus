@@ -12,8 +12,29 @@ class OrderListIndex {
   Future<void>? _job;
   void Function()? _listen;
   var _generation = 0;
+  bool serverLoaded = false;
 
-  bool readyFor(String code) => clientCode == code && rows.isNotEmpty;
+  bool readyFor(String code) => clientCode == code && serverLoaded && rows.isNotEmpty;
+
+  void notify() => _listen?.call();
+
+  void Function()? get listener => _listen;
+
+  void replace(List<OrderRecord> next) {
+    rows = [for (final row in next) _named(row)];
+  }
+
+  void upsert(OrderRecord row) {
+    final named = _named(row);
+    final index = rows.indexWhere((item) => item.id == named.id);
+    if (index < 0) {
+      rows = [named, ...rows];
+      return;
+    }
+    final next = [...rows];
+    next[index] = named;
+    rows = next;
+  }
 
   List<OrderRecord> filter(String query) {
     final needle = query.trim().toLowerCase();
@@ -57,7 +78,7 @@ class OrderListIndex {
 
   Future<void> warm(String code, void Function() onRows, {bool refresh = false}) {
     _listen = onRows;
-    if (!refresh && clientCode == code && rows.isNotEmpty && _job == null) {
+    if (!refresh && clientCode == code && serverLoaded && rows.isNotEmpty && _job == null) {
       Future<void>.microtask(onRows);
       return Future<void>.value();
     }
@@ -65,6 +86,7 @@ class OrderListIndex {
       if (rows.isNotEmpty) Future<void>.microtask(onRows);
       return _job!;
     }
+    if (clientCode != code) serverLoaded = false;
     clientCode = code;
     final generation = ++_generation;
     final job = _fill(code, generation);
@@ -78,6 +100,7 @@ class OrderListIndex {
     final loaded = await _remote.orderPage(clientCode: code);
     if (generation != _generation || clientCode != code) return;
     rows = loaded.map(_named).toList();
+    serverLoaded = true;
     _listen?.call();
   }
 }

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:sqflite/sqflite.dart';
 
 import '../../../core/di/injection.dart';
+import '../../../core/utils/list_fields.dart';
 import '../../../core/session/app_session.dart';
 import '../../../core/utils/result.dart';
 import '../../quotation/domain/entities/customer_record.dart';
@@ -90,14 +91,21 @@ class SparkleOrderLive {
       draft.id ??= 'LOCAL-${DateTime.now().millisecondsSinceEpoch}';
       await _queue(code, draft);
       _upsert(session, draft);
+      await _writeCache(code, session.orders);
       return 'Saved on this device. It will sync when you are online.';
     }
     if (outcome.error != null) return outcome.error;
+    final number = outcome.number ?? draft.id;
+    if (number != null && number.startsWith('LOCAL-')) draft.serverId = _localId(number);
     draft
       ..pending = false
-      ..id = outcome.number ?? draft.id;
+      ..id = number;
     _upsert(session, draft);
     await _dropPending(draft.id ?? '');
+    await _writeCache(code, session.orders);
+    if (Injection.orders.savedOnDevice || (number ?? '').startsWith('LOCAL-')) {
+      return 'Saved on this device. It will sync when you are online.';
+    }
     return null;
   }
 
@@ -108,19 +116,21 @@ class SparkleOrderLive {
       orElse: () => null,
     );
     if (order == null) return 'Order could not be found.';
-    if (order.pending || order.serverId <= 0) {
+    final localId = order.serverId < 0 ? order.serverId : _localId(order.id);
+    if (order.pending || order.serverId <= 0 || localId < 0) {
+      if (localId < 0) {
+        final removed = await Injection.orders.deleteOrder(clientCode: code, id: localId);
+        if (removed case Error(:final failure)) return failure.message;
+      }
       await _dropPending(id);
       session.orders.removeWhere((item) => item.id == id);
+      await _writeCache(code, session.orders);
       return null;
     }
     final result = await Injection.orders.deleteOrder(clientCode: code, id: order.serverId);
-    if (result case Error(:final failure)) {
-      if (_offline(failure.message)) {
-        return 'Connect to the internet to delete this order.';
-      }
-      return failure.message;
-    }
+    if (result case Error(:final failure)) return failure.message;
     session.orders.removeWhere((item) => item.id == id);
+    await _writeCache(code, session.orders);
     return null;
   }
 
@@ -135,8 +145,8 @@ class SparkleOrderLive {
       items: [for (final piece in draft.items) _stock(piece)],
       gstApplied: draft.gst,
       gstRate: 0.03,
-      id: draft.serverId,
-      number: draft.serverId > 0 ? (draft.id ?? '') : '',
+      id: draft.serverId > 0 ? draft.serverId : (draft.serverId < 0 ? draft.serverId : _localId(draft.id)),
+      number: draft.serverId > 0 ? (draft.id ?? '') : ((draft.id ?? '').startsWith('LOCAL-') ? draft.id! : ''),
     );
     if (result case Success(:final data)) {
       return (number: data.isEmpty ? draft.id : data, error: null, offline: false);
@@ -164,8 +174,18 @@ class SparkleOrderLive {
         text.contains('network') ||
         text.contains('host') ||
         text.contains('timed out') ||
+        text.contains('timeout') ||
         text.contains('connection') ||
-        text.contains('internet');
+        text.contains('internet') ||
+        text.contains('clientexception');
+  }
+
+  int _localId(String? number) {
+    final text = number ?? '';
+    if (!text.startsWith('LOCAL-')) return 0;
+    final parsed = int.tryParse(text.substring(6));
+    if (parsed == null || parsed <= 0) return 0;
+    return -parsed;
   }
 
   DemoOrder _fromRecord(OrderRecord row) {
@@ -190,6 +210,7 @@ class SparkleOrderLive {
         branch: '${source['BranchName'] ?? 'Branch'}',
         remark: '${source['Remark'] ?? ''}',
       ),
+      fields: listScalarFields(source),
     );
   }
 
@@ -317,6 +338,7 @@ class SparkleOrderLive {
       'deliveryDate': order.details.deliveryDate,
       'branch': order.details.branch,
       'remark': order.details.remark,
+      'fields': order.fields,
       'items': [
         for (final item in order.items)
           {
@@ -357,6 +379,11 @@ class SparkleOrderLive {
         );
       }
     }
+    final storedFields = <String, String>{};
+    final rawFields = map['fields'];
+    if (rawFields is Map) {
+      rawFields.forEach((key, value) => storedFields['$key'] = '$value');
+    }
     return DemoOrder(
       id: '${map['id'] ?? ''}',
       serverId: map['serverId'] as int? ?? 0,
@@ -365,6 +392,7 @@ class SparkleOrderLive {
       gst: map['gst'] == true,
       pending: map['pending'] == true,
       items: items,
+      fields: storedFields,
       details: OrderDetails(
         orderDate: '${map['orderDate'] ?? ''}',
         deliveryDate: '${map['deliveryDate'] ?? ''}',

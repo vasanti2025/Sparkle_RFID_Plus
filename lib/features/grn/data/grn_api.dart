@@ -334,7 +334,12 @@ class GrnApi {
         values: values,
       );
     }).where((row) => row.id > 0).toList();
-    rows.sort((a, b) => b.id.compareTo(a.id));
+    rows.sort((a, b) {
+      final ad = a.field('PurchaseDate');
+      final bd = b.field('PurchaseDate');
+      if (ad.isNotEmpty && bd.isNotEmpty && ad != bd) return bd.compareTo(ad);
+      return b.id.compareTo(a.id);
+    });
     return rows;
   }
 

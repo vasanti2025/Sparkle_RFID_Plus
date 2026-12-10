@@ -1,4 +1,5 @@
 import '../../../core/constants/app_constants.dart';
+import '../../../core/utils/list_fields.dart';
 import '../../../core/di/injection.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/session/app_session.dart';
@@ -17,6 +18,7 @@ class SampleOutRecord {
     required this.description,
     required this.status,
     required this.items,
+    this.fields = const {},
   });
 
   final int id;
@@ -28,6 +30,7 @@ class SampleOutRecord {
   final String description;
   final String status;
   final List<Map<String, dynamic>> items;
+  final Map<String, String> fields;
 
   bool get open {
     final value = status.toLowerCase().replaceAll(' ', '');
@@ -43,6 +46,7 @@ class SampleInRecord {
     required this.customerName,
     required this.date,
     required this.gross,
+    this.fields = const {},
   });
 
   final String itemCode;
@@ -51,6 +55,7 @@ class SampleInRecord {
   final String customerName;
   final String date;
   final String gross;
+  final Map<String, String> fields;
 }
 
 class SampleApi {
@@ -69,9 +74,14 @@ class SampleApi {
       'ClientCode': AppSession.clientCode,
       'SampleStatus': 'SampleOut',
     });
-    return [
+    final records = [
       for (final row in _rows(body)) _out(row),
     ].where((record) => record.number.isNotEmpty).toList();
+    records.sort((a, b) {
+      if (a.date.isNotEmpty && b.date.isNotEmpty && a.date != b.date) return b.date.compareTo(a.date);
+      return b.id.compareTo(a.id);
+    });
+    return records;
   }
 
   Future<List<SampleInRecord>> sampleIns() async {
@@ -79,7 +89,7 @@ class SampleApi {
       'ClientCode': AppSession.clientCode,
       'SampleStatus': 'SampleIn',
     });
-    return [
+    final records = [
       for (final row in _rows(body))
         SampleInRecord(
           itemCode: '${row['ItemCode'] ?? ''}'.trim(),
@@ -88,8 +98,14 @@ class SampleApi {
           customerName: _customerName(row),
           date: '${row['SampleInDate'] ?? row['CreatedOn'] ?? ''}'.trim(),
           gross: '${row['GrossWt'] ?? row['TotalWt'] ?? ''}'.trim(),
+          fields: listScalarFields(row),
         ),
     ];
+    records.sort((a, b) {
+      if (a.date.isNotEmpty && b.date.isNotEmpty && a.date != b.date) return b.date.compareTo(a.date);
+      return b.sampleOutNo.compareTo(a.sampleOutNo);
+    });
+    return records;
   }
 
   Future<String?> saveOut({
@@ -338,6 +354,7 @@ class SampleApi {
       description: '${json['Description'] ?? ''}'.trim(),
       status: '${json['SampleStatus'] ?? ''}'.trim(),
       items: items,
+      fields: listScalarFields(json),
     );
   }
 }

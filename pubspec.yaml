@@ -50,6 +50,7 @@ dependencies:
   path_provider: ^2.1.5
   share_plus: ^10.1.4
   shared_preferences: ^2.5.3
+  connectivity_plus: ^6.1.4
   webview_flutter: ^4.14.0
   geolocator: ^13.0.2
   geocoding: ^3.0.0
