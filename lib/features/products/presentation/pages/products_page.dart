@@ -26,6 +26,7 @@ import '../../domain/entities/stored_record.dart';
 import '../import_excel_flow.dart';
 
 import '../demo/product_demo_session.dart';
+import '../../../../core/theme/app_haptics.dart';
 
 enum _ProductPage { list, single, bulk, sync }
 
@@ -833,6 +834,24 @@ class _ProductsPageState extends State<ProductsPage> {
     });
   }
 
+  void _loadSample() {
+    _session.mode = 'bulk';
+    _session.bulkCategory = 'GOLD';
+    _session.bulkName = 'Necklace';
+    _session.bulkDesign = 'Abstract';
+    _session.bulkRows
+      ..clear()
+      ..add(BulkPiece(id: 'DEMO-IMPORT-01', rfid: 'DEMO-I001'))
+      ..add(BulkPiece(id: 'DEMO-IMPORT-02', rfid: 'DEMO-I002'))
+      ..add(BulkPiece(id: 'GNK53'));
+    _session.dirty = true;
+    _reloadRows();
+    setState(() {
+      _page = _ProductPage.single;
+      _error = null;
+    });
+  }
+
   Future<void> _updateProduct(CataloguePiece editing) async {
     final errors = _session.validateSingle(
       _draft,
@@ -1333,7 +1352,7 @@ class _ProductsPageState extends State<ProductsPage> {
         child: Row(
           children: [
             IconButton(
-              onPressed: _back,
+              onPressed: AppHaptics.press(_back),
               icon: const Icon(Icons.arrow_back, size: 21),
               color: _ink,
               tooltip: AppStrings.home,
@@ -1353,9 +1372,9 @@ class _ProductsPageState extends State<ProductsPage> {
             ),
             IconButton(
               tooltip: AppStrings.moreActions,
-              onPressed: _page == _ProductPage.single || _page == _ProductPage.bulk
+              onPressed: AppHaptics.press(_page == _ProductPage.single || _page == _ProductPage.bulk
                   ? _formMenu
-                  : _dataTools,
+                  : _dataTools),
               icon: const Icon(Icons.more_horiz, size: 21),
               color: _ink,
             ),
@@ -1758,7 +1777,7 @@ class _ProductsPageState extends State<ProductsPage> {
     final color = enabled ? (danger ? _alertInk : _ink) : AppColors.muted;
     return IconButton(
       tooltip: tooltip,
-      onPressed: _saving ? null : onPressed,
+      onPressed: AppHaptics.press(_saving ? null : onPressed),
       visualDensity: VisualDensity.compact,
       padding: EdgeInsets.zero,
       constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
@@ -1812,7 +1831,7 @@ class _ProductsPageState extends State<ProductsPage> {
               Align(
                 alignment: Alignment.centerLeft,
                 child: TextButton.icon(
-                  onPressed: _masterSheet,
+                  onPressed: AppHaptics.press(_masterSheet),
                   icon: const Icon(Icons.add, size: 18),
                   label: const Text(AppStrings.addClassification),
                 ),
@@ -1827,7 +1846,7 @@ class _ProductsPageState extends State<ProductsPage> {
                   Align(
                     alignment: Alignment.centerLeft,
                     child: TextButton.icon(
-                      onPressed: _readingTag ? null : () => unawaited(_readTag()),
+                      onPressed: AppHaptics.press(_readingTag ? null : () => unawaited(_readTag())),
                       icon: const Icon(Icons.document_scanner_outlined, size: 18),
                       label: const Text(AppStrings.readDemoTag),
                     ),
@@ -2008,7 +2027,7 @@ class _ProductsPageState extends State<ProductsPage> {
                             Text(AppStrings.sharedDetails, style: _text(size: 13, weight: FontWeight.w700)),
                             const Spacer(),
                             InkWell(
-                              onTap: () => setState(() => _sharedOpen = false),
+                              onTap: AppHaptics.press(() => setState(() => _sharedOpen = false)),
                               child: Text(AppStrings.done, style: _text(size: 12, weight: FontWeight.w700, color: _gold)),
                             ),
                           ],
@@ -2040,7 +2059,7 @@ class _ProductsPageState extends State<ProductsPage> {
     final enabled = onPressed != null;
     return Expanded(
       child: InkWell(
-        onTap: onPressed,
+        onTap: AppHaptics.press(onPressed),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
           child: Column(
@@ -2508,10 +2527,10 @@ class _ProductsPageState extends State<ProductsPage> {
       Text(AppStrings.keepDraftBody, style: _text(size: 14, color: AppColors.muted)),
       const SizedBox(height: 12),
       FilledButton(
-        onPressed: () {
+        onPressed: AppHaptics.press(() {
           Navigator.pop(context);
           _goList();
-        },
+        }),
         style: FilledButton.styleFrom(
           backgroundColor: _ink,
           minimumSize: const Size.fromHeight(48),
@@ -2519,10 +2538,10 @@ class _ProductsPageState extends State<ProductsPage> {
         child: const Text(AppStrings.keepDraftReturn),
       ),
       TextButton(
-        onPressed: () {
+        onPressed: AppHaptics.press(() {
           Navigator.pop(context);
           _discard();
-        },
+        }),
         child: const Text(AppStrings.discardDraft),
       ),
     ]);
@@ -2533,10 +2552,10 @@ class _ProductsPageState extends State<ProductsPage> {
       Text(AppStrings.resetDraftBody, style: _text(size: 14, color: AppColors.muted)),
       const SizedBox(height: 12),
       FilledButton.icon(
-        onPressed: () {
+        onPressed: AppHaptics.press(() {
           Navigator.pop(context);
           _discard();
-        },
+        }),
         style: FilledButton.styleFrom(backgroundColor: _ink),
         icon: const Icon(Icons.replay),
         label: const Text(AppStrings.resetDraft),
@@ -2567,7 +2586,7 @@ class _ProductsPageState extends State<ProductsPage> {
       if (item.imagePath.trim().isNotEmpty) ...[
         const SizedBox(height: 8),
         GestureDetector(
-          onTap: () => _zoomPhoto(item.imagePath),
+          onTap: AppHaptics.press(() => _zoomPhoto(item.imagePath)),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(12),
             child: SizedBox(
@@ -2624,7 +2643,7 @@ class _ProductsPageState extends State<ProductsPage> {
       Text(AppStrings.checkEachCode, style: _text(size: 13, color: AppColors.muted)),
       const SizedBox(height: 12),
       FilledButton.icon(
-        onPressed: _saving
+        onPressed: AppHaptics.press(_saving
             ? null
             : () {
                 Navigator.pop(context);
@@ -2633,7 +2652,7 @@ class _ProductsPageState extends State<ProductsPage> {
                 } else {
                   unawaited(_saveSingle());
                 }
-              },
+              }),
         style: FilledButton.styleFrom(
           backgroundColor: _ink,
           minimumSize: const Size.fromHeight(48),
@@ -2702,10 +2721,10 @@ class _ProductsPageState extends State<ProductsPage> {
                     _summaryLine(tx('serverProductCount', AppStrings.serverProductCount), countText),
                     const SizedBox(height: 12),
                     FilledButton.icon(
-                      onPressed: () {
+                      onPressed: AppHaptics.press(() {
                         Navigator.pop(context);
                         unawaited(_runServerSync(user));
-                      },
+                      }),
                       style: FilledButton.styleFrom(
                         backgroundColor: _ink,
                         minimumSize: const Size.fromHeight(48),
@@ -2799,10 +2818,10 @@ class _ProductsPageState extends State<ProductsPage> {
       Text(AppStrings.checkConnection, style: _text(size: 13, height: 1.35)),
       const SizedBox(height: 12),
       FilledButton.icon(
-        onPressed: () {
+        onPressed: AppHaptics.press(() {
           Navigator.pop(context);
           _runSync(method.id);
-        },
+        }),
         style: FilledButton.styleFrom(
           backgroundColor: _ink,
           minimumSize: const Size.fromHeight(48),
@@ -2842,27 +2861,40 @@ class _ProductsPageState extends State<ProductsPage> {
     }());
   }
 
-  Future<void> _exportSheet() async {
-    final stored = Injection.ready ? await Injection.productRepository.storedCount() : 0;
-    if (!mounted) return;
-    final total = stored > 0 ? stored : _session.items.length;
-    _sheet(tx('exportProducts', AppStrings.exportProducts), [
-      Text(
-        '$total ${tx('productRecords', AppStrings.productRecords)}',
-        style: _text(size: 14, color: AppColors.muted),
-      ),
+  void _exportSheet() {
+    if (_session.dirty) {
+      _toast(AppStrings.saveOrDiscardImport);
+      return;
+    }
+    _sheet(tx('exportExcel', AppStrings.exportExcel), [
+      Text(AppStrings.importExcelBody, style: _text(size: 14, color: AppColors.muted)),
       const SizedBox(height: 8),
       Text(tx('csvHint', AppStrings.csvHint), style: _text(size: 12, color: AppColors.muted, height: 1.35)),
       const SizedBox(height: 12),
       FilledButton.icon(
-        onPressed: _exporting
+        onPressed: AppHaptics.press(_exporting
             ? null
             : () {
                 Navigator.pop(context);
                 unawaited(_exportProducts('mail'));
-              },
+              }),
         style: FilledButton.styleFrom(
           backgroundColor: _ink,
+          minimumSize: const Size.fromHeight(48),
+        ),
+        icon: const Icon(Icons.mail_outline),
+        label: Text(tx('mailExport', AppStrings.mailExport)),
+      ),
+      const SizedBox(height: 8),
+      OutlinedButton.icon(
+        onPressed: AppHaptics.press(_exporting
+            ? null
+            : () {
+                Navigator.pop(context);
+                unawaited(_exportProducts('device'));
+              }),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: _ink,
           minimumSize: const Size.fromHeight(48),
         ),
         icon: const Icon(Icons.mail_outline),
@@ -2896,7 +2928,7 @@ class _ProductsPageState extends State<ProductsPage> {
       Text(AppStrings.entryPreview, style: _text(size: 12, color: AppColors.muted, height: 1.35)),
       const SizedBox(height: 12),
       FilledButton(
-        onPressed: () => Navigator.pop(context),
+        onPressed: AppHaptics.press(() => Navigator.pop(context)),
         style: FilledButton.styleFrom(backgroundColor: _ink),
         child: const Text(AppStrings.done),
       ),
@@ -3128,7 +3160,7 @@ class _ProductsPageState extends State<ProductsPage> {
           side: const BorderSide(color: _actionLine),
         ),
         child: InkWell(
-          onTap: onPressed,
+          onTap: AppHaptics.press(onPressed),
           borderRadius: BorderRadius.circular(11),
           child: SizedBox(
             height: 48,
@@ -3158,7 +3190,7 @@ class _ProductsPageState extends State<ProductsPage> {
         side: BorderSide(color: active ? _chipOnLine : _chipLine),
       ),
       child: InkWell(
-        onTap: () => setState(() => _session.filter = value),
+        onTap: AppHaptics.press(() => setState(() => _session.filter = value)),
         customBorder: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(100),
         ),
@@ -3192,7 +3224,7 @@ class _ProductsPageState extends State<ProductsPage> {
           side: const BorderSide(color: _panelLine),
         ),
         child: InkWell(
-          onTap: onTap,
+          onTap: AppHaptics.press(onTap),
           borderRadius: BorderRadius.circular(13),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
@@ -3306,7 +3338,7 @@ class _ProductsPageState extends State<ProductsPage> {
         children: [
           if (secondary == null)
             FilledButton.icon(
-              onPressed: onPressed,
+              onPressed: AppHaptics.press(onPressed),
               icon: Icon(icon, size: 18),
               label: Text(label),
               style: FilledButton.styleFrom(
@@ -3323,7 +3355,7 @@ class _ProductsPageState extends State<ProductsPage> {
               children: [
                 Expanded(
                   child: OutlinedButton.icon(
-                    onPressed: onPressed,
+                    onPressed: AppHaptics.press(onPressed),
                     icon: Icon(icon, size: 18, color: _captureInk),
                     label: Text(label, style: _text(size: 12, weight: FontWeight.w600, color: _captureInk)),
                     style: OutlinedButton.styleFrom(
@@ -3338,7 +3370,7 @@ class _ProductsPageState extends State<ProductsPage> {
                 const SizedBox(width: 8),
                 Expanded(
                   child: FilledButton(
-                    onPressed: onSecondary,
+                    onPressed: AppHaptics.press(onSecondary),
                     style: FilledButton.styleFrom(
                       backgroundColor: _ink,
                       foregroundColor: AppColors.white,
@@ -3378,7 +3410,7 @@ class _ProductsPageState extends State<ProductsPage> {
         side: BorderSide(color: border),
       ),
       child: InkWell(
-        onTap: onTap,
+        onTap: AppHaptics.press(onTap),
         borderRadius: BorderRadius.circular(radius),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 13),
@@ -3605,11 +3637,11 @@ class _ClassDialogState extends State<_ClassDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: AppHaptics.press(() => Navigator.of(context).pop()),
           child: Text(AppStrings.cancel, style: _text(size: 14, weight: FontWeight.w600)),
         ),
         FilledButton(
-          onPressed: _submit,
+          onPressed: AppHaptics.press(_submit),
           style: FilledButton.styleFrom(backgroundColor: _ProductsPageState._ink),
           child: Text(title),
         ),

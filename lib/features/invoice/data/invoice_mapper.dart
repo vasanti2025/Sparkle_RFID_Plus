@@ -126,6 +126,8 @@ InvoiceSku skuFromApi(Map<String, dynamic> row) {
   sku.designName = _text(row['DesignName']);
   sku.purityId = _int(row['PurityId']);
   sku.purityName = _text(row['PurityName']);
+  sku.totalWt = _num(row['TotalWt']);
+  sku.packingWeight = _num(row['PackingWeight'] ?? row['PackingWt']);
   sku.grossWt = _num(row['GrossWt'] ?? row['GrossWeight']);
   sku.netWt = _num(row['NetWt'] ?? row['NetWeight']);
   sku.stoneWt = _num(row['StoneWt'] ?? row['TotalStoneWeight']);
@@ -140,8 +142,15 @@ InvoiceSku skuFromApi(Map<String, dynamic> row) {
   sku.makingPerGram = _num(row['MakingPerGram']);
   sku.makingFixedAmt = _num(row['MakingFixedAmt']);
   sku.makingFixedWastage = _num(row['MakingFixedWastage']);
-  sku.qty = _num(row['Qty'] ?? row['Pieces']) == 0 ? 1 : _num(row['Qty'] ?? row['Pieces']);
+  sku.qty = _num(row['Qty']) == 0 ? 1 : _num(row['Qty']);
+  sku.pieces = _int(row['Pieces']);
+  if (sku.pieces <= 0) sku.pieces = sku.qty.round();
+  sku.cutGrossWt = _num(row['CutGrossWt']);
+  sku.cutNetWt = _num(row['CutNetWt']);
   sku.mrp = _num(row['MRP']);
+  sku.mrpWithoutGst = _num(row['MRPWithoutGst'] ?? row['MrpWithoutGst']);
+  sku.discountPerGm = _num(row['DiscountPerGm']);
+  sku.itemWiseDiscount = _num(row['ItemWiseDiscount']);
   sku.isMrpTaxInclusive = _bool(row['IsMrpTaxInclusive'], fallback: false);
   sku.hallmarkAmount = _num(row['HallmarkAmount'] ?? row['Hallmark']);
   sku.rateCut = _bool(row['RateCut'], fallback: sku.metalRate > 0);
@@ -152,6 +161,12 @@ InvoiceSku skuFromApi(Map<String, dynamic> row) {
   sku.huidCode = _text(row['HUIDCode']);
   sku.rfidCode = _text(row['RFIDCode']);
   sku.soldBy = _text(row['soldBy'] ?? row['SoldBy']);
+  sku.incentiveAmount = _num(row['IncentiveAmount']);
+  sku.boxName = _text(row['Box'] ?? row['BoxName']);
+  sku.packetName = _text(row['Packet'] ?? row['PacketName']);
+  sku.deliveryStatus = _text(row['DeliveryStatus']).isEmpty
+      ? (_bool(row['DeliveredStatus'], fallback: true) ? 'Delivered' : 'Pending')
+      : _text(row['DeliveryStatus']);
   sku.challanId = _int(row['ChallanId']);
   sku.repair = _text(row['BillType']) == 'repair';
   sku.internalSale = _text(row['BillType']) == 'internalsale';
@@ -187,6 +202,12 @@ InvoicePayment paymentFromApi(Map<String, dynamic> row) {
   payment.advanceFrom = _text(row['advanceFrom']);
   payment.creditNoteNo = _text(row['creditNoteNo']);
   payment.bankId = _int(row['BankId'] ?? row['bankId']);
+  payment.bankName = _text(row['BankName']);
+  payment.salesman = _text(row['Salesman'] ?? row['SoldBy']);
+  payment.cardCommission = _num(row['CardCommission'] ?? row['ChargesPercent']);
+  payment.gold = _num(row['FineGold'] ?? row['GoldAmount']);
+  payment.silver = _num(row['FineSilver'] ?? row['SilverAmount']);
+  payment.platinum = _num(row['FineOtherMetal'] ?? row['OtherMetalAmount']);
   return payment;
 }
 

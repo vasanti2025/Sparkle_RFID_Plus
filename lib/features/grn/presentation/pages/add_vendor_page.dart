@@ -9,6 +9,7 @@ import '../../../../core/location/country_state_service.dart';
 import '../../../../core/session/app_session.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../data/grn_api.dart';
+import '../../../../core/theme/app_haptics.dart';
 
 /// Vendor form for GRN only. Same layout as customer add, plus the vendor
 /// fields used on the web.
@@ -255,7 +256,7 @@ class _AddVendorPageState extends State<AddVendorPage> {
                   child: Text(_locationError!, style: const TextStyle(color: Color(0xFF964A32))),
                 ),
               FilledButton(
-                onPressed: _saving ? null : _save,
+                onPressed: AppHaptics.press(_saving ? null : _save),
                 style: FilledButton.styleFrom(
                   backgroundColor: AppColors.charcoal,
                   foregroundColor: AppColors.goldText,

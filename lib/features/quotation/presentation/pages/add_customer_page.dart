@@ -8,6 +8,7 @@ import '../../../../core/session/app_session.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/result.dart';
 import '../../domain/entities/customer_record.dart';
+import '../../../../core/theme/app_haptics.dart';
 
 class AddCustomerPage extends StatefulWidget {
   const AddCustomerPage({super.key});
@@ -372,7 +373,7 @@ class _AddCustomerPageState extends State<AddCustomerPage> {
               children: [
                 Expanded(
                   child: FilledButton.icon(
-                    onPressed: _saving ? null : _save,
+                    onPressed: AppHaptics.press(_saving ? null : _save),
                     style: FilledButton.styleFrom(
                       backgroundColor: AppColors.charcoal,
                       foregroundColor: Colors.white,
@@ -386,7 +387,7 @@ class _AddCustomerPageState extends State<AddCustomerPage> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: FilledButton.icon(
-                    onPressed: _saving ? null : _reset,
+                    onPressed: AppHaptics.press(_saving ? null : _reset),
                     style: FilledButton.styleFrom(
                       backgroundColor: const Color(0xFF8A8680),
                       foregroundColor: Colors.white,

@@ -6,6 +6,7 @@ import '../locale/feature_strings.dart';
 import '../theme/app_colors.dart';
 import '../theme/sheet_inset.dart';
 import 'api_host.dart';
+import '../theme/app_haptics.dart';
 
 Future<void> showConfigureApiSheet(BuildContext context) {
   return showModalBottomSheet<void>(
@@ -106,7 +107,7 @@ class _ConfigureApiDialogState extends State<_ConfigureApiDialog> {
                       ),
                     ),
                     IconButton(
-                      onPressed: () => Navigator.pop(context),
+                      onPressed: AppHaptics.press(() => Navigator.pop(context)),
                       icon: const Icon(Icons.close, color: AppColors.charcoal),
                     ),
                   ],
@@ -158,7 +159,7 @@ class _ConfigureApiDialogState extends State<_ConfigureApiDialog> {
                   children: [
                     Expanded(
                       child: OutlinedButton(
-                        onPressed: _saving ? null : () => Navigator.pop(context),
+                        onPressed: AppHaptics.press(_saving ? null : () => Navigator.pop(context)),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: AppColors.charcoal,
                           minimumSize: const Size.fromHeight(46),
@@ -171,7 +172,7 @@ class _ConfigureApiDialogState extends State<_ConfigureApiDialog> {
                     const SizedBox(width: 12),
                     Expanded(
                       child: FilledButton(
-                        onPressed: _saving ? null : _save,
+                        onPressed: AppHaptics.press(_saving ? null : _save),
                         style: FilledButton.styleFrom(
                           backgroundColor: AppColors.charcoal,
                           foregroundColor: AppColors.white,

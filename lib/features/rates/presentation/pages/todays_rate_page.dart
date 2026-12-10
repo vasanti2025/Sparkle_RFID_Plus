@@ -10,6 +10,8 @@ import '../../../../core/locale/feature_strings.dart';
 import '../../../../core/session/app_session.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../data/daily_rate_api.dart';
+import '../../../../core/theme/app_haptics.dart';
+import '../../../../core/widgets/skeleton_list.dart';
 
 class TodaysRatePage extends StatefulWidget {
   const TodaysRatePage({super.key});
@@ -181,7 +183,7 @@ class _TodaysRatePageState extends State<TodaysRatePage> {
 
   Widget _body() {
     if (_loading && _rows.isEmpty) {
-      return const Center(child: CircularProgressIndicator(color: AppColors.goldText));
+      return const SkeletonList();
     }
     if (_rows.isEmpty) {
       return Center(
@@ -197,7 +199,7 @@ class _TodaysRatePageState extends State<TodaysRatePage> {
               ),
               const SizedBox(height: 16),
               TextButton(
-                onPressed: _load,
+                onPressed: AppHaptics.press(_load),
                 child: Text(
                   tx('tryAgain', AppStrings.tryAgain),
                   style: _style(size: 14, weight: FontWeight.w600, color: AppColors.goldText),
@@ -227,7 +229,7 @@ class _TodaysRatePageState extends State<TodaysRatePage> {
             children: [
               Expanded(
                 child: OutlinedButton.icon(
-                  onPressed: _saving ? null : () => Navigator.pop(context),
+                  onPressed: AppHaptics.press(_saving ? null : () => Navigator.pop(context)),
                   icon: const Icon(Icons.close, size: 18),
                   label: Text(tx('cancel', AppStrings.cancel)),
                   style: OutlinedButton.styleFrom(
@@ -242,7 +244,7 @@ class _TodaysRatePageState extends State<TodaysRatePage> {
               const SizedBox(width: 10),
               Expanded(
                 child: FilledButton.icon(
-                  onPressed: _saving ? null : _save,
+                  onPressed: AppHaptics.press(_saving ? null : _save),
                   icon: _saving
                       ? const SizedBox(
                           width: 18,

@@ -96,6 +96,8 @@ abstract final class AppConstants {
   static const getAllProductMaster = '/api/ProductMaster/GetAllProductMaster';
   static const getAllDesign = '/api/ProductMaster/GetAllDesign';
   static const getAllPurity = '/api/ProductMaster/GetAllPurity';
+  static const getAllCounter = '/api/ClientOnboarding/GetAllCounters';
+  static const getAllUrdPurchase = '/api/Invoice/GetAllURDPurchase';
   static const getAllPartyDetails = '/api/ProductMaster/GetAllPartyDetails';
   static const getAllDynamicColumnSelection = '/api/ProductMaster/GetAllDynamicColumnSelection';
   static const addPartyDetails = '/api/ProductMaster/AddPartyDetails';

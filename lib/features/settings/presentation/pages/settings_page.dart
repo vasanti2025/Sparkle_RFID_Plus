@@ -25,6 +25,7 @@ import '../../../location/location_sync_service.dart';
 import '../../../location/presentation/location_list_page.dart';
 import '../settings_backup.dart';
 import '../settings_controller.dart';
+import '../../../../core/theme/app_haptics.dart';
 import 'privacy_policy_page.dart';
 
 class SettingsPage extends StatefulWidget {
@@ -405,7 +406,7 @@ class _SettingsPageState extends State<SettingsPage> {
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: Text(tx('ok', 'OK'))),
+          TextButton(onPressed: AppHaptics.press(() => Navigator.pop(context)), child: Text(tx('ok', 'OK'))),
         ],
       ),
     );
@@ -607,9 +608,9 @@ class _SettingsPageState extends State<SettingsPage> {
 
   List<Widget> _dialogActions(BuildContext dialogContext, {required VoidCallback onSave, String? saveLabel}) {
     return [
-      TextButton(onPressed: () => Navigator.pop(dialogContext), child: Text(tx('cancel', 'Cancel'))),
+      TextButton(onPressed: AppHaptics.press(() => Navigator.pop(dialogContext)), child: Text(tx('cancel', 'Cancel'))),
       TextButton(
-        onPressed: onSave,
+        onPressed: AppHaptics.press(onSave),
         child: Text(saveLabel ?? tx('save', 'Save'), style: const TextStyle(color: AppColors.goldText)),
       ),
     ];

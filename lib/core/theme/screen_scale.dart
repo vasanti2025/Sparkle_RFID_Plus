@@ -23,12 +23,13 @@ bool isLargeScreen(Size size) {
   return size.shortestSide >= 600 || size.width >= 900;
 }
 
-/// Layout text scale. Medium phones stay at 1. Tablets grow. Narrow phones shrink.
-/// Android TV is larger again, because the screen is watched from across the room.
+/// Layout text scale. Phones stay at 1. Tablets and iPads stay only about
+/// 2–3px above the phone size, so fields do not grow tall. Android TV is
+/// larger because the screen is watched from across the room.
 double screenTextScale(Size size) {
   if (androidTv) return 1.65;
-  if (size.shortestSide >= 900 || size.width >= 1200) return 1.5;
-  if (isLargeScreen(size)) return 1.35;
+  if (size.shortestSide >= 900 || size.width >= 1200) return 1.18;
+  if (isLargeScreen(size)) return 1.14;
   if (size.width < 360) return 0.9;
   return 1;
 }

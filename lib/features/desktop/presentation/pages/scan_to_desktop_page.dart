@@ -20,6 +20,7 @@ import '../../../../core/session/app_session.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../data/desktop_scan_api.dart';
 import '../../data/desktop_scan_excel.dart';
+import '../../../../core/theme/app_haptics.dart';
 
 String _encodeBody(Map<String, dynamic> body) => jsonEncode(body);
 
@@ -390,8 +391,8 @@ class _ScanToDesktopPageState extends State<ScanToDesktopPage> {
         title: Text(tx('clear', AppStrings.clear)),
         content: Text(tx('clearDesktopConfirm', AppStrings.clearDesktopConfirm)),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tx('cancel', AppStrings.cancel))),
-          TextButton(onPressed: () => Navigator.pop(context, true), child: Text(tx('clear', AppStrings.clear))),
+          TextButton(onPressed: AppHaptics.press(() => Navigator.pop(context, false)), child: Text(tx('cancel', AppStrings.cancel))),
+          TextButton(onPressed: AppHaptics.press(() => Navigator.pop(context, true)), child: Text(tx('clear', AppStrings.clear))),
         ],
       ),
     );
@@ -453,12 +454,12 @@ class _ScanToDesktopPageState extends State<ScanToDesktopPage> {
             ListTile(
               leading: const Icon(Icons.mail_outline, color: AppColors.charcoal),
               title: Text(tx('mailExport', AppStrings.mailExport)),
-              onTap: () => Navigator.pop(context, 'mail'),
+              onTap: AppHaptics.press(() => Navigator.pop(context, 'mail')),
             ),
             ListTile(
               leading: const Icon(Icons.download_outlined, color: AppColors.charcoal),
               title: Text(tx('downloadExcel', AppStrings.downloadExcel)),
-              onTap: () => Navigator.pop(context, 'download'),
+              onTap: AppHaptics.press(() => Navigator.pop(context, 'download')),
             ),
           ],
         ),
@@ -512,9 +513,9 @@ class _ScanToDesktopPageState extends State<ScanToDesktopPage> {
           decoration: const InputDecoration(labelText: 'RFID'),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: Text(tx('cancel', AppStrings.cancel))),
+          TextButton(onPressed: AppHaptics.press(() => Navigator.pop(context)), child: Text(tx('cancel', AppStrings.cancel))),
           TextButton(
-            onPressed: () => Navigator.pop(context, controller.text.trim()),
+            onPressed: AppHaptics.press(() => Navigator.pop(context, controller.text.trim())),
             child: Text(tx('save', AppStrings.save)),
           ),
         ],
@@ -702,7 +703,7 @@ class _ScanToDesktopPageState extends State<ScanToDesktopPage> {
                   child: Row(
                     children: [
                       IconButton(
-                        onPressed: () => Navigator.pop(context),
+                        onPressed: AppHaptics.press(() => Navigator.pop(context)),
                         icon: const Icon(Icons.arrow_back, color: AppColors.charcoal),
                       ),
                       const Expanded(
@@ -746,7 +747,7 @@ class _ScanToDesktopPageState extends State<ScanToDesktopPage> {
                             ),
                           ),
                           OutlinedButton.icon(
-                            onPressed: _exportSheet,
+                            onPressed: AppHaptics.press(_exportSheet),
                             icon: const Icon(Icons.upload_outlined, size: 16),
                             label: Text(tx('exportData', AppStrings.exportData)),
                             style: OutlinedButton.styleFrom(
@@ -841,7 +842,7 @@ class _ScanToDesktopPageState extends State<ScanToDesktopPage> {
             color: const Color(0xFF3A3937),
             borderRadius: BorderRadius.circular(10),
             child: InkWell(
-              onTap: () => unawaited(_start(single: true)),
+              onTap: AppHaptics.press(() => unawaited(_start(single: true))),
               borderRadius: BorderRadius.circular(10),
               child: SizedBox(
                 width: 36,
@@ -880,7 +881,7 @@ class _ScanToDesktopPageState extends State<ScanToDesktopPage> {
         final tag = _scans[index];
         final rfid = tag.rfid.trim().isEmpty ? '—' : tag.rfid.trim();
         return InkWell(
-          onTap: () => unawaited(_assign(index)),
+          onTap: AppHaptics.press(() => unawaited(_assign(index))),
           child: SizedBox(
             height: 46,
             child: Row(
@@ -920,7 +921,7 @@ class _ScanToDesktopPageState extends State<ScanToDesktopPage> {
   Widget _action(IconData icon, String label, VoidCallback onTap) {
     return Expanded(
       child: InkWell(
-        onTap: onTap,
+        onTap: AppHaptics.press(onTap),
         borderRadius: BorderRadius.circular(12),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 8),

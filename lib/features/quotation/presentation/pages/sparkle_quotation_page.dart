@@ -10,8 +10,10 @@ import '../../../../core/di/injection.dart';
 import '../../../../core/rfid/module_power_button.dart';
 import '../../../../core/rfid/reader_power.dart';
 import '../../../../core/rfid/rfid_service.dart';
+import '../../../../core/rfid/tray_connect_sheet.dart';
 import '../../../../core/session/app_session.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/widgets/skeleton_list.dart';
 import '../../../../core/theme/sheet_inset.dart';
 import '../../../../core/utils/result.dart';
 import '../../domain/entities/customer_record.dart';
@@ -22,6 +24,7 @@ import '../../domain/entities/stock_item.dart';
 import '../quotation_output.dart';
 import '../widgets/stock_picker_sheet.dart';
 import 'add_customer_page.dart';
+import '../../../../core/theme/app_haptics.dart';
 
 enum _QuoteScreen { list, editor }
 
@@ -334,12 +337,30 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
       _seenTags = 0;
     });
     await ReaderPower.apply(ReaderPower.quotation);
-    final read = await _tray.collect(
+    var read = await _tray.collect(
+      inventoryBank: kEpcInventoryMode,
       onCount: (count) {
         if (mounted) setState(() => _seenTags = count);
       },
     );
     if (!mounted) return;
+    if (_needsTrayList(read.error)) {
+      setState(() => _readingTag = false);
+      final connected = await _chooseTray();
+      if (!connected || !mounted) return;
+      setState(() {
+        _readingTag = true;
+        _seenTags = 0;
+      });
+      read = await _tray.collect(
+        preferTray: true,
+        inventoryBank: kEpcInventoryMode,
+        onCount: (count) {
+          if (mounted) setState(() => _seenTags = count);
+        },
+      );
+      if (!mounted) return;
+    }
     if (read.error != null || read.codes.isEmpty) {
       setState(() => _readingTag = false);
       if (typed.isNotEmpty) {
@@ -352,7 +373,7 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
       return;
     }
 
-    final matches = await Injection.quotations.stockForTags(_clientCode, read.codes);
+    final matches = await Injection.quotations.stockForTags(_clientCode, read.codes, tags: read.tags);
     if (!mounted) return;
     var added = 0;
     setState(() {
@@ -375,6 +396,14 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
       );
     }
   }
+
+  bool _needsTrayList(String? error) {
+    if (error == null) return false;
+    final text = error.toLowerCase();
+    return text.contains('rfid init') || text.contains('bluetooth');
+  }
+
+  Future<bool> _chooseTray() => showTrayConnectSheet(context);
 
   Future<void> _findAndAdd(String query) async {
     final result = await Injection.quotations.searchStock(
@@ -517,10 +546,7 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
                       if (_listError != null)
                         _empty(tr('Quotations'), _listError!)
                       else if (_waitingList && rows.isEmpty)
-                        const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 28),
-                          child: Center(child: CircularProgressIndicator(color: _gold)),
-                        )
+                        const SkeletonList(count: 4, shrinkWrap: true, padding: EdgeInsets.zero)
                       else if (rows.isEmpty)
                         _empty(tr('No quotations found'), tr('Search quotation or customer'))
                       else
@@ -560,7 +586,7 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
           child: Column(
             children: [
               FilledButton.icon(
-                onPressed: _opening ? null : _openNew,
+                onPressed: AppHaptics.press(_opening ? null : _openNew),
                 icon: const Icon(Icons.add, size: 18),
                 label: Text(tr(AppStrings.newQuotation)),
                 style: FilledButton.styleFrom(
@@ -626,7 +652,7 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
             children: [
               Expanded(
                 child: InkWell(
-                  onTap: () => _openExisting(row),
+                  onTap: AppHaptics.press(() => _openExisting(row)),
                   child: Padding(
                     padding: const EdgeInsets.only(top: 8, bottom: 6),
                     child: Column(
@@ -645,7 +671,7 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
               ),
               IconButton(
                 tooltip: tr(AppStrings.moreActions),
-                onPressed: () => _rowActions(row),
+                onPressed: AppHaptics.press(() => _rowActions(row)),
                 icon: const Icon(Icons.more_horiz, size: 18),
               ),
             ],
@@ -681,24 +707,24 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
             children: [
               ListTile(
                 title: Text(tr('Edit'), style: _qText(size: 15, weight: FontWeight.w600)),
-                onTap: () {
+                onTap: AppHaptics.press(() {
                   Navigator.pop(context);
                   _openExisting(row);
-                },
+                }),
               ),
               ListTile(
                 title: Text(tr('Print'), style: _qText(size: 15, weight: FontWeight.w600)),
-                onTap: () {
+                onTap: AppHaptics.press(() {
                   Navigator.pop(context);
                   _print(row);
-                },
+                }),
               ),
               ListTile(
                 title: Text(tr('Delete'), style: _qText(size: 15, weight: FontWeight.w600, color: const Color(0xFFB42318))),
-                onTap: () {
+                onTap: AppHaptics.press(() {
                   Navigator.pop(context);
                   _delete(row);
-                },
+                }),
               ),
             ],
           ),
@@ -775,10 +801,10 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
           style: _qText(size: 14),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr('Cancel'))),
+          TextButton(onPressed: AppHaptics.press(() => Navigator.pop(context, false)), child: Text(tr('Cancel'))),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: const Color(0xFFB42318)),
-            onPressed: () => Navigator.pop(context, true),
+            onPressed: AppHaptics.press(() => Navigator.pop(context, true)),
             child: Text(tr('Delete')),
           ),
         ],
@@ -833,7 +859,7 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
                     color: const Color(0xFFEEE6D5),
                     borderRadius: BorderRadius.circular(11),
                     child: InkWell(
-                      onTap: _openPicker,
+                      onTap: AppHaptics.press(_openPicker),
                       borderRadius: BorderRadius.circular(11),
                       child: const SizedBox(
                         width: 50,
@@ -876,7 +902,7 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
                 for (final item in _items)
                   _pieceCard(item),
               TextButton.icon(
-                onPressed: _openPicker,
+                onPressed: AppHaptics.press(_openPicker),
                 icon: const Icon(Icons.add, size: 16),
                 label: Text(tr(AppStrings.addAnotherPiece), style: _qText(size: 13, weight: FontWeight.w600)),
               ),
@@ -915,7 +941,7 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
                     width: 64,
                     height: 52,
                     child: OutlinedButton(
-                      onPressed: _readingTag ? null : _readTagIntoQuotation,
+                      onPressed: AppHaptics.press(_readingTag ? null : _readTagIntoQuotation),
                       style: OutlinedButton.styleFrom(
                         backgroundColor: const Color(0xFFEEE5D1),
                         foregroundColor: _gold,
@@ -938,7 +964,7 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: FilledButton.icon(
-                      onPressed: count == 0 ? null : _review,
+                      onPressed: AppHaptics.press(count == 0 ? null : _review),
                       icon: const Icon(Icons.arrow_forward, size: 18),
                       label: Text(tr(AppStrings.reviewQuotation)),
                       style: FilledButton.styleFrom(
@@ -999,7 +1025,7 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
         style: _qText(size: 11, color: _muted),
       ),
       trailing: Icon(added ? Icons.check : Icons.add, color: _gold),
-      onTap: added ? null : () => _addItem(item),
+      onTap: AppHaptics.press(added ? null : () => _addItem(item)),
     );
   }
 
@@ -1317,7 +1343,7 @@ class _CustomerChooser extends StatelessWidget {
         side: const BorderSide(color: Color(0xFFDFD3B8)),
       ),
       child: InkWell(
-        onTap: onTap,
+        onTap: AppHaptics.press(onTap),
         borderRadius: BorderRadius.circular(13),
         child: Padding(
           padding: const EdgeInsets.all(12),
@@ -1371,7 +1397,7 @@ class _DetailsLink extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return InkWell(
-      onTap: onTap,
+      onTap: AppHaptics.press(onTap),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 8),
         child: Row(
@@ -1500,7 +1526,7 @@ class _CustomerSheetState extends State<_CustomerSheet> {
                     style: _qText(size: 11, color: const Color(0xFF6D6B66)),
                   ),
                   trailing: const Icon(Icons.chevron_right),
-                  onTap: () => Navigator.pop(context, customer),
+                  onTap: AppHaptics.press(() => Navigator.pop(context, customer)),
                 );
               },
             ),
@@ -1508,7 +1534,7 @@ class _CustomerSheetState extends State<_CustomerSheet> {
           SafeArea(
             top: false,
             child: TextButton.icon(
-              onPressed: () => _addCustomer(context),
+              onPressed: AppHaptics.press(() => _addCustomer(context)),
               icon: const Icon(Icons.add),
               label: Text(tr(AppStrings.addCustomer), style: _qText(size: 13, weight: FontWeight.w600)),
             ),

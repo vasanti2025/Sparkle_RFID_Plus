@@ -9,6 +9,7 @@ import '../../../../core/di/injection.dart';
 import '../../../../core/rfid/rfid_service.dart';
 import '../../../../core/session/app_session.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/widgets/skeleton_list.dart';
 import '../../../../core/theme/sheet_inset.dart';
 import '../../../../core/utils/result.dart';
 import '../../domain/entities/customer_record.dart';
@@ -20,6 +21,7 @@ import '../../domain/quotation_math.dart';
 import '../../domain/entities/stock_item.dart';
 import '../widgets/quotation_items_popup.dart';
 import 'add_customer_page.dart';
+import '../../../../core/theme/app_haptics.dart';
 
 class PosQuotationPage extends StatefulWidget {
   const PosQuotationPage({super.key, this.detail, this.orderMode = false});
@@ -986,7 +988,7 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
           title: Text(tr('Items')),
           content: Text(tr('No items available yet. Add an item to view the summary.')),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('OK'))),
+            TextButton(onPressed: AppHaptics.press(() => Navigator.pop(context)), child: Text(tr('OK'))),
           ],
         )),
       );
@@ -1026,7 +1028,7 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
         actions: [
           const LanguageButton(light: true),
           IconButton(
-            onPressed: _openSummaryPopup,
+            onPressed: AppHaptics.press(_openSummaryPopup),
             icon: const Icon(Icons.view_list_outlined),
             tooltip: tr('Summary'),
           ),
@@ -1093,7 +1095,7 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
         onSubmitted: (_) => _scanLookup(),
         actions: [
           IconButton(
-            onPressed: _readTagIntoQuotation,
+            onPressed: AppHaptics.press(_readTagIntoQuotation),
             icon: const Icon(Icons.qr_code_scanner, color: AppColors.goldText),
             tooltip: tr('Scan RFID tag'),
           ),
@@ -1629,7 +1631,7 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
                 ),
                 IconButton(
                   tooltip: 'Summary',
-                  onPressed: _openSummaryPopup,
+                  onPressed: AppHaptics.press(_openSummaryPopup),
                   visualDensity: VisualDensity.compact,
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
@@ -1754,7 +1756,7 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
         padding: const EdgeInsets.symmetric(vertical: 14),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
-      onPressed: onTap,
+      onPressed: AppHaptics.press(onTap),
       icon: Icon(icon, size: 18),
       label: Text(label),
     );
@@ -1843,7 +1845,7 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
         shape: const CircleBorder(side: BorderSide(color: AppColors.goldText, width: 1.4)),
         child: InkWell(
           customBorder: const CircleBorder(),
-          onTap: onTap,
+          onTap: AppHaptics.press(onTap),
           child: const SizedBox(
             width: 34,
             height: 34,
@@ -1928,7 +1930,7 @@ class _PosCustomerSheetState extends State<_PosCustomerSheet> {
                 return ListTile(
                   title: Text(customer.name),
                   subtitle: Text(customer.mobile),
-                  onTap: () => Navigator.pop(context, customer),
+                  onTap: AppHaptics.press(() => Navigator.pop(context, customer)),
                 );
               },
             ),
@@ -1955,7 +1957,7 @@ class _ErrorState extends StatelessWidget {
           children: [
             Text(message, textAlign: TextAlign.center),
             const SizedBox(height: 12),
-            FilledButton(onPressed: onRetry, child: const Text('Retry')),
+            FilledButton(onPressed: AppHaptics.press(onRetry), child: const Text('Retry')),
           ],
         ),
       ),
@@ -2017,7 +2019,7 @@ class _CatalogPickerState extends State<_CatalogPicker> {
                       final choice = _matches[index];
                       return ListTile(
                         title: Text(choice),
-                        onTap: () => Navigator.pop(context, choice),
+                        onTap: AppHaptics.press(() => Navigator.pop(context, choice)),
                       );
                     },
                   ),
@@ -2050,7 +2052,7 @@ class _PieceSuggestTile extends StatelessWidget {
         color: const Color(0xFFF4EFE4),
         borderRadius: BorderRadius.circular(16),
         child: InkWell(
-          onTap: onAdd,
+          onTap: AppHaptics.press(onAdd),
           borderRadius: BorderRadius.circular(16),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -2183,7 +2185,7 @@ class _AddPieceSheetState extends State<_AddPieceSheet> {
                   ),
                 ),
                 IconButton(
-                  onPressed: () => Navigator.pop(context),
+                  onPressed: AppHaptics.press(() => Navigator.pop(context)),
                   icon: const Icon(Icons.close, color: AppColors.charcoal),
                 ),
               ],
@@ -2202,7 +2204,7 @@ class _AddPieceSheetState extends State<_AddPieceSheet> {
             const SizedBox(height: 12),
             Expanded(
               child: _waiting
-                  ? const Center(child: CircularProgressIndicator(color: AppColors.goldText))
+                  ? const SkeletonList(padding: EdgeInsets.zero)
                   : ListView.builder(
                       itemCount: _items.length,
                       itemBuilder: (context, index) {
@@ -2227,3 +2229,4 @@ class _AddPieceSheetState extends State<_AddPieceSheet> {
     );
   }
 }
+

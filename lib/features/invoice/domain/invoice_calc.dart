@@ -17,6 +17,8 @@ class InvoiceSku {
   String designName = '';
   int purityId = 0;
   String purityName = '';
+  double totalWt = 0;
+  double packingWeight = 0;
   double grossWt = 0;
   double netWt = 0;
   double stoneWt = 0;
@@ -37,9 +39,15 @@ class InvoiceSku {
   double wastageWt = 0;
   double fineWastageWt = 0;
   double qty = 1;
+  int pieces = 1;
+  double cutGrossWt = 0;
+  double cutNetWt = 0;
   double mrp = 0;
+  double mrpWithoutGst = 0;
   bool isMrpTaxInclusive = false;
   double discountPercent = 0;
+  double discountPerGm = 0;
+  double itemWiseDiscount = 0;
   double hallmarkAmount = 0;
   double metalAmount = 0;
   double totalMakingAmount = 0;
@@ -54,6 +62,9 @@ class InvoiceSku {
   String huidCode = '';
   String size = '';
   String soldBy = '';
+  String deliveryStatus = 'Delivered';
+  String boxName = '';
+  String packetName = '';
   double incentiveAmount = 0;
   String rfidCode = '';
   String billType = 'sale';
@@ -86,6 +97,13 @@ class InvoicePayment {
   double metalCashTotalAmount = 0;
   String advanceFrom = '';
   String creditNoteNo = '';
+  String salesman = '';
+  DateTime? paidOn;
+  String bankName = '';
+  double cardCommission = 0;
+  double gold = 0;
+  double silver = 0;
+  double platinum = 0;
   double loyaltyPointsUsed = 0;
   String enrollmentId = '';
   String squarePaymentId = '';
@@ -130,8 +148,14 @@ void calculateSku(
   required bool isGstOnItem,
   required double taxPercent,
 }) {
-  final diamondDeduction = sku.diamondWeight / 5;
-  sku.netWt = _round3(math.max(0, sku.grossWt - sku.stoneWt - diamondDeduction));
+  if (sku.totalWt > 0) {
+    sku.grossWt = _round3(math.max(0, sku.totalWt - sku.packingWeight));
+  }
+  final stoneDeduct = _stoneDeduct(sku);
+  final diamondDeduct = _diamondDeduct(sku);
+  sku.stoneWt = sku.stones.isEmpty ? sku.stoneWt : _round3(stoneDeduct);
+  sku.diamondWeight = sku.diamonds.isEmpty ? sku.diamondWeight : _round3(diamondDeduct * 5);
+  sku.netWt = _round3(math.max(0, sku.grossWt - stoneDeduct - diamondDeduct));
   sku.fineWt = _round3(sku.finePercent / 100 * sku.netWt);
   sku.wastageWt = _round3(sku.makingPercent / 100 * sku.netWt);
   sku.fineWastageWt = _round3(sku.fineWt + sku.wastageWt + sku.makingFixedWastage);
@@ -164,9 +188,21 @@ void calculateSku(
     return;
   }
 
+  if (sku.oldGoldPurchase) {
+    sku.rateCut = false;
+    if (sku.metalRate > 0) sku.amount = _round2(sku.fineWt * sku.metalRate);
+    sku.metalAmount = sku.amount;
+    sku.itemAmount = sku.amount;
+    sku.itemGSTAmount = 0;
+    sku.totalItemAmount = sku.amount;
+    sku.totalMakingAmount = 0;
+    return;
+  }
+
   final net = sku.netWt;
   final rate = sku.metalRate;
-  final useRate = sku.rateCut || rate > 0;
+  sku.rateCut = rate > 0;
+  final useRate = sku.rateCut;
   double making;
   double base;
   if (useRate) {
@@ -182,18 +218,12 @@ void calculateSku(
     base = making + sku.hallmarkAmount + sku.stoneAmount + sku.diamondAmount;
   }
   sku.totalMakingAmount = _round2(making);
-  final discount = base * sku.discountPercent / 100;
-  sku.itemAmount = _round2(base - discount);
-  if (sku.isPurchase) {
-    if (sku.metalRate > 0) {
-      final weight = sku.finePercent > 0 ? sku.fineWt : sku.netWt;
-      sku.amount = _round2(weight * sku.metalRate);
-      sku.metalAmount = sku.amount;
-    }
-    sku.itemAmount = sku.amount;
-    sku.itemGSTAmount = 0;
-    sku.totalItemAmount = sku.amount;
-    return;
+  final discount = base * sku.discountPercent / 100 + sku.discountPerGm * net;
+  sku.itemAmount = _round2(math.max(0, base - discount));
+  if (useRate) {
+    sku.fineWt = 0;
+    sku.wastageWt = 0;
+    sku.fineWastageWt = 0;
   }
   if (isGstOnItem) {
     sku.itemGSTAmount = _round2(sku.itemAmount * taxPercent / 100);
@@ -276,13 +306,14 @@ InvoiceTotals calculateInvoice({
     } else if (mode == 'Credit Note Used') {
       totals.totalCreditNoteAmount += payment.amount;
     }
-    if (invoiceMetalModes.contains(mode)) {
+    if (mode == 'Metal' || mode == 'Cash to Metal') {
       totals.totalPaidMetal += payment.metalFinePaid;
     }
-    if (payment.status == 'paid') {
+    final countsAsCash = mode != 'Metal' && mode != 'Cash to Metal';
+    if (!countsAsCash) {
+      // Fine weight is already in TotalPaidMetal.
+    } else if (payment.status == 'paid') {
       totals.totalPaidAmount -= payment.amount;
-    } else if (invoiceMetalModes.contains(mode) || mode == 'Loyalty Points' || mode == 'Gold Scheme') {
-      // Fine metal is tracked separately. Loyalty and gold scheme are not cash.
     } else {
       totals.totalPaidAmount += payment.amount;
     }
@@ -293,7 +324,7 @@ InvoiceTotals calculateInvoice({
   totals.totalPaidMetal = _round3(totals.totalPaidMetal);
   totals.totalBalanceMetal = _round3(totals.totalFineMetal - totals.totalPaidMetal);
   var balance = _round2(totals.totalBillAmount - totals.totalPaidAmount);
-  if (balance.abs() < 0.005) balance = 0;
+  if (balance.abs() <= 0.99) balance = 0;
   totals.totalBalanceAmount = balance;
   return totals;
 }
@@ -324,7 +355,7 @@ List<String> validateInvoice({
   if (gstApplied && taxPercent <= 0) errors.add('Tax is not loaded for this branch');
   if (skus.isEmpty) errors.add('Add at least one item');
   if (skus.isNotEmpty && skus.every((sku) => sku.isPurchase)) {
-    errors.add('An invoice cannot contain only URD lines');
+    errors.add('Only URD Purchases cannot be executed from the Invoice screen. Please use the URD Purchase screen instead.');
   }
   if (skus.isNotEmpty && customerName.trim().isEmpty) {
     errors.add('Select a customer before adding items');
@@ -340,7 +371,7 @@ List<String> validateInvoice({
     final settled = _round2(adjustAmount + creditAmount);
     if (!settleAdjust && !settleCredit) {
       errors.add('Balance is negative. Settle it as adjust or credit');
-    } else if ((settled - due).abs() > 0.05) {
+    } else if ((settled - due).abs() > 0.001) {
       errors.add('Settle amounts must equal the amount due');
     }
   }
@@ -390,6 +421,31 @@ String balanceSettleType({required bool adjust, required bool credit}) {
   if (credit) return 'Credit';
   if (adjust) return 'AdjustInBillOrder';
   return '';
+}
+
+double _stoneDeduct(InvoiceSku sku) {
+  if (sku.stones.isEmpty) return sku.stoneWt;
+  var total = 0.0;
+  for (final stone in sku.stones) {
+    final deduct = '${stone['StoneDeduct'] ?? 'Yes'}'.trim().toLowerCase();
+    if (deduct == 'no') continue;
+    final weight = double.tryParse('${stone['StoneWeight'] ?? stone['Weight'] ?? 0}') ?? 0;
+    final unit = '${stone['Unit'] ?? stone['StoneUnit'] ?? ''}'.toLowerCase();
+    total += unit.contains('gram') || unit == 'gm' || unit == 'g' ? weight : weight * 0.2;
+  }
+  return total;
+}
+
+double _diamondDeduct(InvoiceSku sku) {
+  if (sku.diamonds.isEmpty) return sku.diamondWeight / 5;
+  var total = 0.0;
+  for (final diamond in sku.diamonds) {
+    final deduct = '${diamond['DiamondDeduct'] ?? ''}'.trim().toLowerCase();
+    if (deduct.isNotEmpty && deduct != 'yes') continue;
+    final weight = double.tryParse('${diamond['DiamondWeight'] ?? diamond['Weight'] ?? 0}') ?? 0;
+    total += weight / 5;
+  }
+  return total;
 }
 
 double _round2(double value) => (value * 100).roundToDouble() / 100;

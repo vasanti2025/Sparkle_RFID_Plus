@@ -16,6 +16,7 @@ import '../../../tools/presentation/workspace_flow.dart';
 import '../../../transfers/presentation/pages/transfer_page.dart';
 import '../../../reports/presentation/pages/stock_report_page.dart';
 import '../../../samples/presentation/pages/sample_page.dart';
+import '../../../../core/theme/app_haptics.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -177,7 +178,7 @@ class _HomeHeader extends StatelessWidget {
           width: AppTypography.minTouch,
           height: AppTypography.minTouch,
           child: IconButton(
-            onPressed: () => showAccountSheet(context),
+            onPressed: AppHaptics.press(() => showAccountSheet(context)),
             tooltip: AppStrings.yourAccount,
             icon: Container(
               width: 40,
@@ -310,7 +311,7 @@ class _ActionCard extends StatelessWidget {
       color: background,
       shape: shape,
       child: InkWell(
-        onTap: onTap,
+        onTap: AppHaptics.press(onTap),
         customBorder: shape,
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 128),
@@ -360,9 +361,9 @@ class _ProductsRow extends StatelessWidget {
       color: AppColors.white,
       shape: shape,
       child: InkWell(
-        onTap: () => Navigator.of(context).push(
+        onTap: AppHaptics.press(() => Navigator.of(context).push(
           MaterialPageRoute<void>(builder: (_) => const ProductsPage()),
-        ),
+        )),
         customBorder: shape,
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 72),
@@ -464,13 +465,13 @@ class _ToolGrid extends StatelessWidget {
           color: AppColors.white,
           shape: shape,
             child: InkWell(
-              onTap: () {
+              onTap: AppHaptics.press(() {
                 if (label == AppStrings.quotations) {
                   onQuotations();
                   return;
                 }
                 _openTool(context, label);
-              },
+              }),
             customBorder: shape,
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -555,7 +556,7 @@ class _MoveButton extends StatelessWidget {
       color: background,
       borderRadius: BorderRadius.circular(16),
       child: InkWell(
-        onTap: onTap,
+        onTap: AppHaptics.press(onTap),
         borderRadius: BorderRadius.circular(16),
         child: Container(
           constraints: const BoxConstraints(minHeight: AppTypography.minTouch),

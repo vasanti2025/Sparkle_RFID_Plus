@@ -13,6 +13,8 @@ import '../../../../core/theme/sheet_inset.dart';
 import '../../../inventory/data/inventory_stock.dart';
 import '../../../inventory/domain/inventory_catalog.dart';
 import '../../data/stock_transfer.dart';
+import '../../../../core/theme/app_haptics.dart';
+import '../../../../core/widgets/skeleton_list.dart';
 
 class TransferPage extends StatefulWidget {
   const TransferPage({super.key});
@@ -39,9 +41,16 @@ class _TransferPageState extends State<TransferPage> {
   var _onlySelected = false;
   var _shown = 60;
   List<TransferTypeOption> _types = const [];
+  List<String> _categories = const [];
+  Map<String, List<String>> _masters = const {};
   TransferTypeOption? _type;
   String _from = '';
   String _to = '';
+  String? _category;
+  String? _product;
+  String? _design;
+  String? _purity;
+  DateTime _date = DateTime.now();
   StreamSubscription<List<RfidTagInfo>>? _tags;
   Timer? _singleTimer;
 
@@ -71,6 +80,16 @@ class _TransferPageState extends State<TransferPage> {
     } catch (_) {
       _types = const [];
     }
+    try {
+      _categories = await _api.categories();
+    } catch (_) {
+      _categories = const [];
+    }
+    try {
+      _masters = await _api.masterPlaces();
+    } catch (_) {
+      _masters = const {};
+    }
     if (!mounted) return;
     setState(() => _loading = false);
   }
@@ -80,8 +99,13 @@ class _TransferPageState extends State<TransferPage> {
   List<InventoryPiece> get _atSource {
     final ends = _ends;
     if (ends == null || _from.isEmpty) return InventoryStock.instance.pieces;
+    final needle = _from.toLowerCase();
+    final exact = InventoryStock.instance.pieces.where((item) {
+      return (_place(item, ends.$1) ?? '').toLowerCase() == needle;
+    }).toList();
+    if (exact.isNotEmpty) return exact;
     return InventoryStock.instance.pieces.where((item) {
-      return (_place(item, ends.$1) ?? '').toLowerCase() == _from.toLowerCase();
+      return (_place(item, ends.$1) ?? '').toLowerCase().contains(needle);
     }).toList();
   }
 
@@ -90,12 +114,23 @@ class _TransferPageState extends State<TransferPage> {
     final pool = _onlySelected
         ? InventoryStock.instance.pieces.where((item) => _selected.contains(item.id)).toList()
         : _atSource;
-    if (query.isEmpty) return pool;
     return pool.where((item) {
+      if (!_named(item.category, _category) ||
+          !_named(item.product, _product) ||
+          !_named(item.design, _design) ||
+          !_named(item.purity, _purity)) {
+        return false;
+      }
+      if (query.isEmpty) return true;
       return item.id.toLowerCase().contains(query) ||
           item.name.toLowerCase().contains(query) ||
           (item.rfid ?? '').toLowerCase().contains(query);
     }).toList();
+  }
+
+  bool _named(String? value, String? selected) {
+    if (selected == null || selected.isEmpty) return true;
+    return (value ?? '').toLowerCase() == selected.toLowerCase();
   }
 
   List<InventoryPiece> get _chosen {
@@ -232,7 +267,7 @@ class _TransferPageState extends State<TransferPage> {
                       child: Text(title, style: _text(size: 20, weight: FontWeight.w600, letterSpacing: -0.6)),
                     ),
                     IconButton(
-                      onPressed: () => Navigator.pop(context),
+                      onPressed: AppHaptics.press(() => Navigator.pop(context)),
                       icon: const Icon(Icons.close, size: 20),
                     ),
                   ],
@@ -263,6 +298,10 @@ class _TransferPageState extends State<TransferPage> {
           _menuRow(AppStrings.transferList, Icons.list_alt, () {
             Navigator.pop(context);
             _openList();
+          }),
+          _menuRow(AppStrings.filterStock, Icons.filter_alt_outlined, () {
+            Navigator.pop(context);
+            _filterStock();
           }),
           _menuRow(AppStrings.clearSelectedPieces, Icons.restart_alt, _clear),
         ],
@@ -297,6 +336,100 @@ class _TransferPageState extends State<TransferPage> {
     );
   }
 
+  void _filterStock() {
+    final stock = InventoryStock.instance;
+    var category = _category ?? '';
+    var product = _product ?? '';
+    var design = _design ?? '';
+    _present(
+      AppStrings.filterStock,
+      StatefulBuilder(
+        builder: (context, setSheet) {
+          List<String> names(String? Function(InventoryPiece piece) pick, bool Function(InventoryPiece piece) allow) {
+            final values = <String>{};
+            for (final piece in stock.pieces) {
+              if (!allow(piece)) continue;
+              final name = pick(piece)?.trim() ?? '';
+              if (name.isNotEmpty) values.add(name);
+            }
+            return values.toList()..sort();
+          }
+
+          final products = names((piece) => piece.product, (piece) => category.isEmpty || piece.category == category);
+          final designs = names(
+            (piece) => piece.design,
+            (piece) =>
+                (category.isEmpty || piece.category == category) && (product.isEmpty || piece.product == product),
+          );
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _choice(AppStrings.category, category, stock.categories, (value) {
+                setSheet(() {
+                  category = value;
+                  product = '';
+                  design = '';
+                });
+              }),
+              const SizedBox(height: 10),
+              _choice(AppStrings.product, product, products, (value) => setSheet(() {
+                    product = value;
+                    design = '';
+                  })),
+              const SizedBox(height: 10),
+              _choice(AppStrings.design, design, designs, (value) => setSheet(() => design = value)),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: _secondary(AppStrings.clearFilters, () {
+                      Navigator.pop(context);
+                      setState(() {
+                        _category = null;
+                        _product = null;
+                        _design = null;
+                        _shown = 60;
+                      });
+                    }),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _filled(AppStrings.filterStock, () {
+                      Navigator.pop(context);
+                      setState(() {
+                        _category = category.isEmpty ? null : category;
+                        _product = product.isEmpty ? null : product;
+                        _design = design.isEmpty ? null : design;
+                        _shown = 60;
+                      });
+                    }),
+                  ),
+                ],
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _choice(String label, String value, List<String> options, ValueChanged<String> onPick) {
+    return DropdownButtonFormField<String>(
+      initialValue: value,
+      items: [
+        DropdownMenuItem(value: '', child: Text(label)),
+        for (final option in options) DropdownMenuItem(value: option, child: Text(option)),
+      ],
+      onChanged: (next) => onPick(next ?? ''),
+      decoration: InputDecoration(
+        labelText: label,
+        filled: true,
+        fillColor: AppColors.white,
+        border: _border(const Color(0xFFD5CBBC), 10),
+      ),
+    );
+  }
+
   void _openList() {
     showModalBottomSheet<void>(
       context: context,
@@ -307,36 +440,6 @@ class _TransferPageState extends State<TransferPage> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(23)),
       ),
       builder: (context) => SheetInset(child: _TransferList(api: _api, types: _types)),
-    );
-  }
-
-  void _route() {
-    if (_types.isEmpty) {
-      _toast(AppStrings.noTransferTypes);
-      return;
-    }
-    _present(
-      AppStrings.chooseTransferRoute,
-      _RouteForm(
-        types: _types,
-        type: _type,
-        from: _from,
-        to: _to,
-        onApply: (type, from, to) {
-          Navigator.pop(context);
-          final sourceChanged = _type?.id != type.id || _from != from;
-          if (sourceChanged && _selected.isNotEmpty) {
-            _confirmSource(type, from, to);
-            return;
-          }
-          setState(() {
-            _type = type;
-            _from = from;
-            _to = to;
-            _shown = 60;
-          });
-        },
-      ),
     );
   }
 
@@ -386,9 +489,8 @@ class _TransferPageState extends State<TransferPage> {
   }
 
   Future<void> _review() async {
-    if (_type == null || _from.isEmpty || _to.isEmpty) {
+    if (_type == null) {
       _toast(AppStrings.validRoute);
-      _route();
       return;
     }
     final ends = _ends;
@@ -401,7 +503,7 @@ class _TransferPageState extends State<TransferPage> {
       _toast(AppStrings.selectOnePiece);
       return;
     }
-    if (items.every((item) => item.stockId <= 0)) {
+    if (items.every((item) => transferStockId(item) <= 0)) {
       _toast(AppStrings.missingStockId);
       return;
     }
@@ -426,7 +528,7 @@ class _TransferPageState extends State<TransferPage> {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _routeCard(editing: false),
+              _routeCard(),
               _reviewRow(AppStrings.selectedPieces, '${items.length}'),
               _reviewRow(AppStrings.grossWeight, '${InventoryCatalog.grams(gross)} g'),
               _reviewRow(AppStrings.netWeight, '${InventoryCatalog.grams(net)} g'),
@@ -491,6 +593,7 @@ class _TransferPageState extends State<TransferPage> {
         pieces: _chosen,
         remarks: remarks.trim(),
         transferToEmployee: employee,
+        date: _date,
       );
     } catch (failure) {
       if (mounted) _toast(failure.toString());
@@ -527,10 +630,10 @@ class _TransferPageState extends State<TransferPage> {
           const SizedBox(height: 14),
           _filled(AppStrings.returnToStock, () => Navigator.pop(context)),
           TextButton(
-            onPressed: () {
+            onPressed: AppHaptics.press(() {
               Navigator.pop(context);
               _openList();
-            },
+            }),
             child: const Text(AppStrings.viewTransferList),
           ),
         ],
@@ -568,6 +671,7 @@ class _TransferPageState extends State<TransferPage> {
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
                     children: [
+                      _transferForm(),
                       Row(
                         children: [
                           Text(
@@ -579,7 +683,6 @@ class _TransferPageState extends State<TransferPage> {
                         ],
                       ),
                       const SizedBox(height: 12),
-                      _routeCard(editing: true),
                       TextField(
                         controller: _query,
                         style: _text(size: 12),
@@ -600,7 +703,7 @@ class _TransferPageState extends State<TransferPage> {
                       _tabs(chosen.length, _atSource.length),
                       if (_loading) ...[
                         const SizedBox(height: 18),
-                        const Center(child: CircularProgressIndicator(strokeWidth: 2)),
+                        const SkeletonList(count: 3, shrinkWrap: true, padding: EdgeInsets.zero),
                       ] else ...[
                         if (_capturing) ...[
                           const SizedBox(height: 8),
@@ -614,7 +717,7 @@ class _TransferPageState extends State<TransferPage> {
                           children: [
                             Expanded(child: Text(AppStrings.tickOrScan, style: _text(size: 10, color: const Color(0xFF847860)))),
                             TextButton(
-                              onPressed: visible.isEmpty ? null : _selectVisible,
+                              onPressed: AppHaptics.press(visible.isEmpty ? null : _selectVisible),
                               child: Text(allVisible ? AppStrings.clearVisible : AppStrings.selectVisible),
                             ),
                           ],
@@ -628,7 +731,7 @@ class _TransferPageState extends State<TransferPage> {
                           for (final piece in visible) _stockRow(piece),
                         if (rows.length > visible.length)
                           TextButton(
-                            onPressed: () => setState(() => _shown += 60),
+                            onPressed: AppHaptics.press(() => setState(() => _shown += 60)),
                             child: Text('${AppStrings.showMoreItems} (${rows.length - visible.length})'),
                           ),
                       ],
@@ -644,6 +747,304 @@ class _TransferPageState extends State<TransferPage> {
     );
   }
 
+  Widget _transferForm() {
+    final ends = _ends;
+    final fromPlaces = ends == null ? const <String>[] : _placeNames(ends.$1);
+    final toPlaces = ends == null ? const <String>[] : _placeNames(ends.$2);
+    String two(int value) => value.toString().padLeft(2, '0');
+    final dateLabel = '${two(_date.day)}/${two(_date.month)}/${_date.year}';
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF5EEDF),
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(color: const Color(0xFFDDCBA5)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          DropdownButtonFormField<int>(
+            key: ValueKey('transfer-type-${_type?.id ?? 0}-${_types.length}'),
+            initialValue: _types.any((type) => type.id == _type?.id) ? _type!.id : 0,
+            isExpanded: true,
+            items: [
+              const DropdownMenuItem(value: 0, child: Text(AppStrings.chooseTransferType)),
+              for (final type in _types)
+                DropdownMenuItem(
+                  value: type.id,
+                  child: Text(type.name, overflow: TextOverflow.ellipsis),
+                ),
+            ],
+            onChanged: (id) {
+              if (id == null || id <= 0) return;
+              final next = _types.where((type) => type.id == id).firstOrNull;
+              if (next != null) _applyType(next);
+            },
+            decoration: InputDecoration(
+              labelText: '${AppStrings.transferType} *',
+              isDense: true,
+              filled: true,
+              fillColor: const Color(0xFFFAF9F7),
+              border: _border(const Color(0xFFD5CBBC), 10),
+              enabledBorder: _border(const Color(0xFFD5CBBC), 10),
+            ),
+            style: _text(size: 12, color: _ink),
+          ),
+          const SizedBox(height: 10),
+          _pair(
+            _menuField<String>(
+              label: '${AppStrings.fromDate} *',
+              value: fromPlaces.contains(_from) ? _from : '',
+              placeholder: AppStrings.fromDate,
+              options: [for (final place in fromPlaces) (place, place)],
+              onPick: _setFrom,
+            ),
+            _menuField<String>(
+              label: '${AppStrings.toDate} *',
+              value: toPlaces.contains(_to) ? _to : '',
+              placeholder: AppStrings.toDate,
+              options: [for (final place in toPlaces) (place, place)],
+              onPick: (value) => setState(() => _to = value),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Align(
+            alignment: Alignment.centerRight,
+            child: FilledButton.icon(
+              onPressed: AppHaptics.press(_resetForm),
+              icon: const Icon(Icons.refresh, size: 16),
+              label: const Text(AppStrings.reset),
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFF5C5854),
+                foregroundColor: AppColors.white,
+                visualDensity: VisualDensity.compact,
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          _pair(
+            _menuField<String>(
+              label: AppStrings.category,
+              value: _category ?? '',
+              placeholder: AppStrings.chooseACategory,
+              options: [
+                for (final name in (_categories.isNotEmpty ? _categories : _facet((piece) => piece.category)))
+                  (name, name),
+              ],
+              onPick: (value) => setState(() {
+                _category = value;
+                _product = null;
+                _design = null;
+                _shown = 60;
+              }),
+            ),
+            _menuField<String>(
+              label: AppStrings.product,
+              value: _product ?? '',
+              placeholder: AppStrings.chooseAProduct,
+              options: [
+                for (final name in _facet((piece) => piece.product, category: true)) (name, name),
+              ],
+              onPick: (value) => setState(() {
+                _product = value;
+                _design = null;
+                _shown = 60;
+              }),
+            ),
+          ),
+          const SizedBox(height: 10),
+          _pair(
+            _menuField<String>(
+              label: AppStrings.design,
+              value: _design ?? '',
+              placeholder: AppStrings.chooseADesign,
+              options: [
+                for (final name in _facet((piece) => piece.design, category: true, product: true)) (name, name),
+              ],
+              onPick: (value) => setState(() {
+                _design = value;
+                _shown = 60;
+              }),
+            ),
+            _menuField<String>(
+              label: AppStrings.purity,
+              value: _purity ?? '',
+              placeholder: AppStrings.chooseAPurity,
+              options: [
+                for (final name in _facet((piece) => piece.purity, category: true, product: true, design: true))
+                  (name, name),
+              ],
+              onPick: (value) => setState(() {
+                _purity = value;
+                _shown = 60;
+              }),
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(AppStrings.stockTransferDate, style: _text(size: 11, weight: FontWeight.w600, color: _muted)),
+          const SizedBox(height: 6),
+          Material(
+            color: const Color(0xFFFAF9F7),
+            borderRadius: BorderRadius.circular(10),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: AppHaptics.press(_pickDate),
+              child: Container(
+                height: 48,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: const Color(0xFFD5CBBC)),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(child: Text(dateLabel, style: _text(size: 13, weight: FontWeight.w600))),
+                    const Icon(Icons.calendar_today_outlined, size: 16, color: Color(0xFF6D6B66)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _pair(Widget left, Widget right) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: left),
+        const SizedBox(width: 8),
+        Expanded(child: right),
+      ],
+    );
+  }
+
+  Widget _menuField<T>({
+    required String label,
+    required T value,
+    required String placeholder,
+    required List<(T, String)> options,
+    required ValueChanged<T> onPick,
+  }) {
+    return DropdownButtonFormField<T>(
+      key: ValueKey('$label-$value-${options.length}'),
+      initialValue: value,
+      isExpanded: true,
+      items: [
+        DropdownMenuItem<T>(value: value is int ? 0 as T : '' as T, child: Text(placeholder, overflow: TextOverflow.ellipsis)),
+        for (final option in options)
+          if (option.$1 != (value is int ? 0 : ''))
+            DropdownMenuItem<T>(value: option.$1, child: Text(option.$2, overflow: TextOverflow.ellipsis)),
+      ],
+      onChanged: (next) {
+        if (next == null) return;
+        final empty = next is int ? next == 0 : next == '';
+        if (empty) return;
+        onPick(next);
+      },
+      decoration: InputDecoration(
+        labelText: label,
+        isDense: true,
+        filled: true,
+        fillColor: const Color(0xFFFAF9F7),
+        border: _border(const Color(0xFFD5CBBC), 10),
+        enabledBorder: _border(const Color(0xFFD5CBBC), 10),
+      ),
+      style: _text(size: 12),
+    );
+  }
+
+  List<String> _placeNames(String kind) {
+    String title(String value) => value.isEmpty ? value : '${value[0].toUpperCase()}${value.substring(1)}';
+    final names = <String>{
+      ...InventoryStock.instance.places(title(kind)),
+      ...?_masters[kind],
+    };
+    final list = names.toList()..sort();
+    return list;
+  }
+
+  List<String> _facet(
+    String? Function(InventoryPiece piece) pick, {
+    bool category = false,
+    bool product = false,
+    bool design = false,
+  }) {
+    final values = <String>{};
+    for (final piece in _atSource) {
+      if (category && !_named(piece.category, _category)) continue;
+      if (product && !_named(piece.product, _product)) continue;
+      if (design && !_named(piece.design, _design)) continue;
+      final name = pick(piece)?.trim() ?? '';
+      if (name.isNotEmpty) values.add(name);
+    }
+    return values.toList()..sort();
+  }
+
+  void _applyType(TransferTypeOption type) {
+    final ends = type.ends;
+    final fromPlaces = ends == null ? const <String>[] : _placeNames(ends.$1);
+    final toPlaces = ends == null ? const <String>[] : _placeNames(ends.$2);
+    final from = fromPlaces.contains(_from) ? _from : (fromPlaces.isEmpty ? '' : fromPlaces.first);
+    var to = toPlaces.contains(_to) ? _to : (toPlaces.isEmpty ? '' : toPlaces.first);
+    if (ends != null && ends.$1 == ends.$2 && from == to && toPlaces.length > 1) {
+      to = toPlaces.firstWhere((place) => place != from, orElse: () => to);
+    }
+    if (_selected.isNotEmpty && (_type?.id != type.id || _from != from)) {
+      _confirmSource(type, from, to);
+      return;
+    }
+    setState(() {
+      _type = type;
+      _from = from;
+      _to = to;
+      _shown = 60;
+    });
+  }
+
+  void _setFrom(String value) {
+    if (_type == null || value == _from) return;
+    if (_selected.isNotEmpty) {
+      _confirmSource(_type!, value, _to);
+      return;
+    }
+    setState(() {
+      _from = value;
+      _shown = 60;
+    });
+  }
+
+  void _resetForm() {
+    _query.clear();
+    setState(() {
+      _type = null;
+      _from = '';
+      _to = '';
+      _category = null;
+      _product = null;
+      _design = null;
+      _purity = null;
+      _date = DateTime.now();
+      _selected.clear();
+      _shown = 60;
+    });
+  }
+
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _date,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2100),
+    );
+    if (picked == null || !mounted) return;
+    setState(() => _date = picked);
+  }
+
   Widget _header() {
     return DecoratedBox(
       decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: _headLine))),
@@ -653,10 +1054,10 @@ class _TransferPageState extends State<TransferPage> {
           children: [
             IconButton(
               tooltip: AppStrings.home,
-              onPressed: () {
+              onPressed: AppHaptics.press(() {
                 unawaited(_stopScan());
                 Navigator.of(context).maybePop();
-              },
+              }),
               icon: const Icon(Icons.arrow_back, size: 21, color: _ink),
             ),
             Expanded(
@@ -671,7 +1072,7 @@ class _TransferPageState extends State<TransferPage> {
             ),
             IconButton(
               tooltip: AppStrings.moreActions,
-              onPressed: _menu,
+              onPressed: AppHaptics.press(_menu),
               icon: const Icon(Icons.more_horiz, size: 21, color: _ink),
             ),
           ],
@@ -680,7 +1081,7 @@ class _TransferPageState extends State<TransferPage> {
     );
   }
 
-  Widget _routeCard({required bool editing}) {
+  Widget _routeCard() {
     final ends = _ends;
     final title = _type?.name ?? AppStrings.chooseTransferRoute;
     return Container(
@@ -693,24 +1094,12 @@ class _TransferPageState extends State<TransferPage> {
       ),
       child: Column(
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  title.toUpperCase(),
-                  style: _text(size: 10, weight: FontWeight.w600, color: const Color(0xFF826537), letterSpacing: 0.4),
-                ),
-              ),
-              if (editing)
-                TextButton(
-                  onPressed: _route,
-                  style: TextButton.styleFrom(
-                    foregroundColor: const Color(0xFF866526),
-                    textStyle: _text(size: 10, color: const Color(0xFF866526)),
-                  ),
-                  child: const Text(AppStrings.editRoute),
-                ),
-            ],
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+              title.toUpperCase(),
+              style: _text(size: 10, weight: FontWeight.w600, color: const Color(0xFF826537), letterSpacing: 0.4),
+            ),
           ),
           Row(
             children: [
@@ -755,10 +1144,10 @@ class _TransferPageState extends State<TransferPage> {
         borderRadius: BorderRadius.circular(7),
         child: InkWell(
           borderRadius: BorderRadius.circular(7),
-          onTap: () => setState(() {
+          onTap: AppHaptics.press(() => setState(() {
             _onlySelected = onlySelected;
             _shown = 60;
-          }),
+          })),
           child: Container(
             alignment: Alignment.center,
             constraints: const BoxConstraints(minHeight: 37),
@@ -785,13 +1174,13 @@ class _TransferPageState extends State<TransferPage> {
         borderRadius: BorderRadius.circular(11),
         child: InkWell(
           borderRadius: BorderRadius.circular(11),
-          onTap: () => setState(() {
+          onTap: AppHaptics.press(() => setState(() {
             if (on) {
               _selected.remove(piece.id);
             } else {
               _selected.add(piece.id);
             }
-          }),
+          })),
           child: Container(
             constraints: const BoxConstraints(minHeight: 74),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -869,7 +1258,7 @@ class _TransferPageState extends State<TransferPage> {
             children: [
               Expanded(
                 child: FilledButton.icon(
-                  onPressed: _sending ? null : () => _toggleScan(single: false),
+                  onPressed: AppHaptics.press(_sending ? null : () => _toggleScan(single: false)),
                   icon: Icon(_capturing && !_single ? Icons.pause : Icons.crop_free, size: 18),
                   label: Text(_capturing && !_single ? AppStrings.pause : AppStrings.scan),
                   style: FilledButton.styleFrom(
@@ -884,7 +1273,7 @@ class _TransferPageState extends State<TransferPage> {
               const SizedBox(width: 8),
               Expanded(
                 child: FilledButton.icon(
-                  onPressed: count == 0 || _sending ? null : _review,
+                  onPressed: AppHaptics.press(count == 0 || _sending ? null : _review),
                   icon: const Icon(Icons.arrow_forward, size: 18),
                   label: const Text(AppStrings.reviewTransfer),
                   style: FilledButton.styleFrom(
@@ -924,7 +1313,7 @@ class _TransferPageState extends State<TransferPage> {
       leading: Icon(icon, color: const Color(0xFF7B622F), size: 20),
       title: Text(label, style: _text(size: 13, weight: FontWeight.w600)),
       trailing: const Icon(Icons.chevron_right, color: Color(0xFF8F897B), size: 18),
-      onTap: onTap,
+      onTap: AppHaptics.press(onTap),
     );
   }
 
@@ -965,7 +1354,7 @@ class _TransferPageState extends State<TransferPage> {
 
   Widget _filled(String label, VoidCallback onPressed) {
     return FilledButton(
-      onPressed: onPressed,
+      onPressed: AppHaptics.press(onPressed),
       style: FilledButton.styleFrom(
         backgroundColor: _ink,
         foregroundColor: AppColors.white,
@@ -978,7 +1367,7 @@ class _TransferPageState extends State<TransferPage> {
 
   Widget _secondary(String label, VoidCallback onPressed) {
     return OutlinedButton(
-      onPressed: onPressed,
+      onPressed: AppHaptics.press(onPressed),
       style: OutlinedButton.styleFrom(
         foregroundColor: const Color(0xFF755722),
         backgroundColor: const Color(0xFFF2EEE4),
@@ -987,141 +1376,6 @@ class _TransferPageState extends State<TransferPage> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
       child: Text(label),
-    );
-  }
-}
-
-class _RouteForm extends StatefulWidget {
-  const _RouteForm({
-    required this.types,
-    required this.type,
-    required this.from,
-    required this.to,
-    required this.onApply,
-  });
-
-  final List<TransferTypeOption> types;
-  final TransferTypeOption? type;
-  final String from;
-  final String to;
-  final void Function(TransferTypeOption type, String from, String to) onApply;
-
-  @override
-  State<_RouteForm> createState() => _RouteFormState();
-}
-
-class _RouteFormState extends State<_RouteForm> {
-  late TransferTypeOption _type;
-  late String _from;
-  late String _to;
-  String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    _type = widget.type ?? widget.types.first;
-    final places = _places(_type);
-    _from = places.$1.contains(widget.from) ? widget.from : (places.$1.isEmpty ? '' : places.$1.first);
-    _to = places.$2.contains(widget.to) ? widget.to : (places.$2.isEmpty ? '' : places.$2.first);
-  }
-
-  (List<String>, List<String>) _places(TransferTypeOption type) {
-    final ends = type.ends;
-    if (ends == null) return (const [], const []);
-    String title(String kind) => kind.isEmpty ? kind : '${kind[0].toUpperCase()}${kind.substring(1)}';
-    return (InventoryStock.instance.places(title(ends.$1)), InventoryStock.instance.places(title(ends.$2)));
-  }
-
-  void _changeType(TransferTypeOption type) {
-    final places = _places(type);
-    setState(() {
-      _type = type;
-      _from = places.$1.isEmpty ? '' : places.$1.first;
-      _to = places.$2.length > 1 && places.$1.isNotEmpty && places.$2.first == _from ? places.$2[1] : (places.$2.isEmpty ? '' : places.$2.first);
-      _error = null;
-    });
-  }
-
-  void _apply() {
-    final ends = _type.ends;
-    if (_from.isEmpty || _to.isEmpty) {
-      setState(() => _error = AppStrings.validRoute);
-      return;
-    }
-    if (ends != null && ends.$1 == ends.$2 && _from == _to) {
-      setState(() => _error = AppStrings.differentDestination);
-      return;
-    }
-    widget.onApply(_type, _from, _to);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final places = _places(_type);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        DropdownButtonFormField<int>(
-          initialValue: _type.id,
-          items: [
-            for (final type in widget.types) DropdownMenuItem(value: type.id, child: Text(type.name)),
-          ],
-          onChanged: (id) {
-            final next = widget.types.where((type) => type.id == id).firstOrNull;
-            if (next != null) _changeType(next);
-          },
-          decoration: InputDecoration(
-            labelText: AppStrings.transferType,
-            filled: true,
-            fillColor: AppColors.white,
-            border: _border(const Color(0xFFD5CBBC), 10),
-          ),
-        ),
-        const SizedBox(height: 12),
-        if (places.$1.isEmpty || places.$2.isEmpty)
-          Text(AppStrings.syncBeforeTransfer, style: _text(size: 12, color: const Color(0xFF817866), height: 1.4))
-        else ...[
-          DropdownButtonFormField<String>(
-            initialValue: _from,
-            items: [for (final place in places.$1) DropdownMenuItem(value: place, child: Text(place))],
-            onChanged: (value) => setState(() => _from = value ?? _from),
-            decoration: InputDecoration(
-              labelText: AppStrings.fromDate,
-              filled: true,
-              fillColor: AppColors.white,
-              border: _border(const Color(0xFFD5CBBC), 10),
-            ),
-          ),
-          const SizedBox(height: 12),
-          DropdownButtonFormField<String>(
-            initialValue: _to,
-            items: [for (final place in places.$2) DropdownMenuItem(value: place, child: Text(place))],
-            onChanged: (value) => setState(() => _to = value ?? _to),
-            decoration: InputDecoration(
-              labelText: AppStrings.toDate,
-              filled: true,
-              fillColor: AppColors.white,
-              border: _border(const Color(0xFFD5CBBC), 10),
-            ),
-          ),
-        ],
-        if (_error != null) ...[
-          const SizedBox(height: 8),
-          Text(_error!, style: _text(size: 12, color: const Color(0xFF964A32))),
-        ],
-        const SizedBox(height: 14),
-        FilledButton.icon(
-          onPressed: _apply,
-          icon: const Icon(Icons.arrow_forward, size: 18),
-          label: const Text(AppStrings.useThisRoute),
-          style: FilledButton.styleFrom(
-            backgroundColor: const Color(0xFF20201E),
-            foregroundColor: AppColors.white,
-            minimumSize: const Size.fromHeight(52),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          ),
-        ),
-      ],
     );
   }
 }
@@ -1140,6 +1394,7 @@ class _TransferListState extends State<_TransferList> {
   var _out = true;
   var _loading = true;
   var _busy = false;
+  int? _typeId;
   String? _error;
   List<TransferRecord> _records = const [];
 
@@ -1155,7 +1410,10 @@ class _TransferListState extends State<_TransferList> {
       _error = null;
     });
     try {
-      _records = await widget.api.list(requestType: _out ? 'Out' : 'In');
+      _records = await widget.api.list(
+        requestType: _out ? 'Out Request' : 'In Request',
+        typeId: _typeId,
+      );
     } catch (error) {
       _error = error.toString();
       _records = const [];
@@ -1203,6 +1461,9 @@ class _TransferListState extends State<_TransferList> {
 
   void _open(TransferRecord record) {
     final picked = <int>{for (final line in record.lines) if (line.approveId > 0 && (line.status ?? 0) == 0) line.approveId};
+    var status = 'pending';
+    final incoming = record.requestType.toLowerCase().contains('in');
+    final canAct = incoming || record.selfApproval;
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -1221,8 +1482,20 @@ class _TransferListState extends State<_TransferList> {
                   Text('${record.typeName} · ${record.id}', style: _text(size: 16, weight: FontWeight.w700)),
                   const SizedBox(height: 6),
                   Text('${record.from} → ${record.to}', style: _text(size: 12, color: const Color(0xFF6D6B66))),
-                  const SizedBox(height: 12),
-                  for (final line in record.lines)
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    children: [
+                      for (final choice in ['all', 'pending', 'approved', 'rejected', 'lost'])
+                        ChoiceChip(
+                          label: Text(_statusLabel(choice), style: _text(size: 11)),
+                          selected: status == choice,
+                          onSelected: (_) => setSheet(() => status = choice),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  for (final line in record.lines.where((line) => _shows(line, status)))
                     CheckboxListTile(
                       contentPadding: EdgeInsets.zero,
                       value: picked.contains(line.approveId),
@@ -1237,51 +1510,69 @@ class _TransferListState extends State<_TransferList> {
                               }
                             }),
                       title: Text('${line.itemCode} · ${line.name}', style: _text(size: 13, weight: FontWeight.w600)),
-                      subtitle: Text(line.gross.isEmpty ? '' : '${line.gross} g', style: _text(size: 11)),
+                      subtitle: Text(
+                        [
+                          if (line.gross.isNotEmpty) '${line.gross} g',
+                          _statusLabel(_statusKey(line.status)),
+                        ].join(' · '),
+                        style: _text(size: 11),
+                      ),
                     ),
-                  if (record.selfApproval) ...[
+                  if (canAct) ...[
                     const SizedBox(height: 8),
                     Row(
                       children: [
                         Expanded(
                           child: FilledButton(
-                            onPressed: _busy
+                            onPressed: AppHaptics.press(_busy
                                 ? null
                                 : () {
                                     final lines = record.lines.where((line) => picked.contains(line.approveId)).toList();
                                     if (lines.isEmpty) return;
                                     Navigator.pop(context);
                                     unawaited(_decide(record, lines, 1));
-                                  },
+                                  }),
                             child: const Text(AppStrings.approve),
                           ),
                         ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: OutlinedButton(
-                            onPressed: _busy
+                            onPressed: AppHaptics.press(_busy
                                 ? null
                                 : () {
                                     final lines = record.lines.where((line) => picked.contains(line.approveId)).toList();
                                     if (lines.isEmpty) return;
                                     Navigator.pop(context);
                                     unawaited(_decide(record, lines, 2));
-                                  },
+                                  }),
                             child: const Text(AppStrings.reject),
                           ),
                         ),
                       ],
                     ),
+                    const SizedBox(height: 8),
+                    OutlinedButton(
+                      onPressed: AppHaptics.press(_busy
+                          ? null
+                          : () {
+                              final lines = record.lines.where((line) => picked.contains(line.approveId)).toList();
+                              if (lines.isEmpty) return;
+                              Navigator.pop(context);
+                              unawaited(_decide(record, lines, 3));
+                            }),
+                      child: const Text(AppStrings.lost),
+                    ),
                   ],
                   if (record.pending > 0) ...[
                     const SizedBox(height: 8),
                     TextButton(
-                      onPressed: _busy
+                      onPressed: AppHaptics.press(_busy
                           ? null
                           : () {
                               Navigator.pop(context);
                               unawaited(_cancel(record));
-                            },
+                            }),
                       child: const Text(AppStrings.cancelTransfer),
                     ),
                   ],
@@ -1315,9 +1606,29 @@ class _TransferListState extends State<_TransferList> {
               ],
             ),
             const SizedBox(height: 12),
+            if (widget.types.isNotEmpty) ...[
+              DropdownButtonFormField<int>(
+                key: ValueKey('${_out}_${_typeId ?? 0}'),
+                initialValue: _typeId ?? 0,
+                items: [
+                  const DropdownMenuItem(value: 0, child: Text(AppStrings.transferType)),
+                  for (final type in widget.types) DropdownMenuItem(value: type.id, child: Text(type.name)),
+                ],
+                onChanged: (value) {
+                  setState(() => _typeId = value == null || value == 0 ? null : value);
+                  unawaited(_load());
+                },
+                decoration: InputDecoration(
+                  filled: true,
+                  fillColor: AppColors.white,
+                  border: _border(const Color(0xFFD5CBBC), 10),
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
             Expanded(
               child: _loading
-                  ? const Center(child: CircularProgressIndicator(strokeWidth: 2))
+                  ? const SkeletonList(padding: EdgeInsets.zero)
                   : _error != null
                       ? Text(_error!, style: _text(size: 13, color: const Color(0xFF964A32)))
                       : _records.isEmpty
@@ -1326,7 +1637,7 @@ class _TransferListState extends State<_TransferList> {
                               children: [
                                 for (final record in _records)
                                   InkWell(
-                                    onTap: () => _open(record),
+                                    onTap: AppHaptics.press(() => _open(record)),
                                     child: Container(
                                       width: double.infinity,
                                       margin: const EdgeInsets.only(bottom: 8),
@@ -1342,7 +1653,7 @@ class _TransferListState extends State<_TransferList> {
                                           Text('${record.typeName} · ${record.id}', style: _text(size: 14, weight: FontWeight.w700)),
                                           const SizedBox(height: 4),
                                           Text(
-                                            '${record.from} → ${record.to}\nP:${record.pending}  A:${record.approved}  R:${record.rejected}',
+                                            '${record.from} → ${record.to}\nP:${record.pending}  A:${record.approved}  R:${record.rejected}  L:${record.lost}',
                                             style: _text(size: 12, color: const Color(0xFF6D6B66), height: 1.4),
                                           ),
                                         ],
@@ -1358,6 +1669,35 @@ class _TransferListState extends State<_TransferList> {
     );
   }
 
+  bool _shows(TransferLine line, String status) {
+    return switch (status) {
+      'pending' => line.status == null || line.status == 0,
+      'approved' => line.status == 1,
+      'rejected' => line.status == 2,
+      'lost' => line.status == 3,
+      _ => true,
+    };
+  }
+
+  String _statusKey(int? status) {
+    return switch (status) {
+      1 => 'approved',
+      2 => 'rejected',
+      3 => 'lost',
+      _ => 'pending',
+    };
+  }
+
+  String _statusLabel(String key) {
+    return switch (key) {
+      'approved' => AppStrings.approve,
+      'rejected' => AppStrings.reject,
+      'lost' => AppStrings.lost,
+      'pending' => AppStrings.pending,
+      _ => 'All',
+    };
+  }
+
   void _switch(bool out) {
     if (_out == out) return;
     setState(() => _out = out);
@@ -1370,7 +1710,7 @@ class _TransferListState extends State<_TransferList> {
       borderRadius: BorderRadius.circular(10),
       child: InkWell(
         borderRadius: BorderRadius.circular(10),
-        onTap: onTap,
+        onTap: AppHaptics.press(onTap),
         child: Container(
           alignment: Alignment.center,
           constraints: const BoxConstraints(minHeight: 40),

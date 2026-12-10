@@ -25,7 +25,7 @@
 
           {"Id": 127020, "key": "ItemCode", "label": "Scan ItemCode / RFID", "placeholder": "ItemCode or RFIDCode", "priority": 1, "type": "inputselect", "visibility": "ReadWrite", "place": "lookup"},
           {"Id": 127021, "key": "scan", "label": "Add", "placeholder": "", "priority": 2, "type": "button", "visibility": "ReadWrite", "place": "lookup"},
-          {"Id": 127022, "key": "manual", "label": "Manual", "placeholder": "", "priority": 3, "type": "button", "visibility": "ReadWrite", "place": "lookup"},
+          {"Id": 127022, "key": "manual", "label": "Add Unlabelled stock", "placeholder": "", "priority": 3, "type": "button", "visibility": "ReadWrite", "place": "lookup"},
           {"Id": 127023, "key": "urd", "label": "URD", "placeholder": "", "priority": 4, "type": "button", "visibility": "ReadWrite", "place": "lookup"},
 
           {"Id": 127030, "key": "ItemCode", "label": "Item", "placeholder": "", "priority": 1, "type": "input", "visibility": "ReadOnly", "place": "list"},

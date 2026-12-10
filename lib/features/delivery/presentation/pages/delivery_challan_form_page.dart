@@ -12,6 +12,7 @@ import '../../../quotation/domain/entities/customer_record.dart';
 import '../../../quotation/domain/entities/stock_item.dart';
 import '../../data/page_layout.dart';
 import '../challan_theme.dart';
+import '../../../../core/theme/app_haptics.dart';
 
 class DeliveryChallanFormPage extends StatefulWidget {
   const DeliveryChallanFormPage({
@@ -224,9 +225,9 @@ class _DeliveryChallanFormPageState extends State<DeliveryChallanFormPage> {
       decoration: _box('Customer name').copyWith(
         prefixIcon: const Icon(Icons.search, size: 20),
         suffixIcon: _customer.text.isEmpty
-            ? IconButton(onPressed: _openProfile, icon: const Icon(Icons.person_add_alt_1))
+            ? IconButton(onPressed: AppHaptics.press(_openProfile), icon: const Icon(Icons.person_add_alt_1))
             : IconButton(
-                onPressed: () => setState(() => _customer.clear()),
+                onPressed: AppHaptics.press(() => setState(() => _customer.clear())),
                 icon: const Icon(Icons.close),
               ),
       ),
@@ -240,7 +241,7 @@ class _DeliveryChallanFormPageState extends State<DeliveryChallanFormPage> {
       onSubmitted: (_) => _addLookup(),
       decoration: _box('RFID / Itemcode').copyWith(
         suffixIcon: IconButton(
-          onPressed: _scanOne,
+          onPressed: AppHaptics.press(_scanOne),
           icon: const Icon(Icons.qr_code_scanner, size: 18),
         ),
       ),
@@ -255,7 +256,7 @@ class _DeliveryChallanFormPageState extends State<DeliveryChallanFormPage> {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       ),
-      onPressed: _openFields,
+      onPressed: AppHaptics.press(_openFields),
       icon: const Icon(Icons.tune, size: 18),
       label: const Text('Challan Fields', overflow: TextOverflow.ellipsis),
     );
@@ -336,7 +337,7 @@ class _DeliveryChallanFormPageState extends State<DeliveryChallanFormPage> {
                             padding: EdgeInsets.zero,
                             visualDensity: VisualDensity.compact,
                             constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                            onPressed: () => setState(() => _lines.removeAt(index)),
+                            onPressed: AppHaptics.press(() => setState(() => _lines.removeAt(index))),
                             icon: const Icon(Icons.delete, color: Colors.red, size: 18),
                           ),
                         ),
@@ -415,7 +416,7 @@ class _DeliveryChallanFormPageState extends State<DeliveryChallanFormPage> {
 
   Widget _nav(IconData icon, String label, VoidCallback onTap) {
     return InkWell(
-      onTap: onTap,
+      onTap: AppHaptics.press(onTap),
       child: SizedBox(
         width: 58,
         child: Column(
@@ -432,7 +433,7 @@ class _DeliveryChallanFormPageState extends State<DeliveryChallanFormPage> {
 
   Widget _scanButton() {
     return InkWell(
-      onTap: _scanOne,
+      onTap: AppHaptics.press(_scanOne),
       customBorder: const CircleBorder(),
       child: Container(
         width: 58,
@@ -857,13 +858,13 @@ class _FieldsDialogState extends State<_FieldsDialog> {
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
               child: Row(
                 children: [
-                  Expanded(child: OutlinedButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel'))),
+                  Expanded(child: OutlinedButton(onPressed: AppHaptics.press(() => Navigator.pop(context)), child: const Text('Cancel'))),
                   const SizedBox(width: 12),
                   Expanded(
                     child: DecoratedBox(
                       decoration: BoxDecoration(gradient: challanGradient, borderRadius: BorderRadius.circular(8)),
                       child: TextButton(
-                        onPressed: () => Navigator.pop(context, true),
+                        onPressed: AppHaptics.press(() => Navigator.pop(context, true)),
                         child: const Text('Confirm', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
                       ),
                     ),
@@ -1034,13 +1035,13 @@ class _CustomerProfileDialogState extends State<_CustomerProfileDialog> {
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
               child: Row(
                 children: [
-                  Expanded(child: OutlinedButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel'))),
+                  Expanded(child: OutlinedButton(onPressed: AppHaptics.press(() => Navigator.pop(context)), child: const Text('Cancel'))),
                   const SizedBox(width: 12),
                   Expanded(
                     child: DecoratedBox(
                       decoration: BoxDecoration(gradient: challanGradient, borderRadius: BorderRadius.circular(8)),
                       child: TextButton(
-                        onPressed: () async {
+                        onPressed: AppHaptics.press(() async {
                           final name = _name.text.trim();
                           if (name.isEmpty || !Injection.ready || AppSession.clientCode.isEmpty) return;
                           try {
@@ -1067,7 +1068,7 @@ class _CustomerProfileDialogState extends State<_CustomerProfileDialog> {
                             if (!context.mounted) return;
                             ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
                           }
-                        },
+                        }),
                         child: const Text('Save', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
                       ),
                     ),
@@ -1118,10 +1119,10 @@ class _CustomerSearchSheet extends StatelessWidget {
         children: [
           ListTile(
             title: const Text('Customers', style: TextStyle(fontWeight: FontWeight.w700)),
-            trailing: TextButton(onPressed: () {
+            trailing: TextButton(onPressed: AppHaptics.press(() {
               Navigator.pop(context);
               onCreate();
-            }, child: const Text('New')),
+            }), child: const Text('New')),
           ),
           Expanded(
             child: ListView(
@@ -1130,7 +1131,7 @@ class _CustomerSearchSheet extends StatelessWidget {
                   ListTile(
                     title: Text(customer.name),
                     subtitle: Text(customer.mobile),
-                    onTap: () => Navigator.pop(context, customer),
+                    onTap: AppHaptics.press(() => Navigator.pop(context, customer)),
                   ),
               ],
             ),
@@ -1157,7 +1158,7 @@ class _OptionList extends StatelessWidget {
             const ListTile(title: Text('No options loaded'))
           else
             for (final option in options)
-              ListTile(title: Text(option), onTap: () => Navigator.pop(context, option)),
+              ListTile(title: Text(option), onTap: AppHaptics.press(() => Navigator.pop(context, option))),
         ],
       ),
     );

@@ -1,19 +1,21 @@
 package com.loyalstring.sparkle_rfid_plus
 
 import android.Manifest
-import android.content.Intent
+import android.content.Context
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
-import android.net.Uri
+import android.os.Build
 import android.os.Bundle
-import android.util.Log
+import android.os.VibrationAttributes
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
+import android.view.HapticFeedbackConstants
 import androidx.core.content.ContextCompat
-import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
-import java.io.File
 
 class MainActivity : FlutterActivity() {
     private var pendingPermission: MethodChannel.Result? = null
@@ -32,21 +34,15 @@ class MainActivity : FlutterActivity() {
         ScanSound(this, flutterEngine.dartExecutor.binaryMessenger).attach()
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
-            "com.loyalstring.sparkle_rfid_plus/pdf",
-        ).setMethodCallHandler { call, result ->
-            if (call.method != "openPdf") {
-                result.notImplemented()
-                return@setMethodCallHandler
-            }
-            val path = call.argument<String>("path").orEmpty()
-            result.success(openPdfPreview(path))
-        }
-        MethodChannel(
-            flutterEngine.dartExecutor.binaryMessenger,
             "com.loyalstring.sparkle_rfid_plus/permissions",
         ).setMethodCallHandler { call, result ->
             if (call.method == "isTelevision") {
                 result.success(isTelevision())
+                return@setMethodCallHandler
+            }
+            if (call.method == "haptic") {
+                haptic(call.arguments as? String ?: "click")
+                result.success(true)
                 return@setMethodCallHandler
             }
             if (call.method != "requestScanPermissions") {
@@ -80,25 +76,60 @@ class MainActivity : FlutterActivity() {
         pendingPermission = null
     }
 
-    private fun openPdfPreview(path: String): Boolean {
-        return try {
-            val file = File(path)
-            if (!file.exists()) return false
-            val uri: Uri = FileProvider.getUriForFile(
-                this,
-                "${applicationContext.packageName}.provider",
-                file,
-            )
-            val intent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(uri, "application/pdf")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            startActivity(intent)
-            true
-        } catch (error: Exception) {
-            Log.e("MainActivity", "openPdfPreview failed", error)
-            false
+    private fun haptic(kind: String) {
+        val vibrated = runCatching { vibrate(kind) }.getOrDefault(false)
+        if (!vibrated) viewHaptic(kind)
+    }
+
+    private fun vibrate(kind: String): Boolean {
+        val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            getSystemService(VibratorManager::class.java)?.defaultVibrator
+        } else {
+            @Suppress("DEPRECATION")
+            getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+        } ?: return false
+        if (!vibrator.hasVibrator()) return false
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            @Suppress("DEPRECATION")
+            vibrator.vibrate(if (kind == "click") 40 else 80)
+            return true
         }
+        // A custom amplitude throws on motors that only accept DEFAULT_AMPLITUDE.
+        // Notification usage still runs when the system touch-haptic switch is off.
+        val effect = when (kind) {
+            "success" -> VibrationEffect.createWaveform(longArrayOf(0, 40, 50, 55), -1)
+            "error" -> VibrationEffect.createOneShot(120, VibrationEffect.DEFAULT_AMPLITUDE)
+            else -> VibrationEffect.createOneShot(70, VibrationEffect.DEFAULT_AMPLITUDE)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            vibrator.vibrate(
+                effect,
+                VibrationAttributes.createForUsage(VibrationAttributes.USAGE_NOTIFICATION),
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            vibrator.vibrate(effect)
+        }
+        return true
+    }
+
+    private fun viewHaptic(kind: String) {
+        val view = window?.decorView ?: return
+        view.isHapticFeedbackEnabled = true
+        val constant = when {
+            kind == "error" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ->
+                HapticFeedbackConstants.REJECT
+            kind == "success" && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ->
+                HapticFeedbackConstants.CONFIRM
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ->
+                HapticFeedbackConstants.CONTEXT_CLICK
+            else -> HapticFeedbackConstants.VIRTUAL_KEY
+        }
+        var flags = HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            flags = flags or HapticFeedbackConstants.FLAG_IGNORE_GLOBAL_SETTING
+        }
+        view.performHapticFeedback(constant, flags)
     }
 
     private fun isTelevision(): Boolean {

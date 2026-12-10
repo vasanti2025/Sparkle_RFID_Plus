@@ -20,6 +20,7 @@ import '../../reports/presentation/pages/stock_report_page.dart';
 import '../../samples/presentation/pages/sample_page.dart';
 import '../../delivery/presentation/pages/delivery_challan_page.dart';
 import '../../grn/presentation/pages/grn_page.dart';
+import '../../../core/theme/app_haptics.dart';
 import '../../location/location_sync_service.dart';
 
 class WorkspaceModule {
@@ -117,7 +118,7 @@ void showAllTools(BuildContext context) {
     }
     children.add(
       InkWell(
-        onTap: () => openSparkleModule(context, module.name, replaceSheet: true),
+        onTap: AppHaptics.press(() => openSparkleModule(context, module.name, replaceSheet: true)),
         child: Container(
           constraints: const BoxConstraints(minHeight: 54),
           decoration: const BoxDecoration(
@@ -200,7 +201,7 @@ void showModulePreview(BuildContext context, String module) {
         Text(note, style: _text(size: 13, color: const Color(0xFF6D6B66), height: 1.5)),
         const SizedBox(height: 16),
         FilledButton(
-          onPressed: () => Navigator.pop(context),
+          onPressed: AppHaptics.press(() => Navigator.pop(context)),
           style: FilledButton.styleFrom(
             backgroundColor: const Color(0xFF20201E),
             foregroundColor: AppColors.white,
@@ -251,7 +252,7 @@ void showAccountSheet(BuildContext context) {
                   ),
                 ),
                 IconButton(
-                  onPressed: () => Navigator.pop(sheetContext),
+                  onPressed: AppHaptics.press(() => Navigator.pop(sheetContext)),
                   icon: const Icon(Icons.close, size: 20, color: Color(0xFF20201E)),
                   style: IconButton.styleFrom(
                     fixedSize: const Size(48, 48),
@@ -269,7 +270,7 @@ void showAccountSheet(BuildContext context) {
             ),
             const SizedBox(height: 20),
             FilledButton(
-              onPressed: () => _signOut(sheetContext),
+              onPressed: AppHaptics.press(() => _signOut(sheetContext)),
               style: FilledButton.styleFrom(
                 backgroundColor: const Color(0xFF20201E),
                 foregroundColor: AppColors.white,
@@ -333,7 +334,7 @@ const _steps = <String, List<String>>{
 
 Widget _settingsRow(BuildContext context, String label, IconData icon, void Function(BuildContext context) onTap) {
   return InkWell(
-    onTap: () => onTap(context),
+    onTap: AppHaptics.press(() => onTap(context)),
     child: Container(
       constraints: const BoxConstraints(minHeight: 54),
       decoration: const BoxDecoration(
@@ -447,7 +448,7 @@ Widget _symbol(IconData icon) {
 
 Widget _primary(String label, VoidCallback onPressed) {
   return FilledButton(
-    onPressed: onPressed,
+    onPressed: AppHaptics.press(onPressed),
     style: FilledButton.styleFrom(
       backgroundColor: const Color(0xFF20201E),
       foregroundColor: AppColors.white,
@@ -495,7 +496,7 @@ void _sheet(BuildContext context, String title, Widget body) {
                     ),
                   ),
                   IconButton(
-                    onPressed: () => Navigator.pop(context),
+                    onPressed: AppHaptics.press(() => Navigator.pop(context)),
                     icon: const Icon(Icons.close, size: 20),
                   ),
                 ],

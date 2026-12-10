@@ -11,6 +11,7 @@ import '../../../core/di/injection.dart';
 import '../../../core/locale/feature_strings.dart';
 import '../../../core/theme/app_colors.dart';
 import '../data/product_sheet_import.dart';
+import '../../../core/theme/app_haptics.dart';
 
 class ImportExcelFlow {
   ImportExcelFlow._();
@@ -133,9 +134,9 @@ class _ChooseFileDialog extends StatelessWidget {
         title: Text(tx('chooseExcelFile', 'Choose an Excel file'), style: const TextStyle(color: AppColors.charcoal, fontWeight: FontWeight.w700)),
         content: Text(tx('importExcelHint', 'Choose a file, map the columns, then import.'), style: const TextStyle(color: AppColors.muted)),
         actions: [
-          TextButton(onPressed: onClose, child: Text(tx('cancel', 'Cancel'))),
+          TextButton(onPressed: AppHaptics.press(onClose), child: Text(tx('cancel', 'Cancel'))),
           FilledButton(
-            onPressed: onPick,
+            onPressed: AppHaptics.press(onPick),
             style: FilledButton.styleFrom(backgroundColor: AppColors.charcoal),
             child: Text(tx('importExcel', 'Import Excel')),
           ),
@@ -375,7 +376,7 @@ class _MappingDialogState extends State<_MappingDialog> {
                     ),
                     const SizedBox(width: 8),
                     FilledButton(
-                      onPressed: _save,
+                      onPressed: AppHaptics.press(_save),
                       style: FilledButton.styleFrom(backgroundColor: AppColors.charcoal),
                       child: Text(tx('save', 'Save')),
                     ),
@@ -441,12 +442,12 @@ class _MappingDialogState extends State<_MappingDialog> {
                 child: Row(
                   children: [
                     Expanded(
-                      child: OutlinedButton(onPressed: () => Navigator.pop(context), child: Text(tx('cancel', 'Cancel'))),
+                      child: OutlinedButton(onPressed: AppHaptics.press(() => Navigator.pop(context)), child: Text(tx('cancel', 'Cancel'))),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: FilledButton(
-                        onPressed: _import,
+                        onPressed: AppHaptics.press(_import),
                         style: FilledButton.styleFrom(backgroundColor: AppColors.charcoal),
                         child: Text(tx('import', 'Import')),
                       ),
@@ -538,7 +539,7 @@ class _ImportProgressPageState extends State<_ImportProgressPage> {
                   if (_finished) ...[
                     const SizedBox(height: 16),
                     FilledButton(
-                      onPressed: () => Navigator.pop(context),
+                      onPressed: AppHaptics.press(() => Navigator.pop(context)),
                       style: FilledButton.styleFrom(backgroundColor: AppColors.charcoal, minimumSize: const Size.fromHeight(44)),
                       child: Text(tx('done', 'Done')),
                     ),

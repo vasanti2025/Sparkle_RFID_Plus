@@ -156,14 +156,7 @@ public class BleTray {
             }
         } catch (Throwable ignored) {
         }
-        List<Map<String, String>> rows = new ArrayList<>();
-        for (Map.Entry<String, String> entry : found.entrySet()) {
-            Map<String, String> row = new HashMap<>();
-            row.put("name", entry.getValue());
-            row.put("address", entry.getKey());
-            rows.add(row);
-        }
-        return rows;
+        return rowsOf(found);
     }
 
     /** Paired devices, including a tray Android has not marked connected yet. */
@@ -179,12 +172,18 @@ public class BleTray {
             }
         } catch (Throwable ignored) {
         }
+        return rowsOf(found);
+    }
+
+    private List<Map<String, String>> rowsOf(Map<String, String> found) {
         List<Map<String, String>> rows = new ArrayList<>();
-        for (Map.Entry<String, String> entry : found.entrySet()) {
-            Map<String, String> row = new HashMap<>();
-            row.put("name", entry.getValue());
-            row.put("address", entry.getKey());
-            rows.add(row);
+        synchronized (found) {
+            for (Map.Entry<String, String> entry : found.entrySet()) {
+                Map<String, String> row = new HashMap<>();
+                row.put("name", entry.getValue());
+                row.put("address", entry.getKey());
+                rows.add(row);
+            }
         }
         return rows;
     }
@@ -260,6 +259,49 @@ public class BleTray {
         } catch (Throwable ignored) {
             return false;
         }
+    }
+
+    public boolean isBluetoothOn() {
+        try {
+            BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
+            return adapter != null && adapter.isEnabled();
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    /** Bonded devices plus trays found by a short BLE scan. */
+    public List<Map<String, String>> scanDevices(long maxMs) {
+        LinkedHashMap<String, String> found = new LinkedHashMap<>();
+        if (!hasConnectPermission() || !isBluetoothOn()) return new ArrayList<>();
+        try {
+            BluetoothAdapter adapter = BluetoothAdapter.getDefaultAdapter();
+            if (adapter != null) {
+                for (BluetoothDevice device : adapter.getBondedDevices()) add(found, device);
+            }
+        } catch (Throwable ignored) {
+        }
+        if (!init() || !hasScanPermission()) return rowsOf(found);
+        try {
+            reader.stopScanBTDevices();
+        } catch (Throwable ignored) {
+        }
+        try {
+            ScanBTCallback callback = (device, rssi, data) -> {
+                synchronized (found) {
+                    add(found, device);
+                }
+            };
+            reader.startScanBTDevices(callback);
+            SystemClock.sleep(Math.max(1000L, Math.min(maxMs, 8000L)));
+        } catch (Throwable ignored) {
+        } finally {
+            try {
+                reader.stopScanBTDevices();
+            } catch (Throwable ignored) {
+            }
+        }
+        return rowsOf(found);
     }
 
     public boolean isReallyConnected() {

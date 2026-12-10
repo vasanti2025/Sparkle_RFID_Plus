@@ -21,6 +21,7 @@ import '../../domain/order_math.dart';
 import '../demo/order_demo_session.dart';
 import '../order_pdf.dart';
 import '../sparkle_order_live.dart';
+import '../../../../core/theme/app_haptics.dart';
 
 enum _OrderPage { list, editor }
 
@@ -263,7 +264,7 @@ class _OrdersPageState extends State<OrdersPage> {
         child: Row(
           children: [
             IconButton(
-              onPressed: _back,
+              onPressed: AppHaptics.press(_back),
               tooltip: tr(AppStrings.home),
               icon: const Icon(Icons.arrow_back, size: 21, color: _ink),
             ),
@@ -283,7 +284,7 @@ class _OrdersPageState extends State<OrdersPage> {
             const LanguageButton(),
             IconButton(
               tooltip: tr(AppStrings.moreActions),
-              onPressed: editing ? _editorMenu : _tools,
+              onPressed: AppHaptics.press(editing ? _editorMenu : _tools),
               icon: const Icon(Icons.more_horiz, size: 21, color: _ink),
             ),
             if (editing && !Injection.settings.enablePos) ...[
@@ -324,7 +325,7 @@ class _OrdersPageState extends State<OrdersPage> {
                       Row(
                         children: [
                           TextButton.icon(
-                            onPressed: _views,
+                            onPressed: AppHaptics.press(_views),
                             icon: const Icon(Icons.expand_more, size: 16, color: Color(0xFF8B7550)),
                             label: Text(_viewLabel, style: _text(size: 13, weight: FontWeight.w600)),
                             style: TextButton.styleFrom(foregroundColor: _ink),
@@ -332,7 +333,7 @@ class _OrdersPageState extends State<OrdersPage> {
                           const Spacer(),
                           IconButton(
                             tooltip: tr(AppStrings.filterOrders),
-                            onPressed: _filters,
+                            onPressed: AppHaptics.press(_filters),
                             style: IconButton.styleFrom(
                               backgroundColor: const Color(0xFFF0EADC),
                               foregroundColor: _gold,
@@ -444,7 +445,7 @@ class _OrdersPageState extends State<OrdersPage> {
             children: [
               Expanded(
                 child: InkWell(
-                  onTap: () => _openEdit(order.id!),
+                  onTap: AppHaptics.press(() => _openEdit(order.id!)),
                   child: Padding(
                     padding: const EdgeInsets.only(top: 8, bottom: 6),
                     child: Column(
@@ -463,7 +464,7 @@ class _OrdersPageState extends State<OrdersPage> {
               ),
               IconButton(
                 tooltip: tr(AppStrings.orderActions),
-                onPressed: () => _actions(order.id!),
+                onPressed: AppHaptics.press(() => _actions(order.id!)),
                 icon: const Icon(Icons.more_horiz, size: 18),
               ),
             ],
@@ -526,7 +527,7 @@ class _OrdersPageState extends State<OrdersPage> {
                   side: const BorderSide(color: Color(0xFFDFD3B8)),
                 ),
                 child: InkWell(
-                  onTap: _customers,
+                  onTap: AppHaptics.press(_customers),
                   borderRadius: BorderRadius.circular(13),
                   child: Padding(
                     padding: const EdgeInsets.all(12),
@@ -563,7 +564,7 @@ class _OrdersPageState extends State<OrdersPage> {
               ),
               const SizedBox(height: 10),
               InkWell(
-                onTap: _details,
+                onTap: AppHaptics.press(_details),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   child: Row(
@@ -597,7 +598,7 @@ class _OrdersPageState extends State<OrdersPage> {
                     color: const Color(0xFFEEE6D5),
                     borderRadius: BorderRadius.circular(11),
                     child: InkWell(
-                      onTap: _pick,
+                      onTap: AppHaptics.press(_pick),
                       borderRadius: BorderRadius.circular(11),
                       child: const SizedBox(
                         width: 50,
@@ -633,7 +634,7 @@ class _OrdersPageState extends State<OrdersPage> {
               else
                 for (final piece in draft.items) _pieceCard(piece),
               TextButton.icon(
-                onPressed: _pick,
+                onPressed: AppHaptics.press(_pick),
                 icon: const Icon(Icons.add, size: 16),
                 label: Text(tr(AppStrings.addAnotherPiece)),
               ),
@@ -683,7 +684,7 @@ class _OrdersPageState extends State<OrdersPage> {
                     width: 64,
                     height: 52,
                     child: OutlinedButton(
-                      onPressed: _toggleScan,
+                      onPressed: AppHaptics.press(_toggleScan),
                       style: OutlinedButton.styleFrom(
                         backgroundColor: const Color(0xFFEEE5D1),
                         foregroundColor: _gold,
@@ -706,7 +707,7 @@ class _OrdersPageState extends State<OrdersPage> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: FilledButton.icon(
-                      onPressed: draft.items.isEmpty ? null : _review,
+                      onPressed: AppHaptics.press(draft.items.isEmpty ? null : _review),
                       icon: const Icon(Icons.arrow_forward, size: 18),
                       label: Text(tr(AppStrings.reviewOrder)),
                       style: FilledButton.styleFrom(
@@ -742,7 +743,7 @@ class _OrdersPageState extends State<OrdersPage> {
         children: [
           Expanded(
             child: InkWell(
-              onTap: () => _pieceDetails(piece),
+              onTap: AppHaptics.press(() => _pieceDetails(piece)),
               child: Row(
                 children: [
                   _thumb(piece.name),
@@ -765,7 +766,7 @@ class _OrdersPageState extends State<OrdersPage> {
           ),
           IconButton(
             tooltip: tr(AppStrings.removeThisPiece),
-            onPressed: () => _confirmRemove(piece.id),
+            onPressed: AppHaptics.press(() => _confirmRemove(piece.id)),
             icon: const Icon(Icons.delete_outline, size: 18, color: Color(0xFFA27361)),
           ),
         ],
@@ -785,12 +786,12 @@ class _OrdersPageState extends State<OrdersPage> {
         style: _text(size: 11, color: _muted),
       ),
       trailing: Icon(added ? Icons.check : Icons.add, color: _gold),
-      onTap: () {
+      onTap: AppHaptics.press(() {
         final ok = _session.addItem(piece.id);
         _itemQuery.clear();
         setState(() {});
         _toast(ok ? '${piece.id} added.' : tr(AppStrings.alreadyInOrder));
-      },
+      }),
     );
   }
 
@@ -898,7 +899,7 @@ class _OrdersPageState extends State<OrdersPage> {
                     leading: const Icon(Icons.person_outline, color: _gold),
                     title: Text(name, style: _text(size: 14, weight: FontWeight.w600)),
                     trailing: const Icon(Icons.chevron_right),
-                    onTap: () {
+                    onTap: AppHaptics.press(() {
                       final draft = _draft;
                       final customer = _live.customerNamed(name);
                       if (draft != null) {
@@ -908,13 +909,13 @@ class _OrdersPageState extends State<OrdersPage> {
                       }
                       Navigator.pop(context);
                       setState(() {});
-                    },
+                    }),
                   ),
               TextButton.icon(
-                onPressed: () {
+                onPressed: AppHaptics.press(() {
                   Navigator.pop(context);
                   _addCustomer();
-                },
+                }),
                 icon: const Icon(Icons.add),
                 label: Text(tr(AppStrings.addCustomer)),
               ),
@@ -1052,14 +1053,14 @@ class _OrdersPageState extends State<OrdersPage> {
         style: _text(size: 12, color: _muted),
       ),
       trailing: Icon(added ? Icons.check : Icons.add, color: _gold),
-      onTap: added
+      onTap: AppHaptics.press(added
           ? null
           : () {
               final ok = _session.addItem(piece.id);
               Navigator.pop(context);
               setState(() {});
               _toast(ok ? '${piece.id} added.' : tr(AppStrings.alreadyInOrder));
-            },
+            }),
     );
   }
 
@@ -1075,15 +1076,15 @@ class _OrdersPageState extends State<OrdersPage> {
         const SizedBox(height: 12),
         Row(
           children: [
-            Expanded(child: OutlinedButton(onPressed: () => Navigator.pop(context), child: Text(tr(AppStrings.keep)))),
+            Expanded(child: OutlinedButton(onPressed: AppHaptics.press(() => Navigator.pop(context)), child: Text(tr(AppStrings.keep)))),
             const SizedBox(width: 8),
             Expanded(
               child: FilledButton(
-                onPressed: () {
+                onPressed: AppHaptics.press(() {
                   _session.removeItem(_removeId ?? id);
                   Navigator.pop(context);
                   setState(() {});
-                },
+                }),
                 style: FilledButton.styleFrom(backgroundColor: _ink),
                 child: Text(tr(AppStrings.removePiece)),
               ),
@@ -1420,21 +1421,21 @@ class _OrdersPageState extends State<OrdersPage> {
                 children: [
                   Expanded(
                     child: OutlinedButton(
-                      onPressed: () {
+                      onPressed: AppHaptics.press(() {
                         _session
                           ..dateField = 'orderDate'
                           ..from = ''
                           ..to = '';
                         Navigator.pop(context);
                         setState(() {});
-                      },
+                      }),
                       child: Text(tr(AppStrings.reset)),
                     ),
                   ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: FilledButton(
-                      onPressed: () {
+                      onPressed: AppHaptics.press(() {
                         final start = from.text.trim();
                         final end = to.text.trim();
                         if (start.isNotEmpty && end.isNotEmpty && start.compareTo(end) > 0) {
@@ -1447,7 +1448,7 @@ class _OrdersPageState extends State<OrdersPage> {
                           ..to = end;
                         Navigator.pop(context);
                         setState(() {});
-                      },
+                      }),
                       style: FilledButton.styleFrom(backgroundColor: _ink),
                       child: Text(tr(AppStrings.applyFilters)),
                     ),
@@ -1580,17 +1581,17 @@ class _OrdersPageState extends State<OrdersPage> {
         const SizedBox(height: 12),
         Row(
           children: [
-            Expanded(child: OutlinedButton(onPressed: () => Navigator.pop(context), child: Text(tr(AppStrings.keep)))),
+            Expanded(child: OutlinedButton(onPressed: AppHaptics.press(() => Navigator.pop(context)), child: Text(tr(AppStrings.keep)))),
             const SizedBox(width: 8),
             Expanded(
               child: FilledButton(
-                onPressed: () async {
+                onPressed: AppHaptics.press(() async {
                   final message = await _live.remove(_session, id);
                   if (!mounted) return;
                   Navigator.pop(context);
                   setState(() {});
                   if (message != null) _toast(message);
-                },
+                }),
                 style: FilledButton.styleFrom(backgroundColor: _ink),
                 child: Text(tr(AppStrings.deleteDemoOrderAction)),
               ),
@@ -1698,16 +1699,16 @@ class _OrdersPageState extends State<OrdersPage> {
         const SizedBox(height: 12),
         Row(
           children: [
-            Expanded(child: OutlinedButton(onPressed: () => Navigator.pop(context), child: Text(tr(AppStrings.keep)))),
+            Expanded(child: OutlinedButton(onPressed: AppHaptics.press(() => Navigator.pop(context)), child: Text(tr(AppStrings.keep)))),
             const SizedBox(width: 8),
             Expanded(
               child: FilledButton(
-                onPressed: () {
+                onPressed: AppHaptics.press(() {
                   _draft?.items.clear();
                   _draft?.dirty = true;
                   Navigator.pop(context);
                   setState(() {});
-                },
+                }),
                 style: FilledButton.styleFrom(backgroundColor: _ink),
                 child: Text(tr(AppStrings.clearPieces)),
               ),
@@ -1726,11 +1727,11 @@ class _OrdersPageState extends State<OrdersPage> {
         const SizedBox(height: 12),
         _filled(tr(AppStrings.keepEditing), () => Navigator.pop(context)),
         TextButton(
-          onPressed: () {
+          onPressed: AppHaptics.press(() {
             _session.draft = null;
             Navigator.pop(context);
             _goList();
-          },
+          }),
           child: Text(tr(AppStrings.discardChanges)),
         ),
       ],
@@ -1770,7 +1771,7 @@ class _OrdersPageState extends State<OrdersPage> {
                       child: Text(title, style: _text(size: 20, weight: FontWeight.w600, letterSpacing: -0.6)),
                     ),
                     IconButton(
-                      onPressed: () => Navigator.pop(context),
+                      onPressed: AppHaptics.press(() => Navigator.pop(context)),
                       icon: const Icon(Icons.close, size: 20),
                     ),
                   ],
@@ -1789,7 +1790,7 @@ class _OrdersPageState extends State<OrdersPage> {
       contentPadding: EdgeInsets.zero,
       title: Text(label, style: _text(size: 15, weight: FontWeight.w600)),
       trailing: const Icon(Icons.chevron_right, color: Color(0xFF917C53)),
-      onTap: onTap,
+      onTap: AppHaptics.press(onTap),
     );
   }
 
@@ -1858,7 +1859,7 @@ class _OrdersPageState extends State<OrdersPage> {
 
   Widget _filled(String label, VoidCallback onPressed) {
     return FilledButton(
-      onPressed: onPressed,
+      onPressed: AppHaptics.press(onPressed),
       style: FilledButton.styleFrom(
         backgroundColor: _ink,
         foregroundColor: AppColors.white,
@@ -1884,7 +1885,7 @@ class _OrdersPageState extends State<OrdersPage> {
       child: Column(
         children: [
           FilledButton.icon(
-            onPressed: onPressed,
+            onPressed: AppHaptics.press(onPressed),
             icon: Icon(icon, size: 18),
             label: Text(label),
             style: FilledButton.styleFrom(

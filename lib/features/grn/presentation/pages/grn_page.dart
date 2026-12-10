@@ -13,6 +13,7 @@ import '../../../../core/locale/oq_text.dart';
 import '../../../../core/rfid/rfid_service.dart';
 import '../../../../core/session/app_session.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/widgets/skeleton_list.dart';
 import '../../../../core/utils/result.dart';
 import '../../../quotation/domain/entities/quotation_field.dart';
 import '../../../quotation/domain/entities/stock_item.dart';
@@ -23,6 +24,7 @@ import '../../domain/grn_math.dart';
 import '../../data/grn_static_fields.dart';
 import '../grn_print.dart';
 import 'add_vendor_page.dart';
+import '../../../../core/theme/app_haptics.dart';
 
 class GrnPage extends StatefulWidget {
   const GrnPage({super.key});
@@ -427,7 +429,7 @@ class _GrnPageState extends State<GrnPage> {
         child: Row(
           children: [
             IconButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed: AppHaptics.press(() => Navigator.pop(context)),
               tooltip: tr(AppStrings.home),
               icon: const Icon(Icons.arrow_back, size: 21, color: _ink),
             ),
@@ -443,11 +445,11 @@ class _GrnPageState extends State<GrnPage> {
             ),
             IconButton(
               tooltip: tr('List fields'),
-              onPressed: _chooseFields,
+              onPressed: AppHaptics.press(_chooseFields),
               icon: const Icon(Icons.tune, size: 20, color: _ink),
             ),
             IconButton(
-              onPressed: _loading ? null : _load,
+              onPressed: AppHaptics.press(_loading ? null : _load),
               icon: const Icon(Icons.refresh, size: 20, color: _ink),
             ),
             const LanguageButton(),
@@ -497,10 +499,7 @@ class _GrnPageState extends State<GrnPage> {
                       if (_error != null)
                         _empty(tx('grn', AppStrings.grn), _error!)
                       else if (_loading && rows.isEmpty)
-                        const Padding(
-                          padding: EdgeInsets.symmetric(vertical: 28),
-                          child: Center(child: CircularProgressIndicator(color: _gold)),
-                        )
+                        const SkeletonList(count: 4, shrinkWrap: true, padding: EdgeInsets.zero)
                       else if (rows.isEmpty)
                         _empty(tx('grnListEmpty', AppStrings.grnListEmpty), tr('Search GRN entries'))
                       else
@@ -540,7 +539,7 @@ class _GrnPageState extends State<GrnPage> {
           child: Column(
             children: [
               FilledButton.icon(
-                onPressed: () => _open(),
+                onPressed: AppHaptics.press(() => _open()),
                 icon: const Icon(Icons.add, size: 18),
                 label: Text(tx('newGrn', AppStrings.newGrn)),
                 style: FilledButton.styleFrom(
@@ -585,7 +584,7 @@ class _GrnPageState extends State<GrnPage> {
             children: [
               Expanded(
                 child: InkWell(
-                  onTap: () => _view(row),
+                  onTap: AppHaptics.press(() => _view(row)),
                   child: Padding(
                     padding: const EdgeInsets.only(top: 8, bottom: 6),
                     child: Row(
@@ -2689,7 +2688,7 @@ class _GrnEditorPageState extends State<GrnEditorPage> {
             children: [
               Expanded(
                 child: FilledButton.icon(
-                  onPressed: _canAdd || _selectedItem != null ? _addLine : null,
+                  onPressed: _canAdd || _selectedItem != null ? AppHaptics.press(_addLine) : null,
                   icon: const Icon(Icons.add, size: 18),
                   label: Text(tr('Add')),
                   style: FilledButton.styleFrom(
@@ -2704,7 +2703,7 @@ class _GrnEditorPageState extends State<GrnEditorPage> {
               const SizedBox(width: 8),
               Expanded(
                 child: FilledButton(
-                  onPressed: _saving ? null : _save,
+                  onPressed: AppHaptics.press(_saving ? null : _save),
                   style: FilledButton.styleFrom(
                     backgroundColor: const Color(0xFF20201E),
                     foregroundColor: Colors.white,

@@ -79,7 +79,7 @@ class ApiClient {
     final response = await http.Response.fromStream(streamed);
     if (response.statusCode == 401) _reportUnauthorized(path);
     if (response.statusCode < 200 || response.statusCode >= 300) {
-      throw ServerException('QA API ${response.statusCode}');
+      throw ServerException(_failureMessage(response.statusCode, response.body));
     }
   }
 
@@ -114,7 +114,7 @@ class ApiClient {
       );
       if (response.statusCode == 401) _reportUnauthorized(path);
       if (response.statusCode < 200 || response.statusCode >= 300) {
-        throw ServerException('QA API ${response.statusCode}');
+        throw ServerException(_failureMessage(response.statusCode, response.body));
       }
       return response;
     } on ServerException {
@@ -130,4 +130,31 @@ class ApiClient {
     final notify = onUnauthorized;
     if (notify != null) notify(path);
   }
+}
+
+String _failureMessage(int status, String body) {
+  final text = body.trim();
+  if (text.isNotEmpty) {
+    try {
+      final message = _messageOf(jsonDecode(text));
+      if (message.isNotEmpty) return message;
+    } catch (_) {
+      if (!text.startsWith('{') && !text.startsWith('[')) return text;
+    }
+  }
+  if (status == 401) {
+    return 'Sign in again. This server did not accept the login token.';
+  }
+  return 'Request failed ($status)';
+}
+
+String _messageOf(dynamic body) {
+  if (body is Map) {
+    for (final key in const ['Message', 'message', 'error', 'Error', 'title']) {
+      final text = '${body[key] ?? ''}'.trim();
+      if (text.isNotEmpty && text != 'null' && text != 'false') return text;
+    }
+  }
+  if (body is List && body.isNotEmpty) return _messageOf(body.first);
+  return '';
 }

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/app_typography.dart';
+import '../../../core/theme/app_haptics.dart';
 
 /// Same palette as quotation, customer, and settings.
 abstract final class InvoiceColors {
@@ -109,6 +110,7 @@ class InvoiceBox extends StatelessWidget {
     this.inputFormatters,
     this.onTap,
     this.onChanged,
+    this.onSubmitted,
     this.validator,
     this.prefix,
     this.suffix,
@@ -125,6 +127,7 @@ class InvoiceBox extends StatelessWidget {
   final List<TextInputFormatter>? inputFormatters;
   final VoidCallback? onTap;
   final ValueChanged<String>? onChanged;
+  final ValueChanged<String>? onSubmitted;
   final String? Function(String?)? validator;
   final Widget? prefix;
   final Widget? suffix;
@@ -141,7 +144,7 @@ class InvoiceBox extends StatelessWidget {
           invoiceLabel(label, required: required),
           if (value != null)
             GestureDetector(
-              onTap: onTap,
+              onTap: AppHaptics.press(onTap),
               behavior: HitTestBehavior.opaque,
               child: InputDecorator(
                 decoration: invoiceDecoration(filledGray: true, suffix: suffix, required: required),
@@ -164,6 +167,7 @@ class InvoiceBox extends StatelessWidget {
               textCapitalization: textCapitalization,
               onTap: onTap,
               onChanged: onChanged,
+              onFieldSubmitted: onSubmitted,
               validator: validator,
               style: const TextStyle(fontSize: 15, color: InvoiceColors.ink),
               decoration: invoiceDecoration(

@@ -9,6 +9,7 @@ import '../../../quotation/domain/entities/customer_record.dart';
 import '../../invoice_lookup.dart';
 import '../../invoice_models.dart';
 import '../invoice_fields.dart';
+import '../../../../core/theme/app_haptics.dart';
 
 class InvoiceCustomerPage extends StatefulWidget {
   const InvoiceCustomerPage({super.key});
@@ -540,12 +541,12 @@ class _InvoiceCustomerPageState extends State<InvoiceCustomerPage> {
               subtitle: Text(
                 customer.mobile.isEmpty ? customer.email : customer.mobile,
               ),
-              onTap: () {
+              onTap: AppHaptics.press(() {
                 _name.text = customer.name;
                 if (customer.mobile.isNotEmpty) _mobile.text = customer.mobile;
                 if (customer.email.isNotEmpty) _email.text = customer.email;
                 setState(() => _matches = const []);
-              },
+              }),
             ),
         ],
       ),
@@ -607,7 +608,7 @@ class _InvoiceCustomerPageState extends State<InvoiceCustomerPage> {
               Expanded(
                 flex: 2,
                 child: FilledButton(
-                  onPressed: _saving ? null : _submit,
+                  onPressed: AppHaptics.press(_saving ? null : _submit),
                   style: invoicePrimaryButton(),
                   child: _saving
                       ? const SizedBox(
@@ -624,7 +625,7 @@ class _InvoiceCustomerPageState extends State<InvoiceCustomerPage> {
               const SizedBox(width: 8),
               Expanded(
                 child: OutlinedButton.icon(
-                  onPressed: _saving ? null : _reset,
+                  onPressed: AppHaptics.press(_saving ? null : _reset),
                   style: invoiceOutlineButton(),
                   icon: const Icon(Icons.refresh, size: 16),
                   label: const Text('Reset'),
@@ -633,7 +634,7 @@ class _InvoiceCustomerPageState extends State<InvoiceCustomerPage> {
               const SizedBox(width: 8),
               Expanded(
                 child: OutlinedButton(
-                  onPressed: _saving ? null : () => Navigator.pop(context),
+                  onPressed: AppHaptics.press(_saving ? null : () => Navigator.pop(context)),
                   style: invoiceOutlineButton(),
                   child: const Text('Cancel'),
                 ),

@@ -21,6 +21,7 @@ class RfidService {
 
   bool _ready = false;
   bool _usingTray = false;
+  Future<String?>? _opening;
   int _bank = kEpcInventoryMode;
   int _power = 5;
   final _tray = RfidBleTray();
@@ -32,6 +33,8 @@ class RfidService {
 
   bool get isReady => _ready || _usingTray;
 
+  bool get trayConnected => _usingTray && _tray.connected;
+
   RfidWithUart get _reader => RfidWithUart.instance;
 
   Stream<RfidKeyEvent> get keyDownStream => DeviceManager.instance.keyDownEventStream;
@@ -41,26 +44,45 @@ class RfidService {
     _trayTags ??= _tray.tags.listen(_tags.add);
   }
 
-  Future<String?> init() async {
+  /// [preferTray] connects a paired Bluetooth tray before the handheld reader.
+  /// Quotation scan uses this so a connected tray reads the tags.
+  Future<String?> init({bool preferTray = false}) {
+    final current = _opening;
+    if (current != null) return current;
+    final next = _open(preferTray: preferTray);
+    _opening = next;
+    return next.whenComplete(() {
+      if (identical(_opening, next)) _opening = null;
+    });
+  }
+
+  Future<String?> _open({required bool preferTray}) async {
     if (!isSupported) {
       return 'This RFID reader runs on Android handhelds only.';
     }
     _listenTags();
-    _usingTray = await _tray.attachIfConnected();
-    if (_usingTray || _ready) return null;
-
-    final result = await _reader.init();
-    if (result.isEffective) {
-      _ready = true;
-      return null;
+    // Scan to Display uses the handheld reader. Start that first so a Bluetooth
+    // attempt cannot block it. The tray is only the fallback when no handheld exists.
+    if (_ready && !preferTray) return null;
+    if (!preferTray) {
+      var result = await _reader.init();
+      if (!result.isEffective) result = await _reader.init();
+      if (result.isEffective) {
+        _ready = true;
+        _usingTray = false;
+        return null;
+      }
     }
-    // A phone has no UART reader. Use the tray paired in Android Bluetooth.
-    _usingTray = await _tray.attachPaired();
-    if (_usingTray) return null;
+    _usingTray = await _tray.attachIfConnected();
+    if (!_usingTray) {
+      _usingTray = preferTray ? await _tray.attachSaved() : await _tray.attachPaired();
+    }
+    if (_usingTray || _ready) return null;
     if (_tray.needsPermission) {
       return 'Allow Bluetooth permission, then scan again.';
     }
-    return result.error ?? 'RFID init failed';
+    if (preferTray) return 'Connect the Bluetooth tray, then scan again.';
+    return 'RFID init failed';
   }
 
   Future<void> stopIfRunning() async {
@@ -127,9 +149,21 @@ class RfidService {
     return _tags.stream;
   }
 
+  Future<bool> bluetoothOn() => _tray.bluetoothOn();
+
+  Future<List<TrayBtDevice>> trayDevices() => _tray.scanDevices();
+
+  Future<bool> connectTray(TrayBtDevice device) async {
+    final ok = await _tray.connectDevice(device);
+    if (ok) _usingTray = true;
+    return ok;
+  }
+
   Future<String?> startInventory({List<RfidFilter>? filters, bool unique = false}) async {
     _listenTags();
-    final trayReady = await _tray.attachIfConnected() || (!_ready && await _tray.attachPaired());
+    final trayReady = _usingTray ||
+        await _tray.attachIfConnected() ||
+        (!_ready && await _tray.attachPaired());
     if (trayReady) {
       _usingTray = true;
       await _tray.setInventoryMode(_bank);
@@ -389,19 +423,22 @@ class RfidTrayScan {
 
   /// [fast] is the order scan: stop shortly after the last new tag instead of
   /// holding the radio for several seconds. Quotation keeps the longer read.
+  /// [preferTray] connects the Bluetooth tray before the handheld reader.
   Future<({String? error, List<String> codes, List<List<String>> tags})> collect({
     void Function(int count)? onCount,
     bool fast = false,
+    bool preferTray = false,
+    int inventoryBank = 1,
   }) async {
     final session = ++_session;
     _fast = fast;
     final service = RfidService.instance;
-    final blocked = await service.init();
+    final blocked = await service.init(preferTray: preferTray);
     if (blocked != null) {
       return (error: blocked, codes: const <String>[], tags: const <List<String>>[]);
     }
     await service.stopIfRunning();
-    await service.setInventoryMode(1);
+    await service.setInventoryMode(inventoryBank);
 
     final codes = <String>{};
     final reads = <List<String>>[];
