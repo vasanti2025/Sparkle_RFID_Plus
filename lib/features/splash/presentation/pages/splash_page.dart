@@ -52,6 +52,8 @@ class _SplashPageState extends State<SplashPage> {
           branchName: user.branchName,
           branchNo: user is UserModel ? user.branchNumber : null,
           employeeId: user is UserModel ? user.staffId : null,
+          companyId: user is UserModel ? user.companyId : null,
+          employeeName: user.displayName,
         );
         unawaited(Injection.productSync.start(user));
         unawaited(LocationSyncService.initializeIfEnabled());

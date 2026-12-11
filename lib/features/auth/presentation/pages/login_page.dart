@@ -118,6 +118,8 @@ class _LoginPageState extends State<LoginPage> {
           branchId: data.branchId,
           branchNo: staff?.branchNumber,
           employeeId: staff?.staffId,
+          companyId: staff?.companyId,
+          employeeName: data.displayName,
         );
         final notice = data.notice;
         if (notice != null && notice.isNotEmpty) {

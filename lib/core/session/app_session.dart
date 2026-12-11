@@ -8,6 +8,8 @@ class AppSession {
   static int branchId = 0;
   static int branchNo = 0;
   static int employeeId = 0;
+  static int companyId = 0;
+  static String employeeName = '';
   static String branchName = '';
 
   static void apply({
@@ -17,15 +19,19 @@ class AppSession {
     int? branchId,
     int? branchNo,
     int? employeeId,
+    int? companyId,
+    String employeeName = '',
     String branchName = '',
   }) {
     AppSession.clientCode = clientCode.trim();
     AppSession.userId = userId.trim();
     AppSession.branchName = branchName.trim();
+    AppSession.employeeName = employeeName.trim();
     AppSession.token = token.trim();
     if (branchId != null) AppSession.branchId = branchId;
     if (branchNo != null) AppSession.branchNo = branchNo;
     if (employeeId != null) AppSession.employeeId = employeeId;
+    if (companyId != null) AppSession.companyId = companyId;
   }
 
   static void clear() {
@@ -35,6 +41,8 @@ class AppSession {
     branchId = 0;
     branchNo = 0;
     employeeId = 0;
+    companyId = 0;
+    employeeName = '';
     branchName = '';
   }
 }

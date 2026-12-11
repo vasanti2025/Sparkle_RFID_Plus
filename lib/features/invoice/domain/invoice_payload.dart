@@ -41,7 +41,7 @@ Map<String, dynamic> invoiceSavePayload(InvoiceForm form) {
     'CounterId': _sourceInt(form.source, 'CounterId'),
     'EmployeeId': AppSession.employeeId,
     'CustomerId': '${form.customerId}',
-    'Billedby': form.branchName,
+    'Billedby': AppSession.employeeName.isEmpty ? form.branchName : AppSession.employeeName,
     'BranchIdName': form.branchName,
     'InvoiceNo': form.invoiceNumber.trim(),
     'InvoiceDate': _day(form.invoiceDate),
@@ -49,9 +49,9 @@ Map<String, dynamic> invoiceSavePayload(InvoiceForm form) {
     'Soldby': form.soldBy,
     'SoldBy': form.soldBy,
     'SoldById': 0,
-    'PaymentMode': form.payments.map((payment) => '${payment.status}:${money(payment.amount)}').join(','),
+    'PaymentMode': form.payments.map((payment) => '${payment.status}:${_cash(payment.amount)}').join(','),
     'BillType': '${form.gstCheckboxConfirm}',
-    'InvoiceStatus': 'Invoice Created',
+    'InvoiceStatus': totals.totalBalanceAmount <= 0.009 && form.payments.isNotEmpty ? 'Delivered' : 'Invoice Created',
     'Visibility': form.gstCheckboxConfirm ? 'Visible' : 'Hidden',
     'OrderType': form.isWholesaler ? 'Wholesale Tax Invoice' : 'Tax Invoice',
     'GSTApplied': '${form.gstCheckbox}',
@@ -244,32 +244,32 @@ Map<String, dynamic> skuPayload(InvoiceSku sku, InvoiceForm form) {
 
 Map<String, dynamic> paymentPayload(InvoicePayment payment, InvoiceForm form) {
   final mode = payment.mode == 'URD Adjust' ? 'UsedUrd' : payment.mode;
+  final companyId = AppSession.companyId > 0 ? AppSession.companyId : _sourceInt(form.source, 'CompanyId');
   return {
     'ClientCode': AppSession.clientCode,
-    'PaymentSource': 'Sale Bill',
+    'PaymentSource': payment.paymentSource.isEmpty ? 'Sale Bill' : payment.paymentSource,
     'Description': payment.description,
     'TransactionDetails': '',
     'PaymentModeType': mode,
     'CreditDebit': 'Credit',
-    'Amount': money(payment.amount),
+    'Amount': _cash(payment.amount),
     'TransactionType': payment.status,
     'VendorId': 0,
     'InvoiceNumber': form.invoiceNumber,
     'CustomerId': form.customerId,
-    'CustomerName': form.customerName,
     'BillType': 'sale',
     'PaymentVisibility': 'Active',
     'FinancialYear': '${form.invoiceDate.year}',
     'Branch': form.branchName,
-    'CompanyId': _sourceInt(form.source, 'CompanyId'),
+    'CompanyId': companyId,
     'CounterId': _sourceInt(form.source, 'CounterId'),
     'BranchId': form.branchId,
     'EmployeId': AppSession.employeeId,
     'BankId': payment.bankId,
     'MetalType': payment.metalType,
-    'FineGold': grams(payment.gold),
-    'FineSilver': grams(payment.silver),
-    'FineOtherMetal': grams(payment.platinum),
+    'FineGold': payment.gold == 0 ? '' : grams(payment.gold),
+    'FineSilver': payment.silver == 0 ? '' : grams(payment.silver),
+    'FineOtherMetal': payment.platinum == 0 ? '' : grams(payment.platinum),
     'GoldRate': '',
     'SilverRate': '',
     'OtherMetalRate': '',
@@ -282,27 +282,23 @@ Map<String, dynamic> paymentPayload(InvoicePayment payment, InvoiceForm form) {
     'GoldPurity': payment.metalPurity,
     'SilverPurity': '',
     'OtherMetalPurity': '',
-    'MetalPurity': payment.metalPurity,
-    'MetalFinePaid': payment.metalFinePaid,
-    'MetalCashRatePerGram': payment.metalCashRatePerGram,
-    'MetalCashTotalAmount': payment.metalCashTotalAmount,
     'PurchaseOrderId': 0,
     'OrderId': 0,
-    'InvoiceId': 0,
+    'InvoiceId': form.id,
     'RDPurchaseId': 0,
+    'CustomerName': _customerLabel(form),
     'VendorName': '',
     'InwardNo': '0',
     'Status': 'Sold',
     'TDS': '0',
-    'PaymentModeDate': _day(payment.paidOn ?? form.invoiceDate),
+    'PaymentModeDate': _day(payment.paidOn ?? DateTime.now()),
     'BankName': payment.bankName,
-    'Salesman': payment.salesman,
     'ChargesPercent': payment.cardCommission,
-    'ChargesAmount': money(payment.amount * payment.cardCommission / 100),
+    'ChargesAmount': payment.amount * payment.cardCommission / 100,
     'CardCommission': payment.cardCommission,
     'AccountNumber': '',
     'CreditNoteId': 0,
-    'ChequeNo': '',
+    'ChequeNo': payment.mode == 'Cheque' ? payment.description : '',
     'UsedLoyaltyPoints': payment.loyaltyPointsUsed,
     'EnrollmentId': int.tryParse(payment.enrollmentId) ?? 0,
     'SchemeEnrollmentId': 0,
@@ -313,9 +309,6 @@ Map<String, dynamic> paymentPayload(InvoicePayment payment, InvoiceForm form) {
     'InstallmentAmount': 0,
     'GoldSchemeInstallmentId': 0,
     'BalanceSettleType': '',
-    'advanceFrom': payment.advanceFrom,
-    'creditNoteNo': payment.creditNoteNo,
-    'SquarePaymentId': payment.squarePaymentId,
   };
 }
 
@@ -346,6 +339,19 @@ double _sum(List<InvoiceSku> skus, num Function(InvoiceSku sku) pick) {
 String _textSum(List<InvoiceSku> skus, num Function(InvoiceSku sku) pick) {
   final total = _sum(skus, pick);
   return total == total.roundToDouble() ? '${total.toInt()}' : grams(total);
+}
+
+String _cash(double value) {
+  if (value == value.roundToDouble()) return value.toInt().toString();
+  return value.toString();
+}
+
+String _customerLabel(InvoiceForm form) {
+  final name = form.customerName.trim();
+  final mobile = form.mobile.trim().isNotEmpty ? form.mobile.trim() : '${form.customerSource['Mobile'] ?? ''}'.trim();
+  if (name.isEmpty) return mobile;
+  if (mobile.isEmpty) return name;
+  return '$name - $mobile';
 }
 
 String _day(DateTime date) {
