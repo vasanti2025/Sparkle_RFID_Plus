@@ -304,6 +304,8 @@ class _FaceCapturePageState extends State<FaceCapturePage> with SingleTickerProv
         branchName: user.branchName,
         branchNo: user.branchNumber,
         employeeId: user.staffId,
+        companyId: user.companyId,
+        employeeName: user.displayName,
       );
       if (Injection.ready) unawaited(Injection.productSync.start(user));
       unawaited(LocationSyncService.initializeIfEnabled());

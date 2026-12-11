@@ -62,6 +62,8 @@ class UserModel extends User {
 
   int get staffId => _employeeNumber('EmployeeId');
 
+  int get companyId => _employeeNumber('CompanyId');
+
   int get branchNumber => _employeeNumber('BranchNo');
 
   int _employeeNumber(String key) {

@@ -139,6 +139,8 @@ class _SparkleInvoiceListPageState extends State<SparkleInvoiceListPage> {
         branchName: user.branchName,
         branchNo: staff?.branchNumber,
         employeeId: staff?.staffId,
+        companyId: staff?.companyId,
+        employeeName: user.displayName,
       );
       return true;
     } catch (_) {
