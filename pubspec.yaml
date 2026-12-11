@@ -63,8 +63,9 @@ dependencies:
   sunmi_printer_plus: ^4.1.1
   rfid_flutter_android:
     path: packages/rfid_flutter_android
-  firebase_core: ^5.2.0
-  firebase_messaging: ^17.1.0
+  # 5.2.0 and messaging 17.1.0 need Dart 3.12. This SDK is 3.10.7.
+  firebase_core: ^5.1.0
+  firebase_messaging: 17.0.1
   flutter_local_notifications: 20.1.0
 
 dev_dependencies:
