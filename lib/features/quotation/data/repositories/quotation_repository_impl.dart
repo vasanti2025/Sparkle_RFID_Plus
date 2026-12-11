@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import '../../../../core/constants/app_constants.dart';
+import '../../../../core/widgets/item_thumb.dart';
 import '../../../../core/error/exceptions.dart';
 import '../../../../core/error/failures.dart';
 import '../../../../core/utils/result.dart';
@@ -137,6 +138,32 @@ class QuotationRepositoryImpl implements QuotationRepository {
   List<StockItem> labeledStockMatching(String clientCode, String query) {
     if (!stock.readyFor(clientCode)) return const [];
     return stock.filter(query);
+  }
+
+  @override
+  String labeledStockImage(String clientCode, Iterable<String> codes) {
+    if (clientCode.isEmpty || stock.clientCode != clientCode) return '';
+    for (final raw in codes) {
+      final code = raw.trim();
+      if (code.isEmpty) continue;
+      final item = stockForTag(clientCode, code);
+      if (item == null) continue;
+      final image = _plainPhoto(namedImage(item.extras));
+      if (image.isNotEmpty) return image;
+    }
+    return '';
+  }
+
+  String _plainPhoto(String raw) {
+    var text = raw.trim();
+    if (text.length > 2 && text.startsWith('[') && text.endsWith(']')) {
+      text = text.substring(1, text.length - 1).split(',').first.trim();
+      if (text.length > 1 &&
+          ((text.startsWith('"') && text.endsWith('"')) || (text.startsWith("'") && text.endsWith("'")))) {
+        text = text.substring(1, text.length - 1).trim();
+      }
+    }
+    return text;
   }
 
   @override

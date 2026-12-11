@@ -100,6 +100,7 @@ class DemoOrder {
     this.gst = false,
     this.dirty = false,
     this.pending = false,
+    this.image = '',
     Map<String, String>? fields,
   }) : items = items ?? [],
        details = details ?? OrderDetails(),
@@ -114,6 +115,7 @@ class DemoOrder {
   bool gst;
   bool dirty;
   bool pending;
+  String image;
   final Map<String, String> fields;
 
   DemoOrder copy() => DemoOrder(
@@ -126,6 +128,7 @@ class DemoOrder {
     gst: gst,
     dirty: dirty,
     pending: pending,
+    image: image,
     fields: Map<String, String>.from(fields),
   );
 }

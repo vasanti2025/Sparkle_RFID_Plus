@@ -38,7 +38,7 @@ class _QuotationListPageState extends State<QuotationListPage> {
       _rows = cached;
       _waitingForFirst = false;
     }
-    _load();
+    _load(refresh: true);
   }
 
   @override

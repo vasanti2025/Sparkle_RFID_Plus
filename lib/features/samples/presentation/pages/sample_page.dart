@@ -11,6 +11,7 @@ import '../../../../core/session/app_session.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_haptics.dart';
 import '../../../../core/utils/list_fields.dart';
+import '../../../../core/widgets/item_thumb.dart';
 import '../../../../core/widgets/list_field_sheet.dart';
 import '../../../../core/locale/oq_text.dart';
 import '../../../../core/widgets/skeleton_list.dart';
@@ -700,6 +701,11 @@ class _RecordListState extends State<_RecordList> {
     super.initState();
     unawaited(_load());
     unawaited(_loadFieldKeys());
+    if (AppSession.clientCode.isNotEmpty) {
+      unawaited(Injection.quotations.warmLabeledStock(AppSession.clientCode, () {
+        if (mounted) setState(() {});
+      }));
+    }
   }
 
   Future<void> _loadFieldKeys() async {
@@ -774,11 +780,11 @@ class _RecordListState extends State<_RecordList> {
                       if (widget.incoming)
                         for (final record in _ins)
                           if (_hit('${record.itemCode} ${record.name} ${record.sampleOutNo} ${record.customerName}'))
-                            _recordTile(_inValues(record))
+                            _recordTile(_inValues(record), _sampleImage([record.fields], const [], record.itemCode))
                       else
                         for (final record in _outs)
                           if (_hit('${record.number} ${record.customerName} ${record.description} ${record.status}'))
-                            _recordTile(_outValues(record)),
+                            _recordTile(_outValues(record), _sampleImage(const [], record.items)),
                     ],
                   ),
       ),
@@ -830,7 +836,18 @@ class _RecordListState extends State<_RecordList> {
     await ListFieldChoice.write(_fieldPref, chosen);
   }
 
-  Widget _recordTile(Map<String, String> values) {
+  String _sampleImage(Iterable<Map<String, String>> fields, Iterable<Map> items, [String itemCode = '']) {
+    return preferImage(
+      preferImage(imageIn(items), namedImage(fields.isEmpty ? const {} : fields.first)),
+      Injection.quotations.labeledStockImage(AppSession.clientCode, [
+        itemCode,
+        ...stockCodesIn(items),
+        ...stockLookupCodes(fields),
+      ]),
+    );
+  }
+
+  Widget _recordTile(Map<String, String> values, String image) {
     final columns = _columnsFor([values]);
     final chosen = [
       for (final column in columns)
@@ -839,16 +856,16 @@ class _RecordListState extends State<_RecordList> {
     ];
     if (chosen.isEmpty) {
       final head = values.values.where((value) => value.isNotEmpty).take(1).join();
-      return _sampleCard(head, const []);
+      return _sampleCard(head, const [], image);
     }
     final title = '${chosen.first.$2}: ${listFieldValue(values, chosen.first.$1)}';
     final extras = [
       for (final column in chosen.skip(1)) (column.$2, listFieldValue(values, column.$1)),
     ];
-    return _sampleCard(title, extras);
+    return _sampleCard(title, extras, image);
   }
 
-  Widget _sampleCard(String title, List<(String, String)> extras) {
+  Widget _sampleCard(String title, List<(String, String)> extras, String image) {
     return Container(
       margin: const EdgeInsets.only(bottom: 11),
       padding: const EdgeInsets.fromLTRB(15, 12, 15, 12),
@@ -860,7 +877,16 @@ class _RecordListState extends State<_RecordList> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title, style: _text(size: 15, weight: FontWeight.w600)),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (image.isNotEmpty) ...[
+                ItemThumb(name: title, image: image),
+                const SizedBox(width: 10),
+              ],
+              Expanded(child: Text(title, style: _text(size: 15, weight: FontWeight.w600))),
+            ],
+          ),
           if (extras.isNotEmpty) ...[
             const SizedBox(height: 8),
             ListFieldBits(fields: extras),

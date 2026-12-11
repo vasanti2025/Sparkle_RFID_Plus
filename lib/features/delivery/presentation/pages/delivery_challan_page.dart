@@ -1,12 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../data/delivery_challan_api.dart';
 import '../../data/page_layout.dart';
 import 'delivery_challan_form_page.dart';
+import '../../../../core/di/injection.dart';
 import '../../../../core/locale/oq_text.dart';
+import '../../../../core/session/app_session.dart';
 import '../../../../core/theme/app_haptics.dart';
 import '../../../../core/utils/list_fields.dart';
 import '../../../../core/utils/record_time.dart';
+import '../../../../core/widgets/item_thumb.dart';
 import '../../../../core/widgets/list_field_sheet.dart';
 import '../../../../core/widgets/skeleton_list.dart';
 
@@ -42,6 +47,11 @@ class _DeliveryChallanPageState extends State<DeliveryChallanPage> {
   void initState() {
     super.initState();
     _load();
+    if (AppSession.clientCode.isNotEmpty) {
+      unawaited(Injection.quotations.warmLabeledStock(AppSession.clientCode, () {
+        if (mounted) setState(() {});
+      }));
+    }
   }
 
   @override
@@ -255,6 +265,13 @@ class _DeliveryChallanPageState extends State<DeliveryChallanPage> {
     );
     final customer = row.customer.isEmpty ? 'Challan' : row.customer;
     final when = row.date.isEmpty ? row.number : '${row.number} · ${row.date}';
+    final image = preferImage(
+      preferImage(namedImage(row.fields), imageIn(row.items)),
+      Injection.quotations.labeledStockImage(
+        AppSession.clientCode,
+        [...stockLookupCodes([row.fields]), ...stockLookupCodes(row.items)],
+      ),
+    );
     return Container(
       margin: const EdgeInsets.only(bottom: 11),
       padding: const EdgeInsets.fromLTRB(15, 8, 6, 12),
@@ -268,6 +285,13 @@ class _DeliveryChallanPageState extends State<DeliveryChallanPage> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (image.isNotEmpty) ...[
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: ItemThumb(name: customer, image: image),
+                ),
+                const SizedBox(width: 10),
+              ],
               Expanded(
                 child: InkWell(
                   onTap: AppHaptics.press(() => _openForm(row: row)),

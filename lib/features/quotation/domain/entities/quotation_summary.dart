@@ -10,6 +10,9 @@ class QuotationSummary {
     this.gross = '',
     this.net = '',
     this.fields = const {},
+    this.image = '',
+    this.productName = '',
+    this.codes = const [],
   });
 
   final int id;
@@ -22,6 +25,11 @@ class QuotationSummary {
   final String gross;
   final String net;
   final Map<String, String> fields;
+  final String image;
+  final String productName;
+
+  /// Item codes and tags from the list row, used when that row has no photo.
+  final List<String> codes;
 
   String get searchText =>
       '${number.toLowerCase()} ${customerName.toLowerCase()} ${amount.toLowerCase()} ${branch.toLowerCase()} ${date.toLowerCase()}';

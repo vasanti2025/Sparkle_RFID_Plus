@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/utils/list_fields.dart';
+import '../../../../core/widgets/item_thumb.dart';
 import '../../../../core/error/exceptions.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/session/app_session.dart';
@@ -281,7 +282,7 @@ class QuotationRemoteDataSource {
   }) async {
     final body = {
       'ClientCode': clientCode,
-      'BranchId': 1,
+      'BranchId': AppSession.branchId > 0 ? AppSession.branchId : 1,
       'SearchQuery': '',
       'PageNumber': pageNumber,
       'PageNo': pageNumber,
@@ -290,8 +291,32 @@ class QuotationRemoteDataSource {
     };
     final rows = bulk
         ? await compute(parseJsonRows, await _api.postRaw(AppConstants.getAllQuotation, body))
-        : _maps(await _api.post(AppConstants.getAllQuotation, body));
+        : _quotationRows(await _api.post(AppConstants.getAllQuotation, body));
     return [for (final row in rows) _summary(row)].where((row) => row.id != 0 || row.number.isNotEmpty).toList();
+  }
+
+  /// List rows only. A wrapper the page parser does not know must not hide the list.
+  List<Map<String, dynamic>> _quotationRows(dynamic body) {
+    try {
+      final rows = _maps(body);
+      if (rows.isNotEmpty) return rows;
+    } catch (_) {}
+    return _looseRows(body, 0);
+  }
+
+  List<Map<String, dynamic>> _looseRows(dynamic body, int depth) {
+    if (depth > 4 || body == null) return const [];
+    if (body is List) {
+      return body.whereType<Map>().map(Map<String, dynamic>.from).toList();
+    }
+    if (body is Map) {
+      for (final value in body.values) {
+        if (value is! List && value is! Map) continue;
+        final rows = _looseRows(value, depth + 1);
+        if (rows.isNotEmpty) return rows;
+      }
+    }
+    return const [];
   }
 
   QuotationSummary _summary(Map<String, dynamic> row) {
@@ -306,7 +331,7 @@ class QuotationRemoteDataSource {
     if (gross.isEmpty && items.isNotEmpty) gross = _sumText(items, const ['GrossWt', 'GrossWeight']);
     if (net.isEmpty && items.isNotEmpty) net = _sumText(items, const ['NetWt', 'NetWeight']);
     return QuotationSummary(
-      id: _int(row['Id'] ?? row['QuotationId']),
+      id: _positiveId(row, const ['Id', 'QuotationId']),
       number: _text(row, const ['QuotationNo', 'QuotationNumber']),
       customerName: customer,
       amount: netAmount.isNotEmpty ? netAmount : total,
@@ -316,7 +341,34 @@ class QuotationRemoteDataSource {
       gross: gross,
       net: net,
       fields: listScalarFields(row),
+      image: _leadImage(items, row),
+      productName: _leadName(items),
+      codes: [
+        ...stockCodesIn(items),
+        ...stockLookupCodes([
+          {
+            for (final entry in row.entries)
+              if (entry.value is! Map && entry.value is! List) entry.key: '${entry.value ?? ''}',
+          },
+        ]),
+      ],
     );
+  }
+
+  String _leadImage(List<Map<String, dynamic>> items, Map<String, dynamic> header) {
+    for (final item in items) {
+      final image = mapImage(item);
+      if (image.isNotEmpty) return image;
+    }
+    return mapImage(header);
+  }
+
+  String _leadName(List<Map<String, dynamic>> items) {
+    for (final item in items) {
+      final name = _text(item, const ['ProductName', 'productName', 'ItemName', 'DesignName', 'Name']);
+      if (name.isNotEmpty) return name;
+    }
+    return '';
   }
 
   String _branchName(Map<String, dynamic> row) {
@@ -788,6 +840,13 @@ class QuotationRemoteDataSource {
   StockItem _stockItem(Map<String, dynamic> row) {
     final extras = <String, String>{};
     row.forEach((key, value) {
+      if (value is List || value is Map) {
+        final image = mapImage({key: value});
+        if (image.isNotEmpty) {
+          extras[_token(key)] = image;
+          return;
+        }
+      }
       final text = '$value'.trim();
       if (text.isEmpty || text == 'null') return;
       extras[_token(key)] = text;
@@ -887,9 +946,25 @@ class QuotationRemoteDataSource {
   String _text(Map<String, dynamic> row, List<String> keys) {
     for (final key in keys) {
       final value = row[key];
-      if (value != null && '$value'.trim().isNotEmpty) return '$value'.trim();
+      if (value != null && '$value'.trim().isNotEmpty && '$value'.trim().toLowerCase() != 'null') {
+        return '$value'.trim();
+      }
+    }
+    final wanted = keys.map((key) => key.toLowerCase()).toSet();
+    for (final entry in row.entries) {
+      if (!wanted.contains(entry.key.toLowerCase())) continue;
+      final text = '${entry.value ?? ''}'.trim();
+      if (text.isNotEmpty && text.toLowerCase() != 'null') return text;
     }
     return '';
+  }
+
+  int _positiveId(Map<String, dynamic> row, List<String> keys) {
+    for (final key in keys) {
+      final id = _int(_text(row, [key]));
+      if (id != 0) return id;
+    }
+    return 0;
   }
 
   int _int(dynamic value) {

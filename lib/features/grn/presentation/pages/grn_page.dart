@@ -13,6 +13,7 @@ import '../../../../core/locale/oq_text.dart';
 import '../../../../core/rfid/rfid_service.dart';
 import '../../../../core/session/app_session.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/widgets/item_thumb.dart';
 import '../../../../core/widgets/skeleton_list.dart';
 import '../../../../core/utils/result.dart';
 import '../../../quotation/domain/entities/quotation_field.dart';
@@ -68,6 +69,11 @@ class _GrnPageState extends State<GrnPage> {
     super.initState();
     _loadCardKeys();
     _load();
+    if (AppSession.clientCode.isNotEmpty) {
+      unawaited(Injection.quotations.warmLabeledStock(AppSession.clientCode, () {
+        if (mounted) setState(() {});
+      }));
+    }
   }
 
   @override
@@ -568,6 +574,10 @@ class _GrnPageState extends State<GrnPage> {
     final lot = _cardKeys.contains('LotNumber') ? _plain(row, 'LotNumber') : '';
     final title = _cardKeys.contains('VendorName') && vendor.isNotEmpty ? vendor : 'GRN ${row.id}';
     final fields = _cardFields(row);
+    final image = preferImage(
+      namedImage(row.values),
+      Injection.quotations.labeledStockImage(AppSession.clientCode, stockLookupCodes([row.values])),
+    );
     final maxWidth = MediaQuery.sizeOf(context).width - 70;
     return Container(
       margin: const EdgeInsets.only(bottom: 11),
@@ -590,6 +600,12 @@ class _GrnPageState extends State<GrnPage> {
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        if (image.isNotEmpty) ...[
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2, right: 10),
+                            child: ItemThumb(name: title, image: image),
+                          ),
+                        ],
                         Padding(
                           padding: const EdgeInsets.only(top: 2, right: 10),
                           child: Text('$sequence', style: _gText(size: 13, weight: FontWeight.w700, color: _gold)),

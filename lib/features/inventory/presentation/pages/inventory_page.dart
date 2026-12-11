@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -8,6 +9,7 @@ import 'package:printing/printing.dart';
 import 'package:rfid_flutter_android/rfid_flutter_android.dart';
 
 import '../../../../core/constants/app_strings.dart';
+import '../../../../core/network/api_host.dart';
 import '../../../../core/error/exceptions.dart';
 import '../../../../core/rfid/reader_power.dart';
 import '../../../../core/rfid/rfid_service.dart';
@@ -894,7 +896,7 @@ class _InventoryPageState extends State<InventoryPage> {
               ),
               const SizedBox(width: 8),
               Padding(
-                padding: const EdgeInsets.only(bottom: 6),
+                padding: const EdgeInsets.only(bottom: 8),
                 child: Text(
                   '/ $expected ${AppStrings.expected}',
                   style: _text(size: 14, color: const Color(0xFFC8C2B6)),
@@ -984,11 +986,11 @@ class _InventoryPageState extends State<InventoryPage> {
                 child: ListView(
                   scrollDirection: Axis.horizontal,
                   children: [
-                    _serialTab(AppStrings.matched, 'matched'),
-                    _serialTab(AppStrings.unmatched, 'unmatched'),
-                    _serialTab(AppStrings.unmatchSearch, 'search'),
-                    _serialTab(AppStrings.resumeScan, 'resume'),
-                    _serialTab(AppStrings.unlabelled, 'unlabelled'),
+                    _serialTab(AppStrings.matched, 'matched', _matched.length),
+                    _serialTab(AppStrings.unmatched, 'unmatched', _unmatched.length),
+                    _serialTab(AppStrings.unmatchSearch, 'search', _unmatched.length),
+                    _serialTab(AppStrings.resumeScan, 'resume', _snapshot == null ? 0 : _snapshot!.reads.length),
+                    _serialTab(AppStrings.unlabelled, 'unlabelled', _unlabelled.length),
                   ],
                 ),
               ),
@@ -1083,7 +1085,22 @@ class _InventoryPageState extends State<InventoryPage> {
         const SizedBox(height: 14),
         _summaryLine(AppStrings.matched, '$matched'),
         _summaryLine(AppStrings.unlabelled, '${snapshot.unlabelled.length}'),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
+        for (final item in _savedPieces(snapshot).take(40))
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: _card(
+              padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
+              child: Row(
+                children: [
+                  _thumb(item),
+                  const SizedBox(width: 10),
+                  Expanded(child: _itemInfo(item)),
+                ],
+              ),
+            ),
+          ),
+        const SizedBox(height: 8),
         FilledButton.icon(
           onPressed: AppHaptics.press(_loadingStock ? null : _applyResume),
           icon: const Icon(Icons.play_arrow),
@@ -1095,6 +1112,16 @@ class _InventoryPageState extends State<InventoryPage> {
         ),
       ],
     );
+  }
+
+  List<InventoryPiece> _savedPieces(InventoryScanSnapshot snapshot) {
+    final stock = InventoryStock.instance;
+    final pieces = <InventoryPiece>[];
+    for (final id in snapshot.reads) {
+      final piece = stock.byId(id);
+      if (piece != null) pieces.add(piece);
+    }
+    return pieces;
   }
 
   String _savedWhen(DateTime time) {
@@ -1210,29 +1237,6 @@ class _InventoryPageState extends State<InventoryPage> {
             children: [
               Row(
                 children: [
-                  _statusPill(
-                    _status == 'arming'
-                        ? AppStrings.startingReader
-                        : _multiSearching
-                        ? AppStrings.listeningForTag
-                        : AppStrings.searchPaused,
-                    live: _multiSearching || _status == 'arming',
-                    review: !_multiSearching,
-                  ),
-                  const Spacer(),
-                  if (_status == 'arming')
-                    const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.goldText),
-                    )
-                  else
-                    _tag(AppStrings.localStock),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
                   Expanded(child: _summaryStat(AppStrings.notYetReadInventory, '${_unmatched.length}')),
                   const SizedBox(width: 10),
                   Expanded(child: _summaryStat(AppStrings.searchResponses, '$responding')),
@@ -1244,29 +1248,25 @@ class _InventoryPageState extends State<InventoryPage> {
                 AppStrings.rfidOrItem,
                 (value) => setState(() => _searchQuery = value),
               ),
-              const SizedBox(height: 10),
-              Text(
-                AppStrings.signalGuides,
-                style: _text(size: 14, weight: FontWeight.w700),
-              ),
-              Text(
-                AppStrings.openATarget,
-                style: _text(size: 13, color: AppColors.muted),
-              ),
               const SizedBox(height: 12),
               for (final item in items.take(30))
                 Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
+                  padding: const EdgeInsets.only(bottom: 6),
                   child: _card(
+                    padding: const EdgeInsets.fromLTRB(8, 5, 4, 5),
                     onTap: () {
                       _listTab = 'search';
                       _openLocate(item, _InvPage.list);
                     },
                     child: Row(
                       children: [
-                        _thumb(item),
-                        const SizedBox(width: 10),
-                        Expanded(child: _itemInfo(item)),
+                        Transform.translate(
+                          offset: const Offset(0, -3),
+                          child: _thumb(item),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(child: _searchIdentity(item)),
+                        const SizedBox(width: 4),
                         _searchRange(_percents[item.id] ?? 0),
                       ],
                     ),
@@ -1279,7 +1279,6 @@ class _InventoryPageState extends State<InventoryPage> {
           primary: _multiSearching ? AppStrings.pauseSearch : AppStrings.startSearch,
           icon: _multiSearching ? Icons.pause : Icons.document_scanner_outlined,
           onPrimary: _toggleMultiSearch,
-          note: AppStrings.signalGuideBody,
         ),
       ],
     );
@@ -2145,6 +2144,49 @@ class _InventoryPageState extends State<InventoryPage> {
     );
   }
 
+  String _picturePath(String raw) {
+    var path = raw.trim();
+    if (path.isEmpty || path.toLowerCase() == 'null') return '';
+    final link = RegExp(r'https?://[^\s"<>\],]+').firstMatch(path);
+    if (link != null) return link.group(0)!;
+    path = path.split(RegExp(r'[,|]')).map((part) => part.trim()).firstWhere(
+      (part) => part.isNotEmpty && part.toLowerCase() != 'null',
+      orElse: () => '',
+    );
+    if (path.isEmpty) return '';
+    if (path.startsWith('http://') || path.startsWith('https://') || path.startsWith('file://')) return path;
+    if (RegExp(r'^[A-Za-z]:[\\/]').hasMatch(path) || path.startsWith('/storage/') || path.startsWith('/data/')) return path;
+    final base = ApiHost.base.replaceAll(RegExp(r'/+$'), '');
+    if (base.isEmpty) return path;
+    if (path.startsWith('/')) return '$base$path';
+    return '$base/$path';
+  }
+
+  Widget _searchIdentity(InventoryPiece item) {
+    final product = (item.product ?? '').trim();
+    final design = (item.design ?? '').trim();
+    final showDesign = design.isNotEmpty;
+    final epc = (item.epc ?? '').trim();
+    final tag = epc.isNotEmpty ? epc : (item.rfid ?? '').trim();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (product.isNotEmpty)
+          Text(product, maxLines: 1, overflow: TextOverflow.ellipsis, style: _text(size: 13, weight: FontWeight.w700)),
+        if (showDesign)
+          Text(design, maxLines: 1, overflow: TextOverflow.ellipsis, style: _text(size: 11, weight: FontWeight.w600, color: AppColors.goldText)),
+        Text(item.id, maxLines: 1, overflow: TextOverflow.ellipsis, style: _text(size: 11, color: AppColors.muted)),
+        Text(
+          tag.isEmpty ? '—' : tag,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: _text(size: 11, color: AppColors.muted),
+        ),
+      ],
+    );
+  }
+
   Widget _itemInfo(InventoryPiece item) {
     final weight = item.weightKnown
         ? '${InventoryCatalog.grams(item.milligrams)} g'
@@ -2230,7 +2272,7 @@ class _InventoryPageState extends State<InventoryPage> {
     );
   }
 
-  Widget _serialTab(String label, String value) {
+  Widget _serialTab(String label, String value, int count) {
     final active = _listTab == value;
     return Padding(
       padding: const EdgeInsets.only(right: 6),
@@ -2251,7 +2293,7 @@ class _InventoryPageState extends State<InventoryPage> {
           ),
         ),
         child: Text(
-          label,
+          '$label ($count)',
           style: _text(size: 12, weight: FontWeight.w600, color: active ? AppColors.white : AppColors.charcoal),
         ),
       ),
@@ -2497,17 +2539,35 @@ class _InventoryPageState extends State<InventoryPage> {
   }
 
   Widget _thumb(InventoryPiece item) {
-    return Container(
-      width: 44,
-      height: 44,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
+    final letter = item.name.trim().isEmpty ? 'G' : item.name.characters.first.toUpperCase();
+    final fallback = Text(letter, style: _text(size: 16, weight: FontWeight.w700, color: AppColors.goldText));
+    final path = _picturePath(item.image ?? '');
+    Widget picture = fallback;
+    if (path.startsWith('http')) {
+      picture = Image.network(
+        path,
+        fit: BoxFit.cover,
+        width: 44,
+        height: 44,
+        errorBuilder: (_, _, _) => fallback,
+      );
+    } else if (path.isNotEmpty) {
+      picture = Image.file(
+        File(path),
+        fit: BoxFit.cover,
+        width: 44,
+        height: 44,
+        errorBuilder: (_, _, _) => fallback,
+      );
+    }
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        width: 44,
+        height: 44,
         color: AppColors.chipSurface,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Text(
-        item.name.characters.first,
-        style: _text(size: 16, weight: FontWeight.w700, color: AppColors.goldText),
+        alignment: Alignment.center,
+        child: picture,
       ),
     );
   }

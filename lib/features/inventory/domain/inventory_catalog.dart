@@ -21,6 +21,7 @@ class InventoryPiece {
     this.boxId = 0,
     this.branchId = 0,
     this.packetId = 0,
+    this.image,
   });
 
   final String id;
@@ -44,6 +45,7 @@ class InventoryPiece {
   final int boxId;
   final int branchId;
   final int packetId;
+  final String? image;
 
   String get name => product ?? 'Jewellery item';
 
@@ -82,6 +84,7 @@ class InventoryPiece {
       boxId: clearBox ? 0 : (boxId ?? this.boxId),
       branchId: branchId ?? this.branchId,
       packetId: clearPacket ? 0 : (packetId ?? this.packetId),
+      image: image,
     );
   }
 }
