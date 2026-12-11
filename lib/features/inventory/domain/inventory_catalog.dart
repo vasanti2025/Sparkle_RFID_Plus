@@ -16,11 +16,13 @@ class InventoryPiece {
     this.branch,
     this.branchType,
     this.packet,
+    this.exhibition,
     this.stockId = 0,
     this.counterId = 0,
     this.boxId = 0,
     this.branchId = 0,
     this.packetId = 0,
+    this.exhibitionId = 0,
     this.image,
   });
 
@@ -40,11 +42,15 @@ class InventoryPiece {
   final String? branch;
   final String? branchType;
   final String? packet;
+
+  /// Exhibition name from the synced stock row, same role as counter and box.
+  final String? exhibition;
   final int stockId;
   final int counterId;
   final int boxId;
   final int branchId;
   final int packetId;
+  final int exhibitionId;
   final String? image;
 
   String get name => product ?? 'Jewellery item';
@@ -54,10 +60,12 @@ class InventoryPiece {
     String? box,
     String? branch,
     String? packet,
+    String? exhibition,
     int? counterId,
     int? boxId,
     int? branchId,
     int? packetId,
+    int? exhibitionId,
     bool clearCounter = false,
     bool clearBox = false,
     bool clearPacket = false,
@@ -79,11 +87,13 @@ class InventoryPiece {
       branch: branch ?? this.branch,
       branchType: branchType,
       packet: clearPacket ? null : (packet ?? this.packet),
+      exhibition: exhibition ?? this.exhibition,
       stockId: stockId,
       counterId: clearCounter ? 0 : (counterId ?? this.counterId),
       boxId: clearBox ? 0 : (boxId ?? this.boxId),
       branchId: branchId ?? this.branchId,
       packetId: clearPacket ? 0 : (packetId ?? this.packetId),
+      exhibitionId: exhibitionId ?? this.exhibitionId,
       image: image,
     );
   }

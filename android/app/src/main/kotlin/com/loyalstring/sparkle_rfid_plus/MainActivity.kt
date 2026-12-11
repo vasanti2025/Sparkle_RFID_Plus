@@ -12,6 +12,7 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.view.HapticFeedbackConstants
+import android.view.Window
 import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -21,12 +22,15 @@ class MainActivity : FlutterActivity() {
     private var pendingPermission: MethodChannel.Result? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Handheld firmware draws the activity label ("RFID") as a title bar.
+        runCatching { requestWindowFeature(Window.FEATURE_NO_TITLE) }
         requestedOrientation = if (isTelevision()) {
             ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
         } else {
             ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         }
         super.onCreate(savedInstanceState)
+        actionBar?.hide()
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {

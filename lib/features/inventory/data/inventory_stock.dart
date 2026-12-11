@@ -71,9 +71,7 @@ class InventoryStock {
     branches = _distinct(
       pieces.where((item) => (item.branchType ?? '').toLowerCase() != 'exhibition').map((item) => item.branch),
     );
-    exhibitions = _distinct(
-      pieces.where((item) => (item.branchType ?? '').toLowerCase() == 'exhibition').map((item) => item.branch),
-    );
+    exhibitions = _distinct(pieces.map((item) => item.exhibition));
   }
 
   List<String> places(String mode) {
@@ -136,7 +134,7 @@ class InventoryStock {
       'Box' => item.box,
       'Packet' => item.packet,
       'Branch' => item.branch,
-      'Exhibition' => item.branch,
+      'Exhibition' => item.exhibition,
       _ => scope,
     };
     if (mode == 'Display') return true;
@@ -192,17 +190,20 @@ class InventoryStock {
       branch: _text(json, const ['BranchName', 'branchName']),
       branchType: _text(json, const ['BranchType', 'branchType']),
       packet: _text(json, const ['PacketName', 'packetName']),
+      exhibition: _exhibitionName(json),
       stockId: _int(json, const ['LabelledStockId', 'BulkItemId', 'StockId', 'Id']),
       counterId: _int(json, const ['CounterId', 'counterId']),
       boxId: _int(json, const ['BoxId', 'boxId']),
       branchId: _int(json, const ['BranchId', 'branchId']),
       packetId: _int(json, const ['PacketId', 'packetId']),
+      exhibitionId: _int(json, const ['ExhibitionId', 'exhibitionId']),
       image: _image(json),
     );
     _rememberLocation('counter', piece.counter, piece.counterId);
     _rememberLocation('box', piece.box, piece.boxId);
     _rememberLocation('branch', piece.branch, piece.branchId);
     _rememberLocation('packet', piece.packet, piece.packetId);
+    _rememberLocation('exhibition', piece.exhibition, piece.exhibitionId);
     return piece;
   }
 
@@ -238,6 +239,7 @@ class InventoryStock {
     branches = _distinct(
       pieces.where((item) => (item.branchType ?? '').toLowerCase() != 'exhibition').map((item) => item.branch),
     );
+    exhibitions = _distinct(pieces.map((item) => item.exhibition));
     await _writeLocations(keys, toType, toName.trim(), destId);
   }
 
@@ -253,6 +255,7 @@ class InventoryStock {
     branches = _distinct(
       pieces.where((item) => (item.branchType ?? '').toLowerCase() != 'exhibition').map((item) => item.branch),
     );
+    exhibitions = _distinct(pieces.map((item) => item.exhibition));
     try {
       final database = await openDatabase('${await getDatabasesPath()}/sparkle_products.db');
       for (final code in keys) {
@@ -322,6 +325,30 @@ class InventoryStock {
       if (value.isEmpty || value.toLowerCase() == 'null' || value.startsWith('[')) continue;
       if (value.length > 500) continue;
       return value;
+    }
+    return null;
+  }
+
+  /// Exhibition is its own synced field, like CounterName and BoxName.
+  /// Older rows only mark the branch type, and those still count.
+  String? _exhibitionName(Map<String, dynamic> json) {
+    final named = _named(json, const ['exhibitionname', 'exhibition']);
+    if (named != null) return named;
+    final type = (_named(json, const ['branchtype']) ?? '').toLowerCase();
+    if (type == 'exhibition') return _named(json, const ['branchname']);
+    return null;
+  }
+
+  String? _named(Map<String, dynamic> json, List<String> tokens) {
+    for (final token in tokens) {
+      for (final entry in json.entries) {
+        if (entry.value is Map || entry.value is List) continue;
+        final key = entry.key.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+        if (key != token) continue;
+        final text = '${entry.value ?? ''}'.trim();
+        if (text.isEmpty || text.toLowerCase() == 'null') continue;
+        return text;
+      }
     }
     return null;
   }
