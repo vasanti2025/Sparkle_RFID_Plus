@@ -10,6 +10,7 @@ import com.rfid.rfid_flutter_android.channel.BarcodeEventHandler;
 import com.rfid.rfid_flutter_android.channel.BleChannelHandler;
 import com.rfid.rfid_flutter_android.channel.BleEventHandler;
 import com.rfid.rfid_flutter_android.channel.DeviceInfoChannelHandler;
+import com.rfid.rfid_flutter_android.channel.RadarEventHandler;
 import com.rfid.rfid_flutter_android.channel.UARTChannelHandler;
 import com.rfid.rfid_flutter_android.channel.UARTEventHandler;
 import com.rfid.rfid_flutter_android.channel.URA4ChannelHandler;
@@ -31,6 +32,7 @@ public class RfidFlutterAndroidPlugin implements FlutterPlugin, ActivityAware {
     private Context context;
     private WindowEventHandler windowEventHandler;
     private BleChannelHandler bleChannelHandler;
+    private UARTChannelHandler uartChannelHandler;
 
     private ExecutorService executor;
 
@@ -41,9 +43,12 @@ public class RfidFlutterAndroidPlugin implements FlutterPlugin, ActivityAware {
         executor = Executors.newCachedThreadPool();
 
         MethodChannel channelURAT = new MethodChannel(flutterPluginBinding.getBinaryMessenger(), "rfid_flutter_android/uart");
-        channelURAT.setMethodCallHandler(new UARTChannelHandler(context, executor));
+        uartChannelHandler = new UARTChannelHandler(context, executor);
+        channelURAT.setMethodCallHandler(uartChannelHandler);
         EventChannel uartEventChannel = new EventChannel(flutterPluginBinding.getBinaryMessenger(), "rfid_flutter_android/uartEvent");
         uartEventChannel.setStreamHandler(new UARTEventHandler());
+        EventChannel radarEventChannel = new EventChannel(flutterPluginBinding.getBinaryMessenger(), "rfid_flutter_android/radarEvent");
+        radarEventChannel.setStreamHandler(new RadarEventHandler());
 
 
         MethodChannel channelURA4 = new MethodChannel(flutterPluginBinding.getBinaryMessenger(), "rfid_flutter_android/ura4");
@@ -89,6 +94,7 @@ public class RfidFlutterAndroidPlugin implements FlutterPlugin, ActivityAware {
     @Override
     public void onAttachedToActivity(@NonNull ActivityPluginBinding activityPluginBinding) {
         activity = activityPluginBinding.getActivity();
+        if (uartChannelHandler != null) uartChannelHandler.setActivity(activity);
         if (bleChannelHandler != null) bleChannelHandler.setActivity(activity);
         if (windowEventHandler != null) {
             windowEventHandler.setWindowCallback(activity.getWindow().getCallback());
@@ -99,18 +105,21 @@ public class RfidFlutterAndroidPlugin implements FlutterPlugin, ActivityAware {
     @Override
     public void onDetachedFromActivityForConfigChanges() {
         activity = null;
+        if (uartChannelHandler != null) uartChannelHandler.setActivity(null);
         if (bleChannelHandler != null) bleChannelHandler.setActivity(null);
     }
 
     @Override
     public void onReattachedToActivityForConfigChanges(@NonNull ActivityPluginBinding activityPluginBinding) {
         activity = activityPluginBinding.getActivity();
+        if (uartChannelHandler != null) uartChannelHandler.setActivity(activity);
         if (bleChannelHandler != null) bleChannelHandler.setActivity(activity);
     }
 
     @Override
     public void onDetachedFromActivity() {
         activity = null;
+        if (uartChannelHandler != null) uartChannelHandler.setActivity(null);
         if (bleChannelHandler != null) bleChannelHandler.setActivity(null);
     }
 }

@@ -1,6 +1,9 @@
 package com.rfid.rfid_flutter_android.channel;
 
+import android.app.Activity;
 import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
 
 import androidx.annotation.NonNull;
 
@@ -10,8 +13,10 @@ import com.rscja.deviceapi.entity.FastInventoryEntity;
 import com.rscja.deviceapi.entity.FilterEntity;
 import com.rscja.deviceapi.entity.Gen2Entity;
 import com.rscja.deviceapi.entity.InventoryModeEntity;
+import com.rscja.deviceapi.entity.RadarLocationEntity;
 import com.rscja.deviceapi.entity.UHFTAGInfo;
 import com.rscja.deviceapi.interfaces.IUHF;
+import com.rscja.deviceapi.interfaces.IUHFRadarLocationCallback;
 import com.rscja.team.qcom.utility.LogUtility_qcom;
 
 import java.util.ArrayList;
@@ -28,8 +33,13 @@ public class UARTChannelHandler implements MethodChannel.MethodCallHandler {
 
     private final Context context;
     private final ExecutorService executor;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     private RFIDWithUHFUART mReader;
+    private Activity activity;
+    private boolean radarProbing = false;
+    private long lastTagEmitMs = 0;
+    private long lastAngleEmitMs = 0;
 
     public UARTChannelHandler(Context context, ExecutorService executor) {
         this.context = context;
@@ -79,7 +89,14 @@ public class UARTChannelHandler implements MethodChannel.MethodCallHandler {
         put("getUhfHardwareVersion", UARTChannelHandler.this::getUhfHardwareVersion);
         put("getUhfTemperature", UARTChannelHandler.this::getUhfTemperature);
         put("resetUhf", UARTChannelHandler.this::resetUhf);
+        put("radarSupported", UARTChannelHandler.this::radarSupported);
+        put("startRadar", UARTChannelHandler.this::startRadar);
+        put("stopRadar", UARTChannelHandler.this::stopRadar);
     }};
+
+    public void setActivity(Activity activity) {
+        this.activity = activity;
+    }
 
     @Override
     public void onMethodCall(@NonNull MethodCall methodCall, @NonNull MethodChannel.Result result) {
@@ -600,5 +617,133 @@ public class UARTChannelHandler implements MethodChannel.MethodCallHandler {
 
     private void resetUhf(MethodCall methodCall, MethodChannel.Result result) {
         result.success(mReader.factoryReset());
+    }
+
+    private final IUHFRadarLocationCallback radarCallback = new IUHFRadarLocationCallback() {
+        @Override
+        public void getLocationValue(List<RadarLocationEntity> list) {
+            if (radarProbing || list == null || !radarDue(true)) return;
+            try {
+                List<RadarLocationEntity> copy = new ArrayList<>(list);
+                List<Map<String, Object>> tags = new ArrayList<>();
+                for (RadarLocationEntity item : copy) {
+                    if (item == null) continue;
+                    Map<String, Object> row = new HashMap<>();
+                    String tag = item.getTag() == null ? "" : item.getTag();
+                    row.put("epc", tag);
+                    row.put("angle", item.getAngle());
+                    row.put("value", item.getValue());
+                    tags.add(row);
+                }
+                Map<String, Object> event = new HashMap<>();
+                event.put("kind", "tags");
+                event.put("tags", tags);
+                RadarEventHandler.emit(event);
+            } catch (Throwable ignored) {
+            }
+        }
+
+        @Override
+        public void getAngleValue(int angle) {
+            if (radarProbing || !radarDue(false)) return;
+            try {
+                Map<String, Object> event = new HashMap<>();
+                event.put("kind", "angle");
+                event.put("angle", angle);
+                RadarEventHandler.emit(event);
+            } catch (Throwable ignored) {
+            }
+        }
+    };
+
+    private boolean radarDue(boolean tags) {
+        long now = android.os.SystemClock.elapsedRealtime();
+        long previous = tags ? lastTagEmitMs : lastAngleEmitMs;
+        if (now - previous < 90) return false;
+        if (tags) lastTagEmitMs = now;
+        else lastAngleEmitMs = now;
+        return true;
+    }
+
+    /// The reader crashes when the target is not even-length hex. Empty means every tag.
+    private String radarEpc(String raw) {
+        String hex = raw.replace(" ", "").trim().toUpperCase();
+        if (hex.isEmpty() || hex.length() % 2 != 0) return "";
+        for (int i = 0; i < hex.length(); i++) {
+            char c = hex.charAt(i);
+            boolean digit = c >= '0' && c <= '9';
+            boolean letter = c >= 'A' && c <= 'F';
+            if (!digit && !letter) return "";
+        }
+        return hex;
+    }
+
+    private void finish(MethodChannel.Result result, Object value) {
+        try {
+            result.success(value);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void radarSupported(MethodCall methodCall, MethodChannel.Result result) {
+        mainHandler.post(() -> {
+            boolean supported = false;
+            radarProbing = true;
+            try {
+                if (activity == null || mReader == null) {
+                    finish(result, false);
+                    return;
+                }
+                supported = mReader.startRadarLocation(activity, "", IUHF.Bank_EPC, 32, radarCallback);
+                if (supported) mReader.stopRadarLocation();
+            } catch (Throwable ignored) {
+                supported = false;
+            } finally {
+                radarProbing = false;
+            }
+            finish(result, supported);
+        });
+    }
+
+    private void startRadar(MethodCall methodCall, MethodChannel.Result result) {
+        String epc = "";
+        Object raw = methodCall.argument("epc");
+        if (raw != null) epc = raw.toString();
+        final String target = radarEpc(epc);
+        mainHandler.post(() -> {
+            boolean started = false;
+            try {
+                if (activity == null || mReader == null) {
+                    finish(result, false);
+                    return;
+                }
+                try {
+                    if (mReader.isInventorying()) mReader.stopInventory();
+                } catch (Throwable ignored) {
+                }
+                try {
+                    mReader.stopRadarLocation();
+                } catch (Throwable ignored) {
+                }
+                lastTagEmitMs = 0;
+                lastAngleEmitMs = 0;
+                started = mReader.startRadarLocation(activity, target, IUHF.Bank_EPC, 32, radarCallback);
+            } catch (Throwable ignored) {
+                started = false;
+            }
+            finish(result, started);
+        });
+    }
+
+    private void stopRadar(MethodCall methodCall, MethodChannel.Result result) {
+        mainHandler.post(() -> {
+            boolean stopped = false;
+            try {
+                if (mReader != null) stopped = mReader.stopRadarLocation();
+            } catch (Throwable ignored) {
+                stopped = false;
+            }
+            finish(result, stopped);
+        });
     }
 }

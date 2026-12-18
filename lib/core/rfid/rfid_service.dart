@@ -12,6 +12,21 @@ const int kLedTagInventoryMode = 14;
 
 const int kEpcInventoryMode = 0;
 
+class RadarHit {
+  const RadarHit({required this.epc, required this.angle, required this.value});
+
+  final String epc;
+  final int angle;
+  final int value;
+}
+
+class RadarUpdate {
+  const RadarUpdate({this.hits, this.heading});
+
+  final List<RadarHit>? hits;
+  final int? heading;
+}
+
 class RfidService {
   RfidService._();
 
@@ -26,8 +41,10 @@ class RfidService {
   int _power = 5;
   final _tray = RfidBleTray();
   final _tags = StreamController<List<RfidTagInfo>>.broadcast();
+  final _radar = StreamController<RadarUpdate>.broadcast();
   StreamSubscription<List<RfidTagInfo>>? _uartTags;
   StreamSubscription<List<RfidTagInfo>>? _trayTags;
+  StreamSubscription<dynamic>? _radarEvents;
 
   bool get isSupported => Platform.isAndroid;
 
@@ -88,6 +105,7 @@ class RfidService {
   Future<void> stopIfRunning() async {
     if (!isSupported) return;
     if (_usingTray) await _tray.stop();
+    await stopRadar();
     if (!_ready) return;
     final running = await _reader.isInventorying();
     if (running.data == true) {
@@ -147,6 +165,76 @@ class RfidService {
   Stream<List<RfidTagInfo>> get tagStream {
     _listenTags();
     return _tags.stream;
+  }
+
+  Stream<RadarUpdate> get radarStream {
+    _listenRadar();
+    return _radar.stream;
+  }
+
+  void _listenRadar() {
+    if (!Platform.isAndroid || _radarEvents != null) return;
+    _radarEvents = const EventChannel('rfid_flutter_android/radarEvent').receiveBroadcastStream().listen((event) {
+      if (event is! Map) return;
+      final kind = '${event['kind'] ?? ''}';
+      if (kind == 'angle') {
+        final heading = int.tryParse('${event['angle'] ?? ''}');
+        if (heading == null) return;
+        _radar.add(RadarUpdate(heading: heading));
+        return;
+      }
+      if (kind != 'tags') return;
+      final raw = event['tags'];
+      final hits = <RadarHit>[];
+      if (raw is List) {
+        for (final row in raw) {
+          if (row is! Map) continue;
+          hits.add(
+            RadarHit(
+              epc: '${row['epc'] ?? ''}'.trim(),
+              angle: int.tryParse('${row['angle'] ?? ''}') ?? 0,
+              value: int.tryParse('${row['value'] ?? ''}') ?? 0,
+            ),
+          );
+        }
+      }
+      _radar.add(RadarUpdate(hits: hits));
+    }, onError: (_) {});
+  }
+
+  /// Starts the reader radar briefly. False means this handheld has no radar.
+  Future<bool> radarSupported() async {
+    if (!isSupported) return false;
+    final blocked = await init();
+    if (blocked != null || !_ready) return false;
+    try {
+      return await _uart.invokeMethod<bool>('radarSupported') ?? false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  /// [epc] empty follows every nearby tag. A value follows that one tag.
+  Future<String?> startRadar(String epc) async {
+    _listenRadar();
+    final blocked = await _requireReady();
+    if (blocked != null) return blocked;
+    try {
+      final ok = await _uart.invokeMethod<bool>('startRadar', {'epc': epc.trim()});
+      if (ok != true) return 'This device does not support radar';
+      return null;
+    } on PlatformException catch (error) {
+      return error.message ?? 'This device does not support radar';
+    }
+  }
+
+  Future<void> stopRadar() async {
+    if (!isSupported || !_ready) return;
+    try {
+      await _uart.invokeMethod<bool>('stopRadar');
+    } on PlatformException {
+      // Radar was not running.
+    }
   }
 
   Future<bool> bluetoothOn() => _tray.bluetoothOn();

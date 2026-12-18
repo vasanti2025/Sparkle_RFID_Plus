@@ -9,7 +9,9 @@ import 'package:printing/printing.dart';
 import 'package:rfid_flutter_android/rfid_flutter_android.dart';
 
 import '../../../../core/constants/app_strings.dart';
+import '../../../../core/di/injection.dart';
 import '../../../../core/network/api_host.dart';
+import '../../../../core/rfid/radar_dial.dart';
 import '../../../../core/error/exceptions.dart';
 import '../../../../core/rfid/reader_power.dart';
 import '../../../../core/rfid/rfid_service.dart';
@@ -68,6 +70,10 @@ class _InventoryPageState extends State<InventoryPage> {
   int _searchPercent = 0;
   bool _searching = false;
   bool _multiSearching = false;
+  bool _radarSearch = false;
+  int _heading = 0;
+  List<RadarHit> _radarHits = const [];
+  StreamSubscription<RadarUpdate>? _radar;
   final Map<String, int> _signals = {};
   final Map<String, int> _percents = {};
   final Set<String> _found = {};
@@ -94,6 +100,7 @@ class _InventoryPageState extends State<InventoryPage> {
   void dispose() {
     _timer?.cancel();
     _tags?.cancel();
+    _radar?.cancel();
     unawaited(RfidService.instance.stopIfRunning());
     unawaited(ScanSound.stopAll());
     _noteController.dispose();
@@ -134,6 +141,8 @@ class _InventoryPageState extends State<InventoryPage> {
     }
     _searching = false;
     _multiSearching = false;
+    _radarSearch = false;
+    unawaited(RfidService.instance.stopRadar());
     unawaited(ScanSound.stopAll());
   }
 
@@ -203,6 +212,32 @@ class _InventoryPageState extends State<InventoryPage> {
       _uiQueued = false;
       if (mounted) setState(() {});
     });
+  }
+
+  void _onRadar(RadarUpdate update) {
+    if (!_radarSearch || !_multiSearching) return;
+    final heading = update.heading;
+    if (heading != null && (heading - _heading).abs() >= 2) _heading = heading;
+    final hits = update.hits;
+    if (hits != null) {
+      _radarHits = hits;
+      final expectedIds = _expected.map((item) => item.id).toSet();
+      RadarHit? strongest;
+      for (final hit in hits) {
+        if (hit.value <= 0) continue;
+        final id = InventoryStock.instance.match(hit.epc);
+        if (id == null || !expectedIds.contains(id) || _reads.contains(id)) continue;
+        final shown = hit.value.clamp(0, 100);
+        final bars = barsFromPercent(shown);
+        if (_found.add(id) || (_signals[id] ?? 0) != bars || (_percents[id] ?? -1) != shown) {
+          _signals[id] = bars;
+          _percents[id] = shown;
+        }
+        if (strongest == null || hit.value > strongest.value) strongest = hit;
+      }
+      if (strongest != null) unawaited(ScanSound.playForUnmatched('', strongest.value));
+    }
+    _queueUi();
   }
 
   void _onTags(List<RfidTagInfo> batch) {
@@ -315,6 +350,29 @@ class _InventoryPageState extends State<InventoryPage> {
     await RfidService.instance.stopIfRunning();
     await ReaderPower.apply(ReaderPower.inventory);
     final searching = _searching || _multiSearching;
+    if (_multiSearching && Injection.ready && Injection.settings.radarEnabled) {
+      _radar ??= RfidService.instance.radarStream.listen(_onRadar);
+      await ScanSound.prepare();
+      final radarError = await RfidService.instance.startRadar('');
+      if (!mounted) return;
+      if (radarError != null) {
+        setState(() {
+          _status = 'paused';
+          _searching = false;
+          _multiSearching = false;
+          _radarSearch = false;
+        });
+        _toast(radarError);
+        return;
+      }
+      setState(() {
+        _status = 'scanning';
+        _radarSearch = true;
+        _radarHits = const [];
+      });
+      return;
+    }
+    _radarSearch = false;
     await RfidService.instance.setInventoryMode(searching ? kEpcInventoryMode : 1);
     if (searching) await ScanSound.prepare();
     final error = await RfidService.instance.startInventory();
@@ -385,6 +443,19 @@ class _InventoryPageState extends State<InventoryPage> {
     }
     if (tid.isEmpty) return null;
     return InventoryStock.instance.match(tid);
+  }
+
+  Set<String> _radarHighlights() {
+    final marks = <String>{};
+    for (final hit in _radarHits) {
+      final epc = hit.epc.trim();
+      if (epc.isEmpty) continue;
+      final id = InventoryStock.instance.match(epc);
+      if (id != null && _unmatched.any((item) => item.id == id)) {
+        marks.add(epc.toLowerCase());
+      }
+    }
+    return marks;
   }
 
   bool _hears(InventoryPiece item, String epc, String tid) {
@@ -1229,8 +1300,20 @@ class _InventoryPageState extends State<InventoryPage> {
       return (order[a.id] ?? 0).compareTo(order[b.id] ?? 0);
     });
     final responding = _unmatched.where((item) => (_signals[item.id] ?? 0) > 0).length;
+    final radarOn = Injection.ready && Injection.settings.radarEnabled;
     return Column(
       children: [
+        if (radarOn)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+            child: RadarDial(
+              hits: _radarHits,
+              heading: _heading,
+              scanning: _radarSearch && _multiSearching,
+              highlights: _radarHighlights(),
+              size: 210,
+            ),
+          ),
         Expanded(
           child: ListView(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),

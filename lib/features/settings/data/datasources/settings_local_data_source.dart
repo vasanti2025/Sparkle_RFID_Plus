@@ -14,6 +14,7 @@ class SettingsLocalDataSource {
   static const _transferUrl = 'settings_stock_transfer_url';
   static const _backupEmail = 'settings_backup_email';
   static const _location = 'settings_location';
+  static const _radar = 'settings_radar';
 
   Future<AppPreferences> load() async {
     final prefs = await SharedPreferences.getInstance();
@@ -33,6 +34,7 @@ class SettingsLocalDataSource {
       stockTransferUrl: prefs.getString(_transferUrl) ?? '',
       backupEmail: prefs.getString(_backupEmail) ?? '',
       locationEnabled: prefs.getBool(_location) ?? false,
+      radarEnabled: prefs.getBool(_radar) ?? false,
     );
   }
 
@@ -49,5 +51,6 @@ class SettingsLocalDataSource {
     await prefs.setString(_transferUrl, preferences.stockTransferUrl);
     await prefs.setString(_backupEmail, preferences.backupEmail);
     await prefs.setBool(_location, preferences.locationEnabled);
+    await prefs.setBool(_radar, preferences.radarEnabled);
   }
 }

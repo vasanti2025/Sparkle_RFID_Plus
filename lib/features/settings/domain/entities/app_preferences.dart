@@ -11,6 +11,7 @@ class AppPreferences {
     this.stockTransferUrl = '',
     this.backupEmail = '',
     this.locationEnabled = false,
+    this.radarEnabled = false,
   });
 
   final bool enablePos;
@@ -29,6 +30,7 @@ class AppPreferences {
   final String stockTransferUrl;
   final String backupEmail;
   final bool locationEnabled;
+  final bool radarEnabled;
 
   static const empty = AppPreferences(enablePos: false);
 
@@ -44,6 +46,7 @@ class AppPreferences {
     String? stockTransferUrl,
     String? backupEmail,
     bool? locationEnabled,
+    bool? radarEnabled,
   }) {
     return AppPreferences(
       enablePos: enablePos ?? this.enablePos,
@@ -57,6 +60,7 @@ class AppPreferences {
       stockTransferUrl: stockTransferUrl ?? this.stockTransferUrl,
       backupEmail: backupEmail ?? this.backupEmail,
       locationEnabled: locationEnabled ?? this.locationEnabled,
+      radarEnabled: radarEnabled ?? this.radarEnabled,
     );
   }
 }

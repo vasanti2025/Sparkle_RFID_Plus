@@ -12,6 +12,7 @@ import '../../../../core/network/api_host.dart';
 import '../../../../core/network/configure_api_sheet.dart';
 import '../../../../core/rfid/module_power_button.dart';
 import '../../../../core/rfid/reader_power.dart';
+import '../../../../core/rfid/rfid_service.dart';
 import '../../../../core/session/app_session.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
@@ -107,6 +108,12 @@ class _SettingsPageState extends State<SettingsPage> {
                 _powerRow(tx('quotation', 'Quotation'), ReaderPower.quotation),
                 _powerRow(tx('order', 'Order'), ReaderPower.order),
                 _powerRow(tx('stockTransfer', AppStrings.stockTransfer), ReaderPower.transfer),
+                _switchRow(
+                  title: tx('radar', AppStrings.radar),
+                  detail: _settings.radarEnabled ? tx('enabled', 'Enabled') : AppStrings.radarHint,
+                  value: _settings.radarEnabled,
+                  onChanged: _setRadar,
+                ),
                 _row(
                   tx('language', 'Language'),
                   _languageLabel(_settings.language),
@@ -300,6 +307,20 @@ class _SettingsPageState extends State<SettingsPage> {
     unawaited(LocationSyncService.syncNow());
     if (!mounted) return;
     _toast(tx('locationSyncOn', 'Location sync enabled — saving every 15 minutes'));
+  }
+
+  Future<void> _setRadar(bool value) async {
+    if (!value) {
+      await _settings.setRadarEnabled(false);
+      return;
+    }
+    final supported = await RfidService.instance.radarSupported();
+    if (!mounted) return;
+    if (!supported) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text(AppStrings.radarNotSupported)));
+      return;
+    }
+    await _settings.setRadarEnabled(true);
   }
 
   Future<void> _setWifi(bool value) async {

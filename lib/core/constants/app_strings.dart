@@ -609,6 +609,10 @@ abstract final class AppStrings {
   static const productCodeOrEpc = 'Product code or EPC';
   static const enterProductOrEpc = 'Enter a product code or EPC';
   static const chooseTargetFirst = 'Choose a target product or EPC first.';
+  static const itemNotInLabelledStock = 'This item is not in labelled stock.';
+  static const radar = 'Radar';
+  static const radarHint = 'Find a tag with the reader radar';
+  static const radarNotSupported = 'This device does not support radar';
   static const signalGuidesSearch =
       'Signal guides your search. It does not show exact distance. Always verify the item.';
   static const searchingForItem = 'Searching for your item';

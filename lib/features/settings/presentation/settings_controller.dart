@@ -31,6 +31,8 @@ class SettingsController extends ChangeNotifier {
 
   bool get locationEnabled => preferences.locationEnabled;
 
+  bool get radarEnabled => preferences.radarEnabled;
+
   Future<void> load() async {
     preferences = await _repository.load();
     notifyListeners();
@@ -69,6 +71,12 @@ class SettingsController extends ChangeNotifier {
 
   Future<void> setReusableTags(bool value) async {
     preferences = preferences.copyWith(reusableTags: value);
+    notifyListeners();
+    await _repository.save(preferences);
+  }
+
+  Future<void> setRadarEnabled(bool value) async {
+    preferences = preferences.copyWith(radarEnabled: value);
     notifyListeners();
     await _repository.save(preferences);
   }
