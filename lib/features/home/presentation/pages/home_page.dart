@@ -5,6 +5,7 @@ import '../../../../core/session/app_session.dart';
 import '../../../../core/constants/asset_paths.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
+import 'role_home.dart';
 import '../../../quotation/presentation/quotation_entry.dart';
 import '../../../settings/presentation/pages/settings_page.dart';
 import '../../../find/presentation/pages/find_jewellery_page.dart';
@@ -106,6 +107,14 @@ class _HomePageState extends State<HomePage>
   }
 
   Widget _homeBody() {
+    if (hasRoleHome) {
+      return const Column(
+        children: [
+          Padding(padding: EdgeInsets.fromLTRB(16, 8, 16, 0), child: _HomeHeader()),
+          Expanded(child: RoleHome()),
+        ],
+      );
+    }
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
       child: Column(

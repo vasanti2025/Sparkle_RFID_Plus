@@ -108,6 +108,7 @@ flutter:
     - assets/dummy/delivery_challan.json
     - assets/invoice/invoice_entry_new.json
     - assets/samples/mob_sample.json
+    - assets/home/role_home.json
     - assets/mobile_face_net.tflite
 
   fonts:

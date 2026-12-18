@@ -7,6 +7,7 @@ class User {
     this.clientCode = '',
     this.branchId = 0,
     this.roleId = 0,
+    this.roleName = '',
     this.branchName = '',
     this.organisationName = '',
     this.notice,
@@ -19,6 +20,7 @@ class User {
   final String clientCode;
   final int branchId;
   final int roleId;
+  final String roleName;
   final String branchName;
   final String organisationName;
   final String? notice;

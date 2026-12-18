@@ -54,6 +54,7 @@ UserModel? userFromFaceJson(String raw) {
       clientCode: _text(clients['ClientCode'] ?? map['ClientCode'] ?? map['clientCode']),
       branchId: _int(map['DefaultBranchId'] ?? map['branchId']),
       roleId: _int(map['RoleId'] ?? map['roleId']),
+      roleName: _text(map['RoleName'] ?? map['roleName'] ?? map['Designation']),
       branchName: _text(map['DefaultBranch'] ?? map['BranchName'] ?? map['branchName']),
       organisationName: _text(clients['OrganisationName'] ?? map['organisationName']),
       sessionJson: trimmed,

@@ -1,0 +1,334 @@
+{
+  "PageName": "mob_home",
+  "Roles": [
+    {
+      "role": "Super Admin",
+      "scope": "Organisation-wide",
+      "branchMode": "all",
+      "branchHint": "All branches",
+      "title": "Your business at a glance",
+      "metrics": [
+        {"value": "₹18,40,000", "label": "Net sales", "note": "Today", "icon": "payments"},
+        {"value": "₹15,20,000", "label": "Collections", "note": "Today", "icon": "wallet"},
+        {"value": "8,420", "label": "Available inventory", "note": "Current snapshot", "icon": "inventory"},
+        {"value": "₹42,60,000", "label": "Customer receivables", "note": "Current snapshot", "icon": "receipt"},
+        {"value": "38", "label": "Open custom orders", "note": "Current snapshot", "icon": "bag"},
+        {"value": "16", "label": "Stock verification", "note": "Unmatched · latest check", "icon": "check", "report": {"title": "Stock verification", "value": "16", "detail": "Unmatched items in the latest saved verification. Unmatched does not mean lost.", "rows": [{"label": "Expected pieces", "value": "277"}, {"label": "Matched pieces", "value": "261"}, {"label": "Unmatched pieces", "value": "16"}]}}
+      ],
+      "banner": {"text": "12 · Pending approvals", "route": "transfers", "icon": "pending", "report": {"title": "Pending approvals", "value": "12", "detail": "Requests currently waiting for an authorised decision.", "rows": [{"label": "Discount requests", "value": "5"}, {"label": "Refund requests", "value": "3"}, {"label": "Stock adjustments", "value": "4"}]}},
+      "queue": [
+        {"title": "Review approval queue", "subtitle": "Discounts, refunds and stock adjustments", "route": "transfers", "report": {"title": "Pending approvals", "value": "12", "detail": "Requests currently waiting for an authorised decision.", "rows": [{"label": "Discount requests", "value": "5"}, {"label": "Refund requests", "value": "3"}, {"label": "Stock adjustments", "value": "4"}]}},
+        {"title": "Review inventory differences", "subtitle": "Latest saved verification", "route": "inventory", "report": {"title": "Stock verification", "value": "16", "detail": "Unmatched items in the latest saved verification. Unmatched does not mean lost.", "rows": [{"label": "Expected pieces", "value": "277"}, {"label": "Matched pieces", "value": "261"}, {"label": "Unmatched pieces", "value": "16"}]}}
+      ],
+      "work": [
+        {"title": "Check stock", "subtitle": "Scan. Compare. Review.", "route": "inventory", "tone": "dark", "icon": "scan"},
+        {"title": "Find jewellery", "subtitle": "Follow the right identity.", "route": "find", "tone": "light", "icon": "search"}
+      ],
+      "link": {"title": "Products", "subtitle": "Find, add and sync your jewellery", "route": "products", "icon": "diamond"},
+      "tools": [
+        {"label": "Orders", "icon": "receipt", "route": "orders"},
+        {"label": "Quotations", "icon": "file", "route": "quotations"},
+        {"label": "Estimations", "icon": "calc", "route": "estimations"},
+        {"label": "GRN", "icon": "inventory", "route": "grn"},
+        {"label": "Transfers", "icon": "swap", "route": "transfers"},
+        {"label": "Reports", "icon": "chart", "route": "reports"}
+      ],
+      "chips": [
+        {"label": "Sample in", "route": "sampleIn"},
+        {"label": "Sample out", "route": "sampleOut"},
+        {"label": "All my reports", "route": "reports"}
+      ]
+    },
+    {
+      "role": "Admin",
+      "scope": "Organisation-wide",
+      "branchMode": "all",
+      "branchHint": "All branches",
+      "title": "Your business at a glance",
+      "metrics": [
+        {"value": "₹18,40,000", "label": "Net sales", "note": "Today", "icon": "payments"},
+        {"value": "₹15,20,000", "label": "Collections", "note": "Today", "icon": "wallet"},
+        {"value": "8,420", "label": "Available inventory", "note": "Current snapshot", "icon": "inventory"},
+        {"value": "₹42,60,000", "label": "Customer receivables", "note": "Current snapshot", "icon": "receipt"},
+        {"value": "38", "label": "Open custom orders", "note": "Current snapshot", "icon": "bag"},
+        {"value": "16", "label": "Stock verification", "note": "Unmatched · latest check", "icon": "check", "report": {"title": "Stock verification", "value": "16", "detail": "Unmatched items in the latest saved verification. Unmatched does not mean lost.", "rows": [{"label": "Expected pieces", "value": "277"}, {"label": "Matched pieces", "value": "261"}, {"label": "Unmatched pieces", "value": "16"}]}}
+      ],
+      "banner": {"text": "12 · Pending approvals", "route": "transfers", "icon": "pending", "report": {"title": "Pending approvals", "value": "12", "detail": "Requests currently waiting for an authorised decision.", "rows": [{"label": "Discount requests", "value": "5"}, {"label": "Refund requests", "value": "3"}, {"label": "Stock adjustments", "value": "4"}]}},
+      "queue": [
+        {"title": "Review approval queue", "subtitle": "Discounts, refunds and stock adjustments", "route": "transfers", "report": {"title": "Pending approvals", "value": "12", "detail": "Requests currently waiting for an authorised decision.", "rows": [{"label": "Discount requests", "value": "5"}, {"label": "Refund requests", "value": "3"}, {"label": "Stock adjustments", "value": "4"}]}},
+        {"title": "Review inventory differences", "subtitle": "Latest saved verification", "route": "inventory", "report": {"title": "Stock verification", "value": "16", "detail": "Unmatched items in the latest saved verification. Unmatched does not mean lost.", "rows": [{"label": "Expected pieces", "value": "277"}, {"label": "Matched pieces", "value": "261"}, {"label": "Unmatched pieces", "value": "16"}]}}
+      ],
+      "work": [
+        {"title": "Check stock", "subtitle": "Scan. Compare. Review.", "route": "inventory", "tone": "dark", "icon": "scan"},
+        {"title": "Find jewellery", "subtitle": "Follow the right identity.", "route": "find", "tone": "light", "icon": "search"}
+      ],
+      "link": {"title": "Products", "subtitle": "Find, add and sync your jewellery", "route": "products", "icon": "diamond"},
+      "tools": [
+        {"label": "Orders", "icon": "receipt", "route": "orders"},
+        {"label": "Quotations", "icon": "file", "route": "quotations"},
+        {"label": "Estimations", "icon": "calc", "route": "estimations"},
+        {"label": "GRN", "icon": "inventory", "route": "grn"},
+        {"label": "Transfers", "icon": "swap", "route": "transfers"},
+        {"label": "Reports", "icon": "chart", "route": "reports"}
+      ],
+      "chips": [
+        {"label": "Sample in", "route": "sampleIn"},
+        {"label": "Sample out", "route": "sampleOut"},
+        {"label": "All my reports", "route": "reports"}
+      ]
+    },
+    {
+      "role": "Manager",
+      "scope": "Assigned branch",
+      "branchMode": "single",
+      "branchHint": "Pune",
+      "title": "Your work at a glance",
+      "metrics": [
+        {"value": "₹8,28,000", "label": "Net sales", "note": "Today", "icon": "payments"},
+        {"value": "82%", "label": "Branch target achievement", "note": "Today", "icon": "chart"},
+        {"value": "₹6,84,000", "label": "Collections", "note": "Today", "icon": "wallet"},
+        {"value": "18", "label": "Open custom orders", "note": "Current snapshot", "icon": "bag"},
+        {"value": "8", "label": "Stock verification", "note": "Unmatched · latest check", "icon": "check"},
+        {"value": "5", "label": "Pending approvals", "note": "Current snapshot", "icon": "pending"}
+      ],
+      "banner": {"text": "5 · Pending approvals", "route": "transfers", "icon": "pending"},
+      "queue": [
+        {"title": "Review branch requests", "subtitle": "Discounts, refunds and stock adjustments", "route": "transfers"},
+        {"title": "Receive stock transfers", "subtitle": "Dispatched pieces awaiting receipt", "route": "transfers"}
+      ],
+      "work": [
+        {"title": "Check stock", "subtitle": "Scan. Compare. Review.", "route": "inventory", "tone": "dark", "icon": "scan"},
+        {"title": "Find jewellery", "subtitle": "Follow the right identity.", "route": "find", "tone": "light", "icon": "search"}
+      ],
+      "link": {"title": "Products", "subtitle": "Find, add and sync your jewellery", "route": "products", "icon": "diamond"},
+      "tools": [
+        {"label": "Orders", "icon": "receipt", "route": "orders"},
+        {"label": "Quotations", "icon": "file", "route": "quotations"},
+        {"label": "Estimations", "icon": "calc", "route": "estimations"},
+        {"label": "GRN", "icon": "inventory", "route": "grn"},
+        {"label": "Transfers", "icon": "swap", "route": "transfers"},
+        {"label": "Reports", "icon": "chart", "route": "reports"}
+      ],
+      "chips": [
+        {"label": "Sample in", "route": "sampleIn"},
+        {"label": "Sample out", "route": "sampleOut"},
+        {"label": "All my reports", "route": "reports"}
+      ]
+    },
+    {
+      "role": "Branch Head",
+      "scope": "Assigned branch",
+      "branchMode": "single",
+      "branchHint": "Pune",
+      "title": "Your work at a glance",
+      "metrics": [
+        {"value": "₹8,28,000", "label": "Net sales", "note": "Today", "icon": "payments"},
+        {"value": "82%", "label": "Branch target achievement", "note": "Today", "icon": "chart"},
+        {"value": "₹6,84,000", "label": "Collections", "note": "Today", "icon": "wallet"},
+        {"value": "18", "label": "Open custom orders", "note": "Current snapshot", "icon": "bag"},
+        {"value": "8", "label": "Stock verification", "note": "Unmatched · latest check", "icon": "check"},
+        {"value": "5", "label": "Pending approvals", "note": "Current snapshot", "icon": "pending"}
+      ],
+      "banner": {"text": "5 · Pending approvals", "route": "transfers", "icon": "pending"},
+      "queue": [
+        {"title": "Review branch requests", "subtitle": "Discounts, refunds and stock adjustments", "route": "transfers"},
+        {"title": "Receive stock transfers", "subtitle": "Dispatched pieces awaiting receipt", "route": "transfers"}
+      ],
+      "work": [
+        {"title": "Check stock", "subtitle": "Scan. Compare. Review.", "route": "inventory", "tone": "dark", "icon": "scan"},
+        {"title": "Find jewellery", "subtitle": "Follow the right identity.", "route": "find", "tone": "light", "icon": "search"}
+      ],
+      "link": {"title": "Products", "subtitle": "Find, add and sync your jewellery", "route": "products", "icon": "diamond"},
+      "tools": [
+        {"label": "Orders", "icon": "receipt", "route": "orders"},
+        {"label": "Quotations", "icon": "file", "route": "quotations"},
+        {"label": "Estimations", "icon": "calc", "route": "estimations"},
+        {"label": "GRN", "icon": "inventory", "route": "grn"},
+        {"label": "Transfers", "icon": "swap", "route": "transfers"},
+        {"label": "Reports", "icon": "chart", "route": "reports"}
+      ],
+      "chips": [
+        {"label": "Sample in", "route": "sampleIn"},
+        {"label": "Sample out", "route": "sampleOut"},
+        {"label": "All my reports", "route": "reports"}
+      ]
+    },
+    {
+      "role": "Team Lead",
+      "scope": "Pune · Gold team",
+      "branchMode": "single",
+      "branchHint": "Pune",
+      "title": "Your work at a glance",
+      "metrics": [
+        {"value": "₹4,50,000", "label": "Team sales", "note": "Today", "icon": "payments"},
+        {"value": "75%", "label": "Team target achievement", "note": "Today", "icon": "chart"},
+        {"value": "12", "label": "Open team tasks", "note": "Current snapshot", "icon": "task"},
+        {"value": "4", "label": "Team handovers", "note": "Current snapshot", "icon": "swap"}
+      ],
+      "banner": {"text": "4 · Team handovers", "route": "transfers", "icon": "swap"},
+      "queue": [
+        {"title": "Deepika · labelling review", "subtitle": "Assigned team work", "route": "inventory"},
+        {"title": "Madhuri · stock handover", "subtitle": "Awaiting your review", "route": "transfers"}
+      ],
+      "work": [
+        {"title": "Check stock", "subtitle": "Scan. Compare. Review.", "route": "inventory", "tone": "dark", "icon": "scan"},
+        {"title": "Find jewellery", "subtitle": "Follow the right identity.", "route": "find", "tone": "light", "icon": "search"}
+      ],
+      "link": {"title": "Products", "subtitle": "Find, add and sync your jewellery", "route": "products", "icon": "diamond"},
+      "tools": [
+        {"label": "Assign work", "icon": "task", "route": "preview"},
+        {"label": "Team tasks", "icon": "task", "route": "preview"},
+        {"label": "Handovers", "icon": "swap", "route": "transfers"},
+        {"label": "Team follow-ups", "icon": "clock", "route": "preview"},
+        {"label": "Check stock", "icon": "scan", "route": "inventory"},
+        {"label": "Reports", "icon": "chart", "route": "reports"}
+      ],
+      "chips": [
+        {"label": "Sample in", "route": "sampleIn"},
+        {"label": "Sample out", "route": "sampleOut"},
+        {"label": "All my reports", "route": "reports"}
+      ]
+    },
+    {
+      "role": "Salesman",
+      "scope": "Pune · My customers",
+      "branchMode": "single",
+      "branchHint": "Pune",
+      "title": "Your work at a glance",
+      "metrics": [
+        {"value": "₹1,80,000", "label": "My sales", "note": "Today", "icon": "payments"},
+        {"value": "72%", "label": "My target achievement", "note": "Today", "icon": "chart"},
+        {"value": "6", "label": "My open quotations", "note": "Current snapshot", "icon": "file"},
+        {"value": "6", "label": "My follow-ups", "note": "Current snapshot", "icon": "clock"}
+      ],
+      "banner": {"text": "6 · My follow-ups", "route": "quotations", "icon": "clock"},
+      "queue": [
+        {"title": "Madhuri · bridal necklace", "subtitle": "Quotation follow-up", "route": "quotations"},
+        {"title": "Vasanti · ring collection", "subtitle": "Customer follow-up", "route": "customers"}
+      ],
+      "work": [
+        {"title": "Start sale", "subtitle": "Scan. Select. Bill.", "route": "invoice", "tone": "dark", "icon": "scan"},
+        {"title": "Find jewellery", "subtitle": "Follow the right identity.", "route": "find", "tone": "light", "icon": "search"}
+      ],
+      "link": {"title": "Products", "subtitle": "Find, add and sync your jewellery", "route": "products", "icon": "diamond"},
+      "tools": [
+        {"label": "Orders", "icon": "receipt", "route": "orders"},
+        {"label": "Quotations", "icon": "file", "route": "quotations"},
+        {"label": "Estimations", "icon": "calc", "route": "estimations"},
+        {"label": "Customers", "icon": "person", "route": "customers"},
+        {"label": "Check stock", "icon": "scan", "route": "inventory"},
+        {"label": "Reports", "icon": "chart", "route": "reports"}
+      ],
+      "chips": [
+        {"label": "Sample in", "route": "sampleIn"},
+        {"label": "Sample out", "route": "sampleOut"},
+        {"label": "All my reports", "route": "reports"}
+      ]
+    },
+    {
+      "role": "Cashier",
+      "scope": "Pune · Counter 02",
+      "branchMode": "single",
+      "branchHint": "Pune",
+      "title": "Your counter at a glance",
+      "metrics": [
+        {"value": "₹3,20,000", "label": "Counter collections", "note": "Today", "icon": "payments"},
+        {"value": "5", "label": "Bills awaiting payment", "note": "Current snapshot", "icon": "receipt"},
+        {"value": "₹85,000", "label": "Expected counter cash", "note": "Current cash session", "icon": "wallet"},
+        {"value": "2", "label": "Pending payments", "note": "Current snapshot", "icon": "clock"}
+      ],
+      "banner": {"text": "5 · Bills awaiting payment", "route": "invoiceList", "icon": "receipt"},
+      "queue": [
+        {"title": "Rahul · INV-1048", "subtitle": "Awaiting payment", "route": "invoiceList"},
+        {"title": "Utkarsh · INV-1049", "subtitle": "Awaiting payment", "route": "invoiceList"}
+      ],
+      "work": [
+        {"title": "Collect payment", "subtitle": "Review the payment queue.", "route": "invoiceList", "tone": "dark", "icon": "scan"},
+        {"title": "Open bill", "subtitle": "Find an unpaid bill.", "route": "invoiceList", "tone": "light", "icon": "search"}
+      ],
+      "link": {"title": "Payment history", "subtitle": "Review records in your assigned scope", "route": "invoiceList", "icon": "receipt"},
+      "tools": [
+        {"label": "Receipts", "icon": "receipt", "route": "invoiceList"},
+        {"label": "Refunds", "icon": "refund", "route": "preview"},
+        {"label": "Cash entry", "icon": "wallet", "route": "preview"},
+        {"label": "Close counter", "icon": "close", "route": "preview"},
+        {"label": "Pending payments", "icon": "clock", "route": "invoiceList"},
+        {"label": "Reports", "icon": "chart", "route": "reports"}
+      ],
+      "chips": [
+        {"label": "All my reports", "route": "reports"}
+      ]
+    },
+    {
+      "role": "Accountant",
+      "scope": "Assigned branches",
+      "note": "Accountant access — demo setting",
+      "context": "Multiple branches: Pune & Mumbai",
+      "branchMode": "assigned",
+      "branchHint": "All assigned branches",
+      "title": "Your financial overview",
+      "metrics": [
+        {"value": "₹34,08,000", "label": "Customer receivables", "note": "Current snapshot", "icon": "receipt"},
+        {"value": "₹14,56,000", "label": "Vendor payables", "note": "Current snapshot", "icon": "file"},
+        {"value": "₹12,16,000", "label": "Collections", "note": "Today", "icon": "payments"},
+        {"value": "9", "label": "Unreconciled transactions", "note": "Current snapshot", "icon": "clock"}
+      ],
+      "banner": {"text": "9 · Unreconciled transactions", "route": "reports", "icon": "clock"},
+      "queue": [
+        {"title": "Review unmatched settlements", "subtitle": "Bank, UPI and card entries", "route": "reports"},
+        {"title": "Review draft vouchers", "subtitle": "Awaiting posting", "route": "preview"}
+      ],
+      "work": [
+        {"title": "Reconcile", "subtitle": "Review unmatched entries.", "route": "reports", "tone": "dark", "icon": "scan"},
+        {"title": "Record payment", "subtitle": "Record a vendor payment.", "route": "invoice", "tone": "light", "icon": "search"}
+      ],
+      "link": {"title": "Ledgers", "subtitle": "Review records in your assigned scope", "route": "reports", "icon": "ledger"},
+      "tools": [
+        {"label": "Receipts", "icon": "receipt", "route": "invoiceList"},
+        {"label": "Vouchers", "icon": "file", "route": "preview"},
+        {"label": "Bank accounts", "icon": "bank", "route": "preview"},
+        {"label": "Expenses", "icon": "wallet", "route": "preview"},
+        {"label": "Record payment", "icon": "payments", "route": "invoice"},
+        {"label": "Reports", "icon": "chart", "route": "reports"}
+      ],
+      "chips": [
+        {"label": "All my reports", "route": "reports"}
+      ]
+    },
+    {
+      "role": "Pre-sales",
+      "scope": "Pune · My jewellery enquiries",
+      "branchMode": "single",
+      "branchHint": "Pune",
+      "title": "Your jewellery enquiries",
+      "metrics": [
+        {"value": "8", "label": "My new enquiries", "note": "Today", "icon": "person"},
+        {"value": "16", "label": "Enquiry follow-ups", "note": "Current snapshot", "icon": "clock", "report": {"title": "Enquiry follow-ups", "value": "16", "detail": "Customer calls and messages requiring your follow-up.", "rows": [{"label": "Overdue", "value": "3"}, {"label": "Due today", "value": "9"}, {"label": "Upcoming", "value": "4"}]}},
+        {"value": "4", "label": "Showroom appointments", "note": "Today", "icon": "calendar"},
+        {"value": "6", "label": "Quotations awaiting response", "note": "Current snapshot", "icon": "file"}
+      ],
+      "banner": {"text": "16 · Enquiry follow-ups", "route": "quotations", "icon": "clock", "report": {"title": "Enquiry follow-ups", "value": "16", "detail": "Customer calls and messages requiring your follow-up.", "rows": [{"label": "Overdue", "value": "3"}, {"label": "Due today", "value": "9"}, {"label": "Upcoming", "value": "4"}]}},
+      "queue": [
+        {"title": "Deepika · bridal set", "subtitle": "Budget ₹2L · showroom visit", "route": "quotations"},
+        {"title": "Madhuri · diamond ring", "subtitle": "Budget ₹80,000 · quotation follow-up", "route": "quotations"},
+        {"title": "Rahul · gold chain", "subtitle": "Budget ₹60,000 · sales handover", "route": "transfers"}
+      ],
+      "work": [
+        {"title": "Add enquiry", "subtitle": "Capture jewellery preferences.", "route": "customers", "tone": "dark", "icon": "person"},
+        {"title": "Follow up", "subtitle": "Keep customer commitments.", "route": "quotations", "tone": "light", "icon": "search"}
+      ],
+      "link": {"title": "Catalogue", "subtitle": "Find jewellery for your customer", "route": "products", "icon": "diamond"},
+      "tools": [
+        {"label": "Enquiries", "icon": "person", "route": "customers"},
+        {"label": "Appointments", "icon": "calendar", "route": "preview"},
+        {"label": "Quotations", "icon": "file", "route": "quotations"},
+        {"label": "Customers", "icon": "person", "route": "customers"},
+        {"label": "Handovers", "icon": "swap", "route": "transfers"},
+        {"label": "Reports", "icon": "chart", "route": "reports"}
+      ],
+      "chips": [
+        {"label": "All my reports", "route": "reports"}
+      ]
+    }
+  ]
+}

@@ -53,6 +53,8 @@ class _SplashPageState extends State<SplashPage> {
           branchNo: user is UserModel ? user.branchNumber : null,
           employeeId: user is UserModel ? user.staffId : null,
           companyId: user is UserModel ? user.companyId : null,
+          roleId: user.roleId,
+          roleName: user.roleName,
           employeeName: user.displayName,
         );
         unawaited(Injection.productSync.start(user));

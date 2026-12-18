@@ -119,6 +119,8 @@ class _LoginPageState extends State<LoginPage> {
           branchNo: staff?.branchNumber,
           employeeId: staff?.staffId,
           companyId: staff?.companyId,
+          roleId: data.roleId,
+          roleName: data.roleName,
           employeeName: data.displayName,
         );
         final notice = data.notice;

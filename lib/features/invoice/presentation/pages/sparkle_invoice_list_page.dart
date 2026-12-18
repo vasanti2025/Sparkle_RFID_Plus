@@ -140,6 +140,8 @@ class _SparkleInvoiceListPageState extends State<SparkleInvoiceListPage> {
         branchNo: staff?.branchNumber,
         employeeId: staff?.staffId,
         companyId: staff?.companyId,
+        roleId: user.roleId,
+        roleName: user.roleName,
         employeeName: user.displayName,
       );
       return true;
