@@ -13,6 +13,7 @@ class UserModel extends User {
     super.clientCode,
     super.branchId,
     super.roleId,
+    super.roleName,
     super.branchName,
     super.organisationName,
     super.notice,
@@ -49,6 +50,7 @@ class UserModel extends User {
       clientCode: _text(clients['ClientCode'] ?? map['ClientCode']),
       branchId: _int(map['DefaultBranchId']),
       roleId: _int(map['RoleId']),
+      roleName: _roleName(map),
       branchName: _text(map['DefaultBranch'] ?? map['BranchName']),
       organisationName: _text(
         clients['OrganisationName'] ?? clients['OrganizationName'],
@@ -89,6 +91,7 @@ class UserModel extends User {
       clientCode: _text(json['clientCode']),
       branchId: _int(json['branchId']),
       roleId: _int(json['roleId']),
+      roleName: _text(json['roleName']),
       branchName: _text(json['branchName']),
       organisationName: _text(json['organisationName']),
       sessionJson: _text(json['sessionJson']),
@@ -104,6 +107,7 @@ class UserModel extends User {
       'clientCode': clientCode,
       'branchId': branchId,
       'roleId': roleId,
+      'roleName': roleName,
       'branchName': branchName,
       'organisationName': organisationName,
       'sessionJson': sessionJson,
@@ -116,6 +120,15 @@ class UserModel extends User {
       if (value != null && value.isNotEmpty) return value;
     }
     return null;
+  }
+
+  static String _roleName(Map<dynamic, dynamic> map) {
+    final named = map['RoleName'] ?? map['Designation'];
+    if (named != null && '$named'.trim().isNotEmpty && named is! Map) return '$named'.trim();
+    final role = map['Role'];
+    if (role is String) return role.trim();
+    if (role is Map) return _text(role['RoleName'] ?? role['Name'] ?? role['Role']);
+    return '';
   }
 
   static String _text(Object? value) => value?.toString().trim() ?? '';
