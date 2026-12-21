@@ -233,6 +233,125 @@ class InvoiceApi {
     return invoiceFormFromApi(row);
   }
 
+  /// Ledger lines for the invoice list Accounting Impact Preview, same call as the web.
+  Future<({String voucher, List<LedgerImpactLine> lines})> accountingImpact(
+    Map<String, dynamic> row,
+  ) async {
+    if (AppSession.token.isEmpty) {
+      throw const ServerException('Sign in to load the accounting impact');
+    }
+    final source = await _impactSource(row);
+    final id = _asInt(source['Id'] ?? source['InvoiceId']);
+    if (id <= 0) throw const ServerException('Invoice id is missing.');
+    final branchId = _impactBranch(source);
+    final customer = _invoiceCustomerName(source);
+    final orderNo = _impactText(source['InvoiceNo'] ?? source['VoucherNo'] ?? source['InvoiceNumber']);
+    if (_isInternalSale(source)) {
+      final lines = await _impactCandidates(
+        branchId: branchId,
+        referenceId: id,
+        candidates: const [
+          (voucher: 'Internal Sale', reference: 'InternalSale'),
+          (voucher: 'Sales', reference: 'SalesInvoice'),
+        ],
+      );
+      return (voucher: 'Internal Sale', lines: _namedCustomer(lines, customer, orderNo));
+    }
+    if (_isRepairInvoice(source)) {
+      final repairId = _asInt(source['RepairId']);
+      final repair = repairId > 0
+          ? await _voucherLines(
+              branchId: branchId,
+              voucherType: 'Customer Repair',
+              referenceId: repairId,
+              referenceType: 'CustomerRepair',
+            )
+          : const <LedgerImpactLine>[];
+      final invoice = await _voucherLines(
+        branchId: branchId,
+        voucherType: 'Repair Invoice',
+        referenceId: id,
+        referenceType: 'SalesInvoice',
+      );
+      final combined = [...repair, ...invoice];
+      if (combined.isNotEmpty) {
+        return (voucher: 'Repair Invoice', lines: _namedCustomer(combined, customer, orderNo));
+      }
+    }
+    final lines = await _voucherLines(
+      branchId: branchId,
+      voucherType: 'Sales',
+      referenceId: id,
+      referenceType: 'SalesInvoice',
+    );
+    return (voucher: 'Sales', lines: _namedCustomer(lines, customer, orderNo));
+  }
+
+  Future<Map<String, dynamic>> _impactSource(Map<String, dynamic> row) async {
+    final source = Map<String, dynamic>.from(row);
+    final id = _asInt(source['Id'] ?? source['InvoiceId']);
+    if (id <= 0) return source;
+    try {
+      final form = await byId(id);
+      if (form.source.isNotEmpty) source.addAll(form.source);
+      if (form.customerName.trim().isNotEmpty) source['CustomerName'] = form.customerName.trim();
+      if (form.branchId > 0) source['BranchId'] = form.branchId;
+      if (form.invoiceNumber.trim().isNotEmpty) source['InvoiceNo'] = form.invoiceNumber.trim();
+      if (form.id > 0) source['Id'] = form.id;
+    } catch (_) {}
+    return source;
+  }
+
+  Future<List<LedgerImpactLine>> _impactCandidates({
+    required int branchId,
+    required int referenceId,
+    required List<({String voucher, String reference})> candidates,
+  }) async {
+    ServerException? failure;
+    var sawMissing = false;
+    var lines = const <LedgerImpactLine>[];
+    for (final candidate in candidates) {
+      try {
+        lines = await _voucherLines(
+          branchId: branchId,
+          voucherType: candidate.voucher,
+          referenceId: referenceId,
+          referenceType: candidate.reference,
+        );
+        if (lines.isNotEmpty) return lines;
+      } on ServerException catch (error) {
+        failure = error;
+        if (error.message.contains('404')) {
+          sawMissing = true;
+          continue;
+        }
+      }
+    }
+    if (sawMissing && lines.isEmpty) return const [];
+    if (failure != null && lines.isEmpty) throw failure;
+    return lines;
+  }
+
+  Future<List<LedgerImpactLine>> _voucherLines({
+    required int branchId,
+    required String voucherType,
+    required int referenceId,
+    required String referenceType,
+  }) async {
+    final body = await _client.post(AppConstants.getAllVouchers, {
+      'ClientCode': AppSession.clientCode,
+      'BranchId': branchId,
+      'VoucherType': voucherType,
+      'VoucherNo': '',
+      'ReferenceId': referenceId,
+      'ReferenceType': referenceType,
+    });
+    if (body is Map && body['Success'] == false) {
+      throw ServerException('${body['Message'] ?? body['message'] ?? 'Failed to load vouchers'}');
+    }
+    return ledgerImpactLines(body);
+  }
+
   /// Pakka bill is [gst] (`LastInvoiceTrue`). Kachcha bill is [plain] (`LastInvoiceFalse`).
   Future<({String gst, String plain})> lastNumbers({required int branchId}) async {
     if (AppSession.token.isEmpty) {
@@ -465,4 +584,188 @@ String _labeled(dynamic body, String key) {
     }
   }
   return '';
+}
+
+class LedgerImpactLine {
+  const LedgerImpactLine({
+    required this.voucherNo,
+    required this.ledgerName,
+    required this.debit,
+    required this.credit,
+  });
+
+  final String voucherNo;
+  final String ledgerName;
+  final double debit;
+  final double credit;
+}
+
+/// Same voucher rows the web Accounting Impact Preview reads from GetAllVouchers.
+List<LedgerImpactLine> ledgerImpactLines(dynamic body) {
+  final grouped = <String, LedgerImpactLine>{};
+  for (final voucher in _voucherRows(body)) {
+    final nested = voucher['Voucher'];
+    final header = nested is Map ? Map<String, dynamic>.from(nested) : voucher;
+    final voucherNo = _impactText(header['VoucherNo'] ?? voucher['VoucherNo']);
+    final details = voucher['VoucherDetails'] ??
+        voucher['VoucherDetail'] ??
+        voucher['Details'] ??
+        header['VoucherDetails'] ??
+        header['VoucherDetail'];
+    if (details is! List) {
+      if (voucher['LedgerName'] != null || voucher['DebitAmount'] != null || voucher['CreditAmount'] != null) {
+        _addImpactLine(grouped, voucherNo, voucher);
+      }
+      continue;
+    }
+    for (final item in details) {
+      if (item is! Map) continue;
+      _addImpactLine(grouped, voucherNo, Map<String, dynamic>.from(item));
+    }
+  }
+  return grouped.values.toList();
+}
+
+void _addImpactLine(Map<String, LedgerImpactLine> grouped, String voucherNo, Map<String, dynamic> line) {
+  final ledger = line['Ledger'] is Map ? Map<String, dynamic>.from(line['Ledger'] as Map) : const <String, dynamic>{};
+  final name = _impactText(
+    line['LedgerName'] ?? line['ledgerName'] ?? line['Name'] ?? ledger['LedgerName'] ?? ledger['Name'],
+  );
+  final keyName = name.isNotEmpty ? name : _impactText(line['LedgerId'] ?? line['Id']);
+  if (keyName.isEmpty) return;
+  final debit = _impactNum(line['DebitAmount'] ?? line['Debit'] ?? line['debit']);
+  final credit = _impactNum(line['CreditAmount'] ?? line['Credit'] ?? line['credit']);
+  final key = '${voucherNo.isEmpty ? 'NO_VOUCHER' : voucherNo}__$keyName';
+  final current = grouped[key];
+  grouped[key] = LedgerImpactLine(
+    voucherNo: voucherNo,
+    ledgerName: name.isNotEmpty ? name : keyName,
+    debit: (current?.debit ?? 0) + debit,
+    credit: (current?.credit ?? 0) + credit,
+  );
+}
+
+List<LedgerImpactLine> _namedCustomer(List<LedgerImpactLine> lines, String customer, String orderNo) {
+  return [
+    for (final line in lines)
+      LedgerImpactLine(
+        voucherNo: line.voucherNo.isEmpty ? orderNo : line.voucherNo,
+        ledgerName: _customerLedger(line.ledgerName, customer),
+        debit: line.debit,
+        credit: line.credit,
+      ),
+  ];
+}
+
+String _customerLedger(String ledger, String customer) {
+  final name = ledger.trim();
+  if (customer.isEmpty) return name;
+  if (name.toLowerCase() == 'customer') return customer;
+  return name;
+}
+
+String _invoiceCustomerName(Map<String, dynamic> row) {
+  for (final key in const ['CustomerName', 'customerName']) {
+    final text = _impactText(row[key]);
+    if (text.isNotEmpty && int.tryParse(text) == null) return text;
+  }
+  final customer = row['Customer'];
+  if (customer is Map) {
+    final parts = [
+      _impactText(customer['FirstName']),
+      _impactText(customer['MiddleName']),
+      _impactText(customer['LastName']),
+    ].where((part) => part.isNotEmpty);
+    final joined = parts.join(' ');
+    if (joined.isNotEmpty) return joined;
+    final named = _impactText(customer['CustomerName'] ?? customer['Name']);
+    if (named.isNotEmpty) return named;
+  } else {
+    final text = _impactText(customer);
+    if (text.isNotEmpty && int.tryParse(text) == null) return text;
+  }
+  return '';
+}
+
+List<Map<String, dynamic>> _voucherRows(dynamic body) {
+  final found = <Map<String, dynamic>>[];
+  _collectVouchers(body, found, 0);
+  return found;
+}
+
+void _collectVouchers(dynamic body, List<Map<String, dynamic>> found, int depth) {
+  if (body == null || depth > 5) return;
+  if (body is List) {
+    final maps = [for (final row in body) if (row is Map) Map<String, dynamic>.from(row)];
+    if (maps.any(_looksLikeVoucher)) {
+      found.addAll(maps.where(_looksLikeVoucher));
+      return;
+    }
+    for (final row in body) {
+      _collectVouchers(row, found, depth + 1);
+    }
+    return;
+  }
+  if (body is Map) {
+    final map = Map<String, dynamic>.from(body);
+    if (_looksLikeVoucher(map)) {
+      found.add(map);
+      return;
+    }
+    for (final key in const ['Data', 'data', 'Result', 'result', 'Items', 'items', 'Vouchers', 'vouchers']) {
+      if (map.containsKey(key)) _collectVouchers(map[key], found, depth + 1);
+      if (found.isNotEmpty) return;
+    }
+  }
+}
+
+bool _looksLikeVoucher(Map<String, dynamic> row) {
+  if (row['VoucherDetails'] is List || row['VoucherDetail'] is List || row['Details'] is List) return true;
+  final nested = row['Voucher'];
+  if (nested is Map && (nested['VoucherDetails'] is List || nested['VoucherDetail'] is List)) return true;
+  return row['LedgerName'] != null || row['DebitAmount'] != null || row['CreditAmount'] != null;
+}
+
+int _impactBranch(Map<String, dynamic> row) {
+  final branch = row['Branch'];
+  final values = <Object?>[
+    row['BranchId'],
+    row['branchId'],
+    if (branch is Map) branch['Id'],
+    if (branch is Map) branch['value'],
+    if (branch is Map) branch['BranchId'],
+  ];
+  for (final value in values) {
+    final id = _asInt(value);
+    if (id > 0) return id;
+  }
+  if (AppSession.branchId > 0) return AppSession.branchId;
+  return 1;
+}
+
+bool _isInternalSale(Map<String, dynamic> row) {
+  final status = '${row['Status'] ?? row['InvoiceStatus'] ?? ''}'.toLowerCase();
+  final bill = '${row['BillType'] ?? row['billType'] ?? ''}'.toLowerCase();
+  return status.contains('internal') || bill.contains('internal');
+}
+
+bool _isRepairInvoice(Map<String, dynamic> row) {
+  if (_asInt(row['RepairId']) > 0) return true;
+  return '${row['BillType'] ?? row['billType'] ?? ''}'.trim().toLowerCase() == 'repair';
+}
+
+int _asInt(Object? value) {
+  if (value is num) return value.toInt();
+  return int.tryParse('${value ?? ''}'.trim()) ?? 0;
+}
+
+double _impactNum(Object? value) {
+  if (value is num) return value.toDouble();
+  return double.tryParse('${value ?? ''}'.replaceAll(',', '').trim()) ?? 0;
+}
+
+String _impactText(Object? value) {
+  final text = '${value ?? ''}'.trim();
+  if (text.isEmpty || text.toLowerCase() == 'null') return '';
+  return text;
 }
