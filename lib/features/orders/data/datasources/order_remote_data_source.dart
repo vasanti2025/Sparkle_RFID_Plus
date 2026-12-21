@@ -4,6 +4,7 @@ import '../../../../core/constants/app_constants.dart';
 import '../../../../core/error/exceptions.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/session/app_session.dart';
+import '../../../../core/widgets/item_thumb.dart';
 import '../../../quotation/domain/entities/customer_record.dart';
 import '../../../quotation/domain/entities/quotation_detail.dart';
 import '../../../quotation/domain/entities/stock_item.dart';
@@ -392,6 +393,13 @@ class OrderRemoteDataSource {
   StockItem _stockItem(Map<String, dynamic> row, int index) {
     final extras = <String, String>{};
     row.forEach((key, value) {
+      if (value is List || value is Map) {
+        final image = mapImage({key: value});
+        if (image.isNotEmpty) {
+          extras[_token(key)] = image;
+          return;
+        }
+      }
       final text = '$value'.trim();
       if (text.isEmpty || text == 'null') return;
       extras[_token(key)] = text;

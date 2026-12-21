@@ -11,6 +11,8 @@ import '../domain/entities/quotation_summary.dart';
 import '../domain/entities/stock_item.dart';
 import 'datasources/quotation_remote_data_source.dart';
 
+const _photoKeys = {'images', 'image', 'imageurl', 'imagepath', 'productimage', 'itemimage', 'photo'};
+
 /// Keeps a large labelled-stock catalogue in memory.
 ///
 /// The first page is shown immediately. The rest is appended without another
@@ -165,7 +167,7 @@ class LabeledStockIndex {
     final rfid = text(const ['RFIDCode', 'RfidCode', 'RFID']);
     final epc = text(const ['EPC', 'Epc']);
     if (itemCode.isEmpty && rfid.isEmpty && epc.isEmpty) return null;
-    final image = mapImage(payload);
+    final image = _storedPhoto(payload);
     return StockItem(
       itemCode: itemCode.isEmpty ? rfid : itemCode,
       name: name.isEmpty ? itemCode : name,
@@ -181,6 +183,42 @@ class LabeledStockIndex {
         if (image.isNotEmpty) 'images': image,
       },
     );
+  }
+
+  /// Same photo the labelled-stock list uses, including relative server paths.
+  String _storedPhoto(Map<String, dynamic> payload) {
+    final mapped = mapImage(payload);
+    if (mapped.isNotEmpty) return _firstPhoto(mapped);
+    for (final entry in payload.entries) {
+      final key = entry.key.toLowerCase().replaceAll(RegExp(r'[^a-z]'), '');
+      if (!_photoKeys.contains(key)) continue;
+      final value = entry.value;
+      final text = value is List ? value.map((part) => '$part').join(',') : '$value';
+      final photo = _firstPhoto(text);
+      if (photo.isNotEmpty) return photo;
+    }
+    return '';
+  }
+
+  String _firstPhoto(String raw) {
+    var text = raw.trim();
+    if (text.isEmpty || text.toLowerCase() == 'null') return '';
+    if (text.length > 2 && text.startsWith('[') && text.endsWith(']')) {
+      text = text.substring(1, text.length - 1).split(',').first.trim();
+      if (text.length > 1 &&
+          ((text.startsWith('"') && text.endsWith('"')) || (text.startsWith("'") && text.endsWith("'")))) {
+        text = text.substring(1, text.length - 1).trim();
+      }
+    }
+    final link = RegExp(r'https?://[^\s"<>\],]+').firstMatch(text);
+    if (link != null) return link.group(0)!;
+    for (final part in text.split(RegExp(r'[,|]'))) {
+      final value = part.trim();
+      if (value.isEmpty || value.toLowerCase() == 'null' || value.startsWith('[')) continue;
+      if (value.length > 500) continue;
+      return value;
+    }
+    return '';
   }
 
   Future<void> _fill(String code, void Function() onRows) async {

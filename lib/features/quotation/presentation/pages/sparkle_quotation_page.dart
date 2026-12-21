@@ -68,6 +68,7 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
   List<StockItem> _suggestions = const [];
   var _loadingCustomers = false;
   var _saving = false;
+  var _gstOn = true;
   var _readingTag = false;
   var _seenTags = 0;
   final _rfidTrigger = RfidTrigger();
@@ -169,6 +170,7 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
     _quotationNo = detail.number;
     _source = detail.source;
     _customer = detail.customer;
+    _gstOn = detail.gstApplied;
     _items
       ..clear()
       ..addAll(detail.items);
@@ -194,6 +196,7 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
     _quotationNo = '';
     _source = const {};
     _customer = null;
+    _gstOn = true;
     _items.clear();
     _lookup.clear();
     _branch.clear();
@@ -379,7 +382,7 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
       return;
     }
     setState(() {
-      _items.add(item);
+      _items.add(_pricedPiece(item));
       _suggestions = const [];
       _lookup.clear();
     });
@@ -464,7 +467,7 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
     setState(() {
       for (final item in matches) {
         if (_items.any((current) => current.identity == item.identity)) continue;
-        _items.add(item);
+        _items.add(_pricedPiece(item));
         added++;
       }
       _suggestions = const [];
@@ -516,6 +519,62 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
       total += double.tryParse(item.gross) ?? 0;
     }
     return total;
+  }
+
+  StockItem _pricedPiece(StockItem item) {
+    final priced = priceQuotationEdit(item);
+    final extras = Map<String, String>.from(priced.extras);
+    final line = priceLine(priced, applyGst: _gstOn, gstFraction: 0.03);
+    final amount = line.mrp ? line.total : line.item;
+    extras['metalamt'] = line.metal.toStringAsFixed(2);
+    extras['metalamount'] = extras['metalamt']!;
+    extras['makingamt'] = line.making.toStringAsFixed(2);
+    extras['itemamt'] = amount.toStringAsFixed(2);
+    extras['totalitemamount'] = extras['itemamt']!;
+    extras['taxamt'] = line.gst.toStringAsFixed(2);
+    extras['gstamt'] = extras['taxamt']!;
+    extras['totalwithtax'] = (amount + line.gst).toStringAsFixed(2);
+    extras['totalitemamountwithtax'] = extras['totalwithtax']!;
+    return StockItem(
+      itemCode: priced.itemCode,
+      name: priced.name,
+      rfid: priced.rfid,
+      gross: priced.gross,
+      net: priced.net,
+      design: priced.design,
+      extras: extras,
+    );
+  }
+
+  double _quotationTax() {
+    if (!_gstOn) return 0;
+    var total = 0.0;
+    for (final item in _items) {
+      final line = priceLine(item, applyGst: true, gstFraction: 0.03);
+      if (!line.mrp) total += line.gst;
+    }
+    return total;
+  }
+
+  StockItem _stampTax(StockItem item) {
+    final extras = Map<String, String>.from(item.extras);
+    final line = priceLine(item, applyGst: _gstOn, gstFraction: 0.03);
+    final stored = double.tryParse((extras['itemamt'] ?? extras['totalitemamount'] ?? '').trim()) ?? 0;
+    final amount = stored > 0 ? stored : (line.mrp ? line.total : line.item);
+    final tax = _gstOn && !line.mrp ? amount * 0.03 : 0.0;
+    extras['taxamt'] = tax.toStringAsFixed(2);
+    extras['gstamt'] = extras['taxamt']!;
+    extras['totalwithtax'] = (amount + tax).toStringAsFixed(2);
+    extras['totalitemamountwithtax'] = extras['totalwithtax']!;
+    return StockItem(
+      itemCode: item.itemCode,
+      name: item.name,
+      rfid: item.rfid,
+      gross: item.gross,
+      net: item.net,
+      design: item.design,
+      extras: extras,
+    );
   }
 
   @override
@@ -1102,6 +1161,26 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
                   ),
                 ],
               ),
+              Row(
+                children: [
+                  Checkbox(
+                    value: _gstOn,
+                    activeColor: _gold,
+                    onChanged: (value) => setState(() {
+                      _gstOn = value ?? false;
+                      for (var i = 0; i < _items.length; i++) {
+                        _items[i] = _stampTax(_items[i]);
+                      }
+                    }),
+                  ),
+                  Text(tr('GST 3%'), style: _qText(size: 12, weight: FontWeight.w700)),
+                  const Spacer(),
+                  Text(
+                    '${tr('Tax Amt')} ${_quotationTax().toStringAsFixed(2)}',
+                    style: _qText(size: 12),
+                  ),
+                ],
+              ),
               const SizedBox(height: 8),
               Row(
                 children: [
@@ -1274,8 +1353,13 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
       'net': TextEditingController(text: item.net.isNotEmpty ? item.net : _pieceValue(item, const ['netwt', 'netweight'])),
       'wastage': TextEditingController(text: _pieceValue(item, const ['wastage', 'makingpercent', 'makingpercentage'])),
       'fine': TextEditingController(text: _pieceValue(item, const ['finepluswt', 'finewastagewt', 'fixedwt'])),
+      'rate': TextEditingController(text: _pieceValue(item, const ['rate', 'metalrate', 'goldrate', 'todaysrate'])),
+      'mrp': TextEditingController(text: _pieceValue(item, const ['mrp'])),
+      'metal': TextEditingController(text: _pieceValue(item, const ['metalamt', 'metalamount'])),
       'making': TextEditingController(text: _pieceValue(item, const ['makingamt', 'makingamount', 'makingcharg'])),
       'amount': TextEditingController(text: _pieceValue(item, const ['itemamt', 'itemamount', 'totalitemamount', 'amount'])),
+      'tax': TextEditingController(text: _pieceValue(item, const ['taxamt', 'gstamt', 'taxamount'])),
+      'withtax': TextEditingController(text: _pieceValue(item, const ['totalwithtax', 'totalitemamountwithtax'])),
     };
     var lockNet = false;
     var keepMaking = false;
@@ -1308,8 +1392,14 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
       extras['makingpercent'] = fields['wastage']!.text.trim();
       extras['wastage'] = fields['wastage']!.text.trim();
       extras['finepluswt'] = fields['fine']!.text.trim();
+      extras['rate'] = fields['rate']!.text.trim();
+      extras['metalrate'] = extras['rate']!;
+      extras['mrp'] = fields['mrp']!.text.trim();
+      extras['metalamt'] = fields['metal']!.text.trim();
       extras['makingamt'] = fields['making']!.text.trim();
       extras['itemamt'] = fields['amount']!.text.trim();
+      extras['taxamt'] = fields['tax']!.text.trim();
+      extras['totalwithtax'] = fields['withtax']!.text.trim();
       return StockItem(
         itemCode: item.itemCode,
         name: fields['product']!.text.trim().isEmpty ? item.name : fields['product']!.text.trim(),
@@ -1331,10 +1421,14 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
           ? (double.tryParse(fields['making']!.text.trim()) ?? line.making)
           : line.making;
       var amount = line.mrp ? line.total : line.stone + line.diamond + line.metal + making;
-      if (keepAmount) {
+      if (!line.mrp && keepAmount) {
         final typed = double.tryParse(fields['amount']!.text.trim());
         if (typed != null && typed > 0) amount = typed;
       }
+      final tax = _gstOn && !line.mrp ? amount * 0.03 : 0.0;
+      write('metal', line.metal.toStringAsFixed(2));
+      write('tax', tax.toStringAsFixed(2));
+      write('withtax', (amount + tax).toStringAsFixed(2));
       final net = double.tryParse(priced.net) ?? line.net;
       final wastage = double.tryParse(fields['wastage']!.text.trim()) ?? 0;
       final finePer = double.tryParse(_pieceValue(item, const ['fineper', 'finepercentage'])) ?? 0;
@@ -1353,7 +1447,10 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
 
     if (fields['making']!.text.trim().isEmpty ||
         fields['amount']!.text.trim().isEmpty ||
-        fields['fine']!.text.trim().isEmpty) {
+        fields['fine']!.text.trim().isEmpty ||
+        fields['metal']!.text.trim().isEmpty ||
+        fields['tax']!.text.trim().isEmpty ||
+        fields['withtax']!.text.trim().isEmpty) {
       recalc();
     }
     final saved = await showModalBottomSheet<bool>(
@@ -1388,17 +1485,23 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
                           ('total', tr('Total Wt'), true),
                           ('gross', tr(AppStrings.grossShort), true),
                           ('stone', tr('Stone Wt'), true),
-                          ('diamond', tr('Diamond Wt'), true),
+                          ('diamond', tr('Diamond Wt (ct)'), true),
                           ('net', tr(AppStrings.netWeight), true),
                           ('wastage', tr('Wastage %'), true),
                           ('fine', tr('Fine + Wastage'), true),
+                          ('rate', tr('Rate'), true),
+                          ('mrp', tr('MRP'), true),
+                          ('metal', tr('Metal Amt'), true),
                           ('making', tr('Making Amt'), true),
                           ('amount', tr('Total Item Amt'), true),
+                          ('tax', tr('Tax Amt'), true),
+                          ('withtax', tr('Total with Tax'), true),
                         ])
                           Padding(
                             padding: const EdgeInsets.only(bottom: 8),
                             child: TextField(
                               controller: fields[entry.$1],
+                              readOnly: entry.$1 == 'tax' || entry.$1 == 'withtax',
                               style: _qText(size: 14),
                               keyboardType: entry.$3
                                   ? const TextInputType.numberWithOptions(decimal: true)
@@ -1435,7 +1538,10 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
                                     entry.$1 == 'net' ||
                                     entry.$1 == 'wastage' ||
                                     entry.$1 == 'purity' ||
-                                    entry.$1 == 'making') {
+                                    entry.$1 == 'making' ||
+                                    entry.$1 == 'rate' ||
+                                    entry.$1 == 'mrp' ||
+                                    entry.$1 == 'metal') {
                                   recalc();
                                 }
                               },
@@ -1474,9 +1580,18 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
         purityRate: purityChanged ? (purityRates[purity] ?? 0) : 0,
       );
       final extras = Map<String, String>.from(priced.extras);
+      extras['rate'] = fields['rate']!.text.trim();
+      extras['metalrate'] = extras['rate']!;
+      extras['mrp'] = fields['mrp']!.text.trim();
+      extras['metalamt'] = fields['metal']!.text.trim();
+      extras['metalamount'] = extras['metalamt']!;
       extras['makingamt'] = fields['making']!.text.trim();
       extras['itemamt'] = fields['amount']!.text.trim();
       extras['totalitemamount'] = extras['itemamt']!;
+      extras['taxamt'] = fields['tax']!.text.trim();
+      extras['gstamt'] = extras['taxamt']!;
+      extras['totalwithtax'] = fields['withtax']!.text.trim();
+      extras['totalitemamountwithtax'] = extras['totalwithtax']!;
       extras['finepluswt'] = fields['fine']!.text.trim();
       extras['totalwt'] = fields['total']!.text.trim();
       extras['categoryname'] = fields['category']!.text.trim();
@@ -1703,12 +1818,13 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
     if (customer == null || _items.isEmpty || _saving) return;
     final editing = _quotationId > 0;
     setState(() => _saving = true);
+    final taxed = [for (final item in _items) _stampTax(item)];
     final result = await Injection.quotations.saveQuotation(
       clientCode: _clientCode,
       customer: customer,
-      items: List<StockItem>.from(_items),
-      gstApplied: false,
-      gstRate: 0,
+      items: taxed,
+      gstApplied: _gstOn,
+      gstRate: _gstOn ? 0.03 : 0,
       id: _quotationId,
       number: _quotationNo,
       source: _source,

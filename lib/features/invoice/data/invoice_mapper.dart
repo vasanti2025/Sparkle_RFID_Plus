@@ -210,7 +210,7 @@ InvoiceSku skuFromQuotationItem(Map<String, dynamic> row) {
 }
 
 List<Map<String, dynamic>> quotationItemRows(Map<String, dynamic> source) {
-  for (final key in const ['QuotationItem', 'QuotationItems', 'Items']) {
+  for (final key in const ['QuotationItem', 'QuotationItems', 'quotationItem', 'quotationItems', 'Items', 'items']) {
     final value = source[key];
     if (value is List) {
       return [for (final row in value) if (row is Map) Map<String, dynamic>.from(row)];

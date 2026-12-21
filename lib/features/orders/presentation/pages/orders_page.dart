@@ -1323,8 +1323,13 @@ class _OrdersPageState extends State<OrdersPage> {
     final stoneWt = TextEditingController(text: extraText(const ['stonewt', 'stoneweight', 'totalstoneweight']));
     final diamondWt = TextEditingController(text: extraText(const ['diamondwt', 'diamondweight', 'totaldiamondweight']));
     final wastage = TextEditingController(text: extraText(const ['wastage', 'makingpercent', 'makingpercentage'], _draft?.details.wastage ?? ''));
+    final rate = TextEditingController(text: extraText(const ['rate', 'ratepergram', 'metalrate', 'goldrate', 'todaysrate']));
+    final mrp = TextEditingController(text: extraText(const ['mrp']));
+    final metalAmt = TextEditingController(text: extraText(const ['metalamt', 'metalamount']));
     final making = TextEditingController(text: extraText(const ['makingamt', 'makingamount', 'totalmakingamount']));
     final amount = TextEditingController(text: extraText(const ['itemamt', 'itemamount', 'totalitemamount', 'amount']));
+    final tax = TextEditingController(text: extraText(const ['taxamt', 'gstamt', 'taxamount']));
+    final withTax = TextEditingController(text: extraText(const ['totalwithtax', 'totalitemamountwithtax']));
     final weights = {
       'total': TextEditingController(text: stored(const ['totalwt', 'totalweight'], piece.totalMg)),
       'packing': TextEditingController(text: stored(const ['packingwt', 'packingweight'], piece.packingMg)),
@@ -1341,6 +1346,7 @@ class _OrdersPageState extends State<OrdersPage> {
     var lockNet = false;
     var keepMaking = false;
     var keepAmount = false;
+    var keepMetal = false;
     var keepFw = false;
     var purityChanged = false;
     var purityRates = <String, double>{};
@@ -1393,13 +1399,19 @@ class _OrdersPageState extends State<OrdersPage> {
       extras['makingpercent'] = wastage.text.trim();
       extras['purity'] = purity.text.trim();
       extras['finepluswt'] = fine.toStringAsFixed(3);
+      extras['rate'] = rate.text.trim();
+      extras['ratepergram'] = extras['rate']!;
+      extras['mrp'] = mrp.text.trim();
       if (purityChanged) {
-        final rate = purityRates[purity.text.trim().toLowerCase()] ?? 0;
-        if (rate > 0) {
-          final rateText = rate.toStringAsFixed(2);
+        final purityRate = purityRates[purity.text.trim().toLowerCase()] ?? 0;
+        if (purityRate > 0) {
+          final rateText = purityRate.toStringAsFixed(2);
           extras['rate'] = rateText;
           extras['ratepergram'] = rateText;
           extras['todaysrate'] = rateText;
+          writing = true;
+          rate.text = rateText;
+          writing = false;
         }
       }
       final priced = priceOrderEdit(
@@ -1419,29 +1431,40 @@ class _OrdersPageState extends State<OrdersPage> {
               orderExtraNumber(priced.extras, const ['makingfixedamt', 'fixmaking']) +
               (net * wastagePercent / 100) +
               orderExtraNumber(priced.extras, const ['makingfixedwastage', 'fixwastage']);
-      final rate = orderExtraNumber(priced.extras, const ['rate', 'ratepergram', 'metalrate', 'goldrate', 'todaysrate']);
-      final metal = lockNet && rate > 0
-          ? net * rate
-          : orderExtraNumber(priced.extras, const ['metalamt', 'metalamount']);
+      final typedRate = double.tryParse(rate.text.trim()) ?? 0;
+      final metal = keepMetal
+          ? (double.tryParse(metalAmt.text.trim()) ?? 0)
+          : (typedRate > 0 ? net * typedRate : orderExtraNumber(priced.extras, const ['metalamt', 'metalamount']));
       final stoneAmt = orderExtraNumber(priced.extras, const ['stoneamt', 'stoneamount']);
       final diamondAmt = orderExtraNumber(priced.extras, const ['diamondamt', 'diamondamount']);
       final hallmark = orderExtraNumber(priced.extras, const ['hallmarkamt', 'hallmarkamount']);
-      final mrp = orderExtraNumber(priced.extras, const ['mrp']);
-      var itemAmount = mrp > 0 ? mrp : metal + stoneAmt + diamondAmt + hallmark + makingValue;
-      if (keepAmount) {
+      final mrpValue = double.tryParse(mrp.text.trim()) ?? 0;
+      var itemAmount = mrpValue > 0 ? mrpValue : metal + stoneAmt + diamondAmt + hallmark + makingValue;
+      if (mrpValue <= 0 && keepAmount) {
         final typed = double.tryParse(amount.text.trim());
         if (typed != null && typed > 0) itemAmount = typed;
       }
+      final gstOn = _draft?.gst ?? false;
+      final taxValue = gstOn && mrpValue <= 0 ? itemAmount * 0.03 : 0.0;
       if (!keepMaking) {
         writing = true;
         making.text = makingValue.toStringAsFixed(2);
         writing = false;
       }
-      if (!keepAmount) {
+      if (!keepMetal) {
+        writing = true;
+        metalAmt.text = metal.toStringAsFixed(2);
+        writing = false;
+      }
+      if (!keepAmount || mrpValue > 0) {
         writing = true;
         amount.text = itemAmount.toStringAsFixed(2);
         writing = false;
       }
+      writing = true;
+      tax.text = taxValue.toStringAsFixed(2);
+      withTax.text = (itemAmount + taxValue).toStringAsFixed(2);
+      writing = false;
     }
 
     void queueRecalc({required bool keepGross}) {
@@ -1455,7 +1478,11 @@ class _OrdersPageState extends State<OrdersPage> {
       });
     }
 
-    if (making.text.trim().isEmpty || amount.text.trim().isEmpty) {
+    if (making.text.trim().isEmpty ||
+        amount.text.trim().isEmpty ||
+        metalAmt.text.trim().isEmpty ||
+        tax.text.trim().isEmpty ||
+        withTax.text.trim().isEmpty) {
       recalc(keepGross: true);
     }
 
@@ -1535,7 +1562,7 @@ class _OrdersPageState extends State<OrdersPage> {
               const SizedBox(height: 8),
               TextField(
                 controller: diamondWt,
-                decoration: _input(tr('Diamond wt')),
+                decoration: _input(tr('Diamond Wt (ct)')),
                 keyboardType: TextInputType.number,
                 onChanged: (_) {
                   lockNet = false;
@@ -1573,6 +1600,38 @@ class _OrdersPageState extends State<OrdersPage> {
               ),
               const SizedBox(height: 8),
               TextField(
+                controller: rate,
+                decoration: _input(tr('Rate')),
+                keyboardType: TextInputType.number,
+                onChanged: (_) {
+                  keepMetal = false;
+                  keepAmount = false;
+                  queueRecalc(keepGross: true);
+                },
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: mrp,
+                decoration: _input(tr('MRP')),
+                keyboardType: TextInputType.number,
+                onChanged: (_) {
+                  keepAmount = false;
+                  queueRecalc(keepGross: true);
+                },
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: metalAmt,
+                decoration: _input(tr('Metal Amt')),
+                keyboardType: TextInputType.number,
+                onChanged: (_) {
+                  keepMetal = true;
+                  keepAmount = false;
+                  queueRecalc(keepGross: true);
+                },
+              ),
+              const SizedBox(height: 8),
+              TextField(
                 controller: making,
                 decoration: _input(tr('Making Amt')),
                 keyboardType: TextInputType.number,
@@ -1587,7 +1646,22 @@ class _OrdersPageState extends State<OrdersPage> {
                 controller: amount,
                 decoration: _input(tr('Total Item Amt')),
                 keyboardType: TextInputType.number,
-                onChanged: (_) => keepAmount = true,
+                onChanged: (_) {
+                  keepAmount = true;
+                  queueRecalc(keepGross: true);
+                },
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: tax,
+                readOnly: true,
+                decoration: _input(tr('Tax Amt')),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: withTax,
+                readOnly: true,
+                decoration: _input(tr('Total with Tax')),
               ),
               if (error != null) Text(error!, style: _text(size: 12, color: AppColors.error)),
               const SizedBox(height: 12),
@@ -1633,24 +1707,27 @@ class _OrdersPageState extends State<OrdersPage> {
                 put('pieces', pcs.text.trim());
                 put('wastage', wastage.text.trim());
                 put('makingpercent', wastage.text.trim());
+                put('rate', rate.text.trim());
+                put('ratepergram', rate.text.trim());
+                extras['mrp'] = mrp.text.trim();
+                put('metalamt', metalAmt.text.trim());
+                put('metalamount', metalAmt.text.trim());
                 put('makingamt', making.text.trim());
                 put('makingamount', making.text.trim());
                 put('itemamt', amount.text.trim());
                 put('totalitemamount', amount.text.trim());
+                put('taxamt', tax.text.trim());
+                put('gstamt', tax.text.trim());
+                put('totalwithtax', withTax.text.trim());
+                put('totalitemamountwithtax', withTax.text.trim());
                 if (purityChanged) {
-                  final rate = purityRates[purity.text.trim().toLowerCase()] ?? 0;
-                  if (rate > 0) {
-                    final rateText = rate.toStringAsFixed(2);
+                  final purityRate = purityRates[purity.text.trim().toLowerCase()] ?? 0;
+                  if (purityRate > 0 && rate.text.trim().isEmpty) {
+                    final rateText = purityRate.toStringAsFixed(2);
                     extras['rate'] = rateText;
                     extras['ratepergram'] = rateText;
                     extras['todaysrate'] = rateText;
                   }
-                }
-                final savedRate = double.tryParse((extras['rate'] ?? extras['ratepergram'] ?? extras['todaysrate'] ?? '').trim()) ?? 0;
-                final netValue = double.tryParse(weights['net']!.text.trim()) ?? 0;
-                if (savedRate > 0) {
-                  extras['metalamt'] = (netValue * savedRate).toStringAsFixed(2);
-                  extras['metalamount'] = extras['metalamt']!;
                 }
                 final nextName = product.text.trim().isEmpty ? piece.name : product.text.trim();
                 final items = _draft?.items;
@@ -1694,8 +1771,13 @@ class _OrdersPageState extends State<OrdersPage> {
         stoneWt.dispose();
         diamondWt.dispose();
         wastage.dispose();
+        rate.dispose();
+        mrp.dispose();
+        metalAmt.dispose();
         making.dispose();
         amount.dispose();
+        tax.dispose();
+        withTax.dispose();
         grossFocus.dispose();
         for (final controller in weights.values) {
           controller.dispose();

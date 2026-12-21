@@ -293,6 +293,7 @@ class _AddCustomerPageState extends State<AddCustomerPage> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
           children: [
+            _branchBox(),
             _field(
               controller: _name,
               hint: tr('Customer Name'),
@@ -359,7 +360,6 @@ class _AddCustomerPageState extends State<AddCustomerPage> {
               validator: _validateCity,
               textCapitalization: TextCapitalization.words,
             ),
-            _branchBox(),
             if (_locationError != null)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),

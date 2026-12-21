@@ -118,10 +118,16 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
       'fineplus' => token.contains('fineplus') || token.contains('finewastage') || token.contains('fixedwt'),
       'makingamt' => (token.contains('making') && (token.contains('amt') || token.contains('amount') || token.contains('charg'))) ||
           token.contains('totalmaking'),
-      'itemamt' => token.contains('itemamt') ||
-          token.contains('itemamount') ||
-          token.contains('totalitemamount') ||
-          token == 'amount',
+      'itemamt' => !token.contains('tax') &&
+          (token.contains('itemamt') ||
+              token.contains('itemamount') ||
+              token.contains('totalitemamount') ||
+              token == 'amount'),
+      'rate' => token == 'rate' || token.contains('ratepergram') || token.contains('metalrate') || token.contains('goldrate'),
+      'mrp' => token.contains('mrp'),
+      'metalamt' => token.contains('metalamt') || token.contains('metalamount'),
+      'taxamt' => token.contains('taxamt') || token.contains('gstamt') || token.contains('taxamount') || token.contains('gstamount'),
+      'totalwithtax' => token.contains('withtax') || token.contains('totalwithgst') || token.contains('amountwithtax'),
       _ => false,
     };
   }
@@ -143,8 +149,13 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
       QuotationField(key: 'netwt', label: 'Net Wt', placeholder: '', place: 'middle', priority: 0, type: 'number'),
       QuotationField(key: 'makingpercent', label: 'Wastage %', placeholder: '', place: 'middle', priority: 0, type: 'number'),
       QuotationField(key: 'finepluswt', label: 'Fine + Wastage', placeholder: '', place: 'middle', priority: 0, type: 'number'),
+      QuotationField(key: 'rate', label: 'Rate', placeholder: '', place: 'middle', priority: 0, type: 'number'),
+      QuotationField(key: 'mrp', label: 'MRP', placeholder: '', place: 'middle', priority: 0, type: 'number'),
+      QuotationField(key: 'metalamt', label: 'Metal Amt', placeholder: '', place: 'middle', priority: 0, type: 'number'),
       QuotationField(key: 'makingamt', label: 'Making Amt', placeholder: '', place: 'middle', priority: 0, type: 'number'),
       QuotationField(key: 'itemamt', label: 'Total Item Amt', placeholder: '', place: 'middle', priority: 0, type: 'number'),
+      QuotationField(key: 'taxamt', label: 'Tax Amt', placeholder: '', place: 'middle', priority: 0, type: 'number'),
+      QuotationField(key: 'totalwithtax', label: 'Total with Tax', placeholder: '', place: 'middle', priority: 0, type: 'number'),
     ];
     final next = [...fields];
     for (final field in added) {
@@ -164,8 +175,18 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
           ? 'wastage'
           : field.key == 'finepluswt'
           ? 'fineplus'
+          : field.key == 'rate'
+          ? 'rate'
+          : field.key == 'mrp'
+          ? 'mrp'
+          : field.key == 'metalamt'
+          ? 'metalamt'
           : field.key == 'makingamt'
           ? 'makingamt'
+          : field.key == 'taxamt'
+          ? 'taxamt'
+          : field.key == 'totalwithtax'
+          ? 'totalwithtax'
           : 'itemamt';
       if (next.any((current) => _isQuotationKind(current, kind))) continue;
       next.add(field);
@@ -568,12 +589,15 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
 
   void _useItem(StockItem raw) {
     _commitFormItem();
-    final item = widget.orderMode
+    final priced = widget.orderMode
         ? priceOrderSelection(raw, purityRate: _purityRate(raw))
         : priceQuotationEdit(
             raw,
             purityRate: _stockRate(raw) > 0 ? 0 : _purityRate(raw),
           );
+    final item = widget.orderMode
+        ? _applyOrderTotals(priced, keepMaking: false, keepAmount: false)
+        : _applyQuotationTotals(priced, keepMaking: false, keepAmount: false);
     final existing = _items.indexWhere((current) => current.identity == item.identity);
     if (existing >= 0) {
       if (!widget.orderMode) _fillItemFields(_items[existing]);
@@ -707,6 +731,9 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
       'metalamt': ['metalamt', 'metalamount'],
       'makingamt': ['makingamt', 'makingamount'],
       'itemamt': ['itemamt', 'itemamount', 'amount'],
+      'taxamt': ['taxamt', 'gstamt', 'taxamount', 'gstamount'],
+      'totalwithtax': ['totalwithtax', 'totalitemamountwithtax', 'amountwithtax'],
+      'mrp': ['mrp'],
     };
     if (widget.orderMode) {
       aliases['purity'] = ['purity', 'purityname'];
@@ -789,7 +816,33 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
     return 0;
   }
 
-  List<StockItem> get _formItems => [for (final item in _items) _withGrid(item)];
+  List<StockItem> get _formItems => [for (final item in _items) _stampTax(_withGrid(item))];
+
+  StockItem _stampTax(StockItem item) {
+    final extras = Map<String, String>.from(item.extras);
+    final mrp = _readOrder(item, 'mrp');
+    final stored = _readOrder(item, 'itemamt');
+    final line = widget.orderMode
+        ? orderStoredLine(item, applyGst: _gstOn, gstFraction: _gstRate)
+        : priceLine(item, applyGst: _gstOn, gstFraction: _gstRate);
+    final amount = mrp > 0 ? mrp : (stored > 0 ? stored : line.item);
+    final tax = _gstOn && mrp <= 0 ? amount * _gstRate : 0.0;
+    extras['itemamt'] = amount.toStringAsFixed(2);
+    extras['totalitemamount'] = extras['itemamt']!;
+    extras['taxamt'] = tax.toStringAsFixed(2);
+    extras['gstamt'] = extras['taxamt']!;
+    extras['totalwithtax'] = (amount + tax).toStringAsFixed(2);
+    extras['totalitemamountwithtax'] = extras['totalwithtax']!;
+    return StockItem(
+      itemCode: item.itemCode,
+      name: item.name,
+      rfid: item.rfid,
+      gross: item.gross,
+      net: item.net,
+      design: item.design,
+      extras: extras,
+    );
+  }
 
   double get _itemAmount {
     if (widget.orderMode) {
@@ -943,6 +996,12 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
       'hsncode': 'hsncode',
       'diamondpcs': 'diamondpcs',
       'mrp': 'mrp',
+      'taxamt': 'taxamt',
+      'taxamount': 'taxamt',
+      'gstamt': 'taxamt',
+      'gstamount': 'taxamt',
+      'totalwithtax': 'totalwithtax',
+      'totalitemamountwithtax': 'totalwithtax',
     };
     return keys[token];
   }
@@ -976,6 +1035,12 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
       'makingfixed': 'makingfixedamt',
       'totalmakingamount': 'makingamt',
       'totalitemamount': 'itemamt',
+      'taxamt': 'taxamt',
+      'taxamount': 'taxamt',
+      'gstamt': 'taxamt',
+      'totalwithtax': 'totalwithtax',
+      'mrp': 'mrp',
+      'rate': 'rate',
       'category': 'categoryname',
       'product': 'productname',
       'diamondpieces': 'diamondpcs',
@@ -1041,7 +1106,7 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
       keepAmount: editedKey == 'itemamt',
     );
     _items[index] = priced;
-    const derived = {'netwt', 'metalamt', 'makingamt', 'itemamt', 'rate', 'finepluswt', 'totalwt', 'grosswt'};
+    const derived = {'netwt', 'metalamt', 'makingamt', 'itemamt', 'rate', 'finepluswt', 'totalwt', 'grosswt', 'taxamt', 'totalwithtax'};
     for (final field in _gridFields) {
       if (edited != null && field.key == edited.key) continue;
       final token = _inputKey(field.labelToken) ?? _inputKey(field.keyToken) ?? field.keyToken;
@@ -1089,7 +1154,7 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
       keepAmount: editedToken == 'itemamt',
     );
     _items[index] = priced;
-    const derived = {'netwt', 'itemamt', 'metalamt', 'finepluswt', 'grosswt', 'makingamt', 'totalwt', 'rate'};
+    const derived = {'netwt', 'itemamt', 'metalamt', 'finepluswt', 'grosswt', 'makingamt', 'totalwt', 'rate', 'taxamt', 'totalwithtax'};
     for (final field in _gridFields) {
       if (edited != null && field.key == edited.key) continue;
       final token = _orderInputKey(field.labelToken) ?? _orderInputKey(field.keyToken) ?? field.keyToken;
@@ -1122,16 +1187,23 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
     var making = keepMaking ? _numText(_fieldText('makingamt')) : line.making;
     if (keepMaking && making <= 0) making = line.making;
     var amount = line.mrp ? line.total : line.stone + line.diamond + line.metal + making;
-    if (keepAmount) {
+    if (!line.mrp && keepAmount) {
       final typed = _numText(_fieldText('itemamt'));
       if (typed > 0) amount = typed;
     }
+    final tax = _gstOn && !line.mrp ? amount * _gstRate : 0.0;
+    extras['metalamt'] = line.metal.toStringAsFixed(2);
+    extras['metalamount'] = extras['metalamt']!;
     extras['makingamt'] = making.toStringAsFixed(2);
     extras['makingamount'] = extras['makingamt']!;
     extras['makingcharg'] = extras['makingamt']!;
     extras['itemamt'] = amount.toStringAsFixed(2);
     extras['itemamount'] = extras['itemamt']!;
     extras['totalitemamount'] = extras['itemamt']!;
+    extras['taxamt'] = tax.toStringAsFixed(2);
+    extras['gstamt'] = extras['taxamt']!;
+    extras['totalwithtax'] = (amount + tax).toStringAsFixed(2);
+    extras['totalitemamountwithtax'] = extras['totalwithtax']!;
     extras['finepluswt'] = _finePlusWeight(item).toStringAsFixed(3);
     if ((extras['totalwt'] ?? '').trim().isEmpty && item.gross.trim().isNotEmpty) {
       extras['totalwt'] = item.gross;
@@ -1166,10 +1238,13 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
     final hallmark = _readOrder(item, 'hallmarkamt');
     final mrp = _readOrder(item, 'mrp');
     var amount = mrp > 0 ? mrp : metal + stone + diamond + hallmark + making;
-    if (keepAmount) {
+    if (mrp <= 0 && keepAmount) {
       final typed = _numText(_fieldText('itemamt'));
       if (typed > 0) amount = typed;
     }
+    final tax = _gstOn && mrp <= 0 ? amount * _gstRate : 0.0;
+    extras['metalamt'] = metal.toStringAsFixed(2);
+    extras['metalamount'] = extras['metalamt']!;
     extras['makingamt'] = making.toStringAsFixed(2);
     extras['makingamount'] = extras['makingamt']!;
     extras['totalmakingamount'] = extras['makingamt']!;
@@ -1177,6 +1252,10 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
     extras['itemamount'] = extras['itemamt']!;
     extras['totalitemamount'] = extras['itemamt']!;
     extras['amount'] = extras['itemamt']!;
+    extras['taxamt'] = tax.toStringAsFixed(2);
+    extras['gstamt'] = extras['taxamt']!;
+    extras['totalwithtax'] = (amount + tax).toStringAsFixed(2);
+    extras['totalitemamountwithtax'] = extras['totalwithtax']!;
     extras['finepluswt'] = _finePlusWeight(item).toStringAsFixed(3);
     if ((extras['totalwt'] ?? '').trim().isEmpty && item.gross.trim().isNotEmpty) {
       extras['totalwt'] = item.gross;
@@ -1422,11 +1501,6 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
         onChanged: _onTagChanged,
         onSubmitted: (_) => _scanLookup(),
         actions: [
-          IconButton(
-            onPressed: AppHaptics.press(_readTagIntoQuotation),
-            icon: const Icon(Icons.qr_code_scanner, color: AppColors.goldText),
-            tooltip: tr('Scan RFID tag'),
-          ),
           _roundAdd(_pickItem),
         ],
       ),
@@ -1549,7 +1623,7 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
               : null,
           decoration: _fieldDecoration(
             hint: field.placeholder,
-            suffix: field.suffix,
+            suffix: _isDiamondWeight(field) && field.suffix.trim().isEmpty ? 'ct' : field.suffix,
             suffixIcon: widget.orderMode && field.type.toLowerCase().contains('drop')
                 ? const Icon(Icons.arrow_drop_down)
                 : null,
@@ -1710,8 +1784,26 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
     setState(() {});
   }
 
+  bool _isDiamondWeight(QuotationField field) {
+    final token = '${field.keyToken} ${field.labelToken}';
+    if (token.contains('pcs') || token.contains('piece') || token.contains('amt') || token.contains('amount') || token.contains('rate')) {
+      return false;
+    }
+    return (token.contains('diamond') || token.contains('diawt')) &&
+        (token.contains('wt') || token.contains('weight') || token.contains('diawt'));
+  }
+
   Widget _header(String label) {
-    final shown = AppLanguage.instance.code == 'en' ? _shortHeader(label) : tr(label);
+    var shown = AppLanguage.instance.code == 'en' ? _shortHeader(label) : tr(label);
+    final token = label.toLowerCase().replaceAll(RegExp('[^a-z0-9]'), '');
+    final diamondWeight = (token.contains('diamond') || token.contains('diawt')) &&
+        (token.contains('wt') || token.contains('weight')) &&
+        !token.contains('pcs') &&
+        !token.contains('amt') &&
+        !token.contains('rate');
+    if (diamondWeight && !shown.toLowerCase().contains('ct') && !shown.toLowerCase().contains('carat')) {
+      shown = '$shown (ct)';
+    }
     return Text(
       shown,
       maxLines: 1,
@@ -1878,7 +1970,11 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
   double get _discount => double.tryParse((_fields['discount']?.text ?? '').replaceAll(',', '').trim()) ?? 0;
 
   List<(String, String)> _orderPopupLines(StockItem item) {
+    final rfid = item.rfid.trim().isNotEmpty
+        ? item.rfid.trim()
+        : (item.extras['rfid'] ?? item.extras['rfidcode'] ?? '').trim();
     return [
+      ('RFID Code', rfid.isEmpty ? '—' : rfid),
       for (final field in _fieldsIn('summarytable'))
         (field.label, _summaryCell(field, item)),
     ];
@@ -1891,7 +1987,14 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
       if (item.name.isNotEmpty) return item.name;
     }
     final value = _valueFor(field, item);
-    if (value != null && value.isNotEmpty) return value;
+    if (value != null && value.isNotEmpty) {
+      if (_isDiamondWeight(field) &&
+          !value.toLowerCase().contains('ct') &&
+          !value.toLowerCase().contains('carat')) {
+        return '$value ct';
+      }
+      return value;
+    }
     if (field.keyToken == 'quantity') return '1';
     return '—';
   }
@@ -1973,7 +2076,10 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
               Checkbox(
                 value: _gstOn,
                 activeColor: AppColors.goldText,
-                onChanged: (value) => setState(() => _gstOn = value ?? false),
+                onChanged: (value) {
+                  setState(() => _gstOn = value ?? false);
+                  _refreshCalculatedFields();
+                },
               ),
               Text(_gstLabel, style: const TextStyle(fontWeight: FontWeight.w700)),
             ],

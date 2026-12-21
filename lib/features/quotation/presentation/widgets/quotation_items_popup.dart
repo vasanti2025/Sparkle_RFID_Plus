@@ -1,7 +1,12 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
+import '../../../../core/di/injection.dart';
 import '../../../../core/locale/oq_text.dart';
+import '../../../../core/session/app_session.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/widgets/item_thumb.dart';
 import '../../domain/entities/stock_item.dart';
 import '../../domain/quotation_math.dart';
 import '../../../../core/theme/app_haptics.dart';
@@ -14,8 +19,15 @@ Future<void> showQuotationItemsPopup(
   List<List<(String, String)>>? orderLines,
   ValueChanged<int>? onEdit,
   ValueChanged<int>? onDelete,
-}) {
-  if (items.isEmpty) return Future.value();
+}) async {
+  if (items.isEmpty) return;
+  final clientCode = AppSession.clientCode.trim();
+  if (clientCode.isNotEmpty) {
+    try {
+      await Injection.quotations.warmLabeledStock(clientCode, () {});
+    } catch (_) {}
+  }
+  if (!context.mounted) return;
   return showDialog<void>(
     context: context,
     barrierDismissible: true,
@@ -285,7 +297,7 @@ class _QuotationItemsPopupState extends State<_QuotationItemsPopup> {
               item: _items[index],
               gstApplied: widget.gstApplied,
               gstFraction: widget.gstFraction,
-              lines: _linesFor(index),
+              lines: _withCarat(_linesFor(index) ?? _withRfid(_items[index], _ItemView(_items[index], gstApplied: widget.gstApplied, gstFraction: widget.gstFraction).cardRows)),
               onTap: () => _open(index),
               actions: _canManage ? _manageButtons(index) : null,
             ),
@@ -312,12 +324,65 @@ class _QuotationItemsPopupState extends State<_QuotationItemsPopup> {
   List<(String, String)>? _linesFor(int index) {
     final lines = _orderLines;
     if (lines == null || index < 0 || index >= lines.length) return null;
-    return lines[index];
+    return _withRfid(_items[index], lines[index]);
+  }
+
+  List<(String, String)> _withRfid(StockItem item, List<(String, String)> rows) {
+    final rfid = _rfidOf(item);
+    final shown = rfid.isEmpty ? '—' : rfid;
+    final hasRfid = rows.any((row) {
+      final token = row.$1.toLowerCase().replaceAll(RegExp('[^a-z0-9]'), '');
+      return token.contains('rfid');
+    });
+    if (hasRfid) {
+      return [
+        for (final row in rows)
+          row.$1.toLowerCase().replaceAll(RegExp('[^a-z0-9]'), '').contains('rfid') &&
+                  (row.$2.trim().isEmpty || row.$2.trim() == '—')
+              ? (row.$1, shown)
+              : row,
+      ];
+    }
+    return [('RFID Code', shown), ...rows];
+  }
+
+  List<(String, String)> _withCarat(List<(String, String)> rows) {
+    return [
+      for (final row in rows)
+        _isDiamondWeightLabel(row.$1) ? (row.$1, _caratValue(row.$2)) : row,
+    ];
+  }
+
+  bool _isDiamondWeightLabel(String label) {
+    final token = label.toLowerCase().replaceAll(RegExp('[^a-z0-9]'), '');
+    if (token.contains('pcs') || token.contains('piece') || token.contains('amt') || token.contains('amount') || token.contains('rate')) {
+      return false;
+    }
+    return (token.contains('diamond') || token.contains('diawt')) &&
+        (token.contains('wt') || token.contains('weight') || token.contains('diawt'));
+  }
+
+  String _caratValue(String raw) {
+    final value = raw.trim();
+    if (value.isEmpty || value == '—') return value;
+    final lower = value.toLowerCase();
+    if (lower.contains('ct') || lower.contains('carat')) return value;
+    return '$value ct';
+  }
+
+  String _rfidOf(StockItem item) {
+    final direct = item.rfid.trim();
+    if (direct.isNotEmpty && direct.toLowerCase() != 'null') return direct;
+    for (final key in const ['rfid', 'rfidcode', 'tidnumber', 'tid']) {
+      final value = (item.extras[key] ?? '').trim();
+      if (value.isNotEmpty && value.toLowerCase() != 'null') return value;
+    }
+    return '';
   }
 
   Widget _detailPage(StockItem item) {
     final view = _ItemView(item, gstApplied: widget.gstApplied, gstFraction: widget.gstFraction);
-    final rows = _linesFor(_items.indexOf(item)) ?? view.details;
+    final rows = _withCarat(_withRfid(item, _linesFor(_items.indexOf(item)) ?? view.details));
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
       child: Column(
@@ -325,6 +390,12 @@ class _QuotationItemsPopupState extends State<_QuotationItemsPopup> {
           SizedBox(height: _canManage ? 156 : 180, child: _ItemImage(url: view.imageUrl, expand: true)),
           const SizedBox(height: 8),
           Text(_code(item), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.goldText)),
+          Text(
+            '${tr('RFID Code')}: ${view.rfid.isEmpty ? '—' : view.rfid}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.grey.shade700),
+          ),
           if (view.product.isNotEmpty)
             Text(view.product, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Colors.grey.shade800)),
           const SizedBox(height: 8),
@@ -452,6 +523,12 @@ class _ItemCard extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.goldText, height: 1.1),
                         ),
+                        Text(
+                          '${tr('RFID Code')}: ${view.rfid.isEmpty ? '—' : view.rfid}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: Colors.grey.shade700, height: 1.1),
+                        ),
                         if (view.product.isNotEmpty)
                           Text(
                             view.product,
@@ -507,7 +584,15 @@ class _ItemCard extends StatelessWidget {
       child: Row(
         children: [
           Expanded(child: Text(label, style: TextStyle(fontSize: 10, color: Colors.grey.shade600))),
-          Text(value, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+          Flexible(
+            child: Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.right,
+              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+            ),
+          ),
         ],
       ),
     );
@@ -522,7 +607,8 @@ class _ItemImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (url == null) {
+    final path = url?.trim() ?? '';
+    if (path.isEmpty) {
       return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -534,15 +620,26 @@ class _ItemImage extends StatelessWidget {
         ),
       );
     }
-    final image = Image.network(
-      url!,
-      fit: expand ? BoxFit.contain : BoxFit.cover,
-      width: double.infinity,
-      height: double.infinity,
-      errorBuilder: (_, _, _) => const Center(
-        child: Icon(Icons.image_outlined, size: 48, color: AppColors.muted),
-      ),
-    );
+    final fit = expand ? BoxFit.contain : BoxFit.cover;
+    final image = path.startsWith('http')
+        ? Image.network(
+            path,
+            fit: fit,
+            width: double.infinity,
+            height: double.infinity,
+            errorBuilder: (_, _, _) => const Center(
+              child: Icon(Icons.image_outlined, size: 48, color: AppColors.muted),
+            ),
+          )
+        : Image.file(
+            File(path.startsWith('file://') ? path.substring(7) : path),
+            fit: fit,
+            width: double.infinity,
+            height: double.infinity,
+            errorBuilder: (_, _, _) => const Center(
+              child: Icon(Icons.image_outlined, size: 48, color: AppColors.muted),
+            ),
+          );
     return expand ? SizedBox.expand(child: image) : image;
   }
 }
@@ -558,8 +655,14 @@ class _ItemView {
 
   String get code {
     final value = item.itemCode.trim();
-    if (value.isEmpty) return item.rfid.trim();
+    if (value.isEmpty) return rfid;
     return value.split('/').first.trim();
+  }
+
+  String get rfid {
+    final direct = item.rfid.trim();
+    if (direct.isNotEmpty && direct.toLowerCase() != 'null') return direct;
+    return _text(const ['rfid', 'rfidcode', 'tidnumber', 'tid']);
   }
 
   String get product {
@@ -569,13 +672,29 @@ class _ItemView {
   }
 
   String? get imageUrl {
-    for (final key in const ['images', 'image', 'imageurl', 'productimage', 'itemimage', 'photo', 'imagepath']) {
-      final raw = item.extras[key];
-      if (raw == null || raw.trim().isEmpty || raw.trim().toLowerCase() == 'null') continue;
-      final match = RegExp(r'https?://[^\s"<>\],]+').firstMatch(raw);
-      if (match != null) return match.group(0);
+    final raw = preferImage(
+      namedImage(item.extras),
+      Injection.quotations.labeledStockImage(AppSession.clientCode, [
+        item.itemCode,
+        item.rfid,
+        item.identity,
+        ...stockLookupCodes([item.extras]),
+      ]),
+    );
+    final path = picturePath(_plainPhoto(raw));
+    return path.isEmpty ? null : path;
+  }
+
+  String _plainPhoto(String raw) {
+    var text = raw.trim();
+    if (text.length > 2 && text.startsWith('[') && text.endsWith(']')) {
+      text = text.substring(1, text.length - 1).split(',').first.trim();
+      if (text.length > 1 &&
+          ((text.startsWith('"') && text.endsWith('"')) || (text.startsWith("'") && text.endsWith("'")))) {
+        text = text.substring(1, text.length - 1).trim();
+      }
     }
-    return null;
+    return text;
   }
 
   String get totalLabel {
@@ -586,14 +705,14 @@ class _ItemView {
 
   List<(String, String)> get details {
     final rows = <(String, String)>[
-      ('RFID Code', item.rfid.trim()),
+      ('RFID Code', rfid),
       ('Category', _text(const ['categoryname', 'category'])),
       ('Design', item.design.trim().isNotEmpty ? item.design.trim() : _text(const ['designname', 'design'])),
       ('Purity', _text(const ['purity'])),
       ('Gr. Wt', _weight(_text(const ['grosswt', 'grossweight']), item.gross, 'g')),
       ('Net Wt', '${line.weight(line.net)} g'),
       ('Stone Wt', _weight(_text(const ['stonewt', 'stoneweight']), '', 'cts')),
-      ('Diamond Wt', _weight(_text(const ['diamondwt', 'diamondweight']), '', 'cts')),
+      ('Diamond Wt', _weight(_text(const ['diamondwt', 'diamondweight', 'totaldiamondweight']), '', 'ct')),
       ('Metal Amt', _money(line.metal)),
       ('Stone Amt', _money(line.stone)),
       ('Diamond Amt', _money(line.diamond)),
@@ -601,13 +720,23 @@ class _ItemView {
       ('Making Amt', _money(line.making)),
       ('Hallmark Amt', _money(_num(const ['hallmarkamt', 'hallmarkamount']))),
       ('GST Amt', _money(line.gst)),
+      ('Tax Amt', _money(line.gst)),
+      ('Total with Tax', _money(line.mrp ? line.total : line.total)),
     ];
-    return [for (final row in rows) if (row.$2.isNotEmpty && row.$2 != '₹ 0.00') row];
+    return [
+      for (final row in rows)
+        if (row.$1 == 'RFID Code' || (row.$2.isNotEmpty && row.$2 != '₹ 0.00'))
+          (row.$1, row.$1 == 'RFID Code' && row.$2.isEmpty ? '—' : row.$2),
+    ];
   }
 
   List<(String, String)> get cardRows {
-    final wanted = {'Design', 'Purity', 'Gr. Wt', 'Net Wt', 'Metal Amt', 'Making Amt', 'GST Amt'};
-    return [for (final row in details) if (wanted.contains(row.$1)) row];
+    final wanted = {'RFID Code', 'Design', 'Purity', 'Gr. Wt', 'Net Wt', 'Metal Amt', 'Making Amt', 'GST Amt', 'Tax Amt', 'Total with Tax'};
+    return [
+      for (final row in details)
+        if (wanted.contains(row.$1) && (row.$1 == 'RFID Code' || (row.$2.isNotEmpty && row.$2 != '₹ 0.00')))
+          (row.$1, row.$1 == 'RFID Code' && row.$2.isEmpty ? '—' : row.$2),
+    ];
   }
 
   String _text(List<String> keys) {

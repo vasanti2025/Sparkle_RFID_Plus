@@ -105,7 +105,7 @@ const _pdfHeaders = [
   'Gr Wt',
   'St Wt',
   'Net Wt',
-  'Dia Wt',
+  'Dia ct',
   'Dia Pcs',
   'Dia Amt',
   'Rate',
@@ -186,7 +186,7 @@ List<String> _pdfRow(StockItem item, LinePrice line, int number) {
     pick(const ['grosswt', 'grossweight'], item.gross.isEmpty ? '-' : item.gross),
     pick(const ['stonewt', 'stoneweight'], '0'),
     line.weight(line.net),
-    pick(const ['diamondwt', 'diamondweight'], '0'),
+    _diamondCarat(pick(const ['diamondwt', 'diamondweight'], '0')),
     pick(const ['diamondpcs'], '0'),
     line.money(line.diamond),
     pick(const ['rate', 'metalrate', 'goldrate'], '0'),
@@ -199,15 +199,23 @@ List<String> _pdfRow(StockItem item, LinePrice line, int number) {
   ];
 }
 
+String _diamondCarat(String raw) {
+  final value = raw.trim();
+  if (value.isEmpty || value == '-') return value;
+  final lower = value.toLowerCase();
+  if (lower.contains('ct') || lower.contains('carat')) return value;
+  return '$value ct';
+}
+
 Future<void> printQuotationOnPos(PrintCopy copy) async {
   try {
-    Future<void> line(String text, {bool bold = false, bool center = false}) {
+    Future<void> line(String text, {bool bold = false, bool center = false, int fontSize = 24}) {
       return SunmiPrinter.printText(
         text,
         style: SunmiTextStyle(
           bold: bold,
           align: center ? SunmiPrintAlign.CENTER : SunmiPrintAlign.LEFT,
-          fontSize: bold ? 28 : 22,
+          fontSize: fontSize,
         ),
       );
     }
@@ -216,39 +224,150 @@ Future<void> printQuotationOnPos(PrintCopy copy) async {
       copy.companyName.isEmpty ? copy.documentName.toUpperCase() : copy.companyName,
       bold: true,
       center: true,
+      fontSize: 28,
     );
     if (copy.companyAddress.isNotEmpty) await line(copy.companyAddress, center: true);
-    if (copy.gstNumber.isNotEmpty) await line('GSTN: ${copy.gstNumber}', center: true);
-    await line('--------------------------------');
+    if (copy.gstNumber.isNotEmpty) await line('GSTN No : ${copy.gstNumber}', center: true);
+    await line(' ');
+    await line(_posDate(copy.detail));
     await line('Customer: ${copy.detail.customer.name}');
-    await line('${copy.documentName}: ${copy.detail.number}');
+    final number = copy.detail.number.trim();
+    await line(number.isEmpty ? '${copy.documentName}:' : '${copy.documentName}: #$number');
+    final customerGst = _customerGst(copy.detail);
+    if (customerGst.isNotEmpty) await line('GST: $customerGst');
     if (copy.detail.customer.mobile.isNotEmpty) await line('Phone: ${copy.detail.customer.mobile}');
     await line('--------------------------------');
+    await line('ITEM DETAILS', bold: true);
+    await line('--------------------------------');
+    if (copy.detail.items.isEmpty) {
+      await line('No items');
+    }
     for (var index = 0; index < copy.detail.items.length; index++) {
       final item = copy.detail.items[index];
       final priced = copy.lines[index];
-      final title = item.design.isNotEmpty
-          ? item.design
-          : (item.name.isNotEmpty ? item.name : item.itemCode);
-      await line('${index + 1}. $title', bold: true);
-      await line('Gr ${item.gross}  Net ${priced.weight(priced.net)}  Stone ${priced.money(priced.stone)}');
-      await line('Metal ${priced.money(priced.metal)}  Making ${priced.money(priced.making)}');
-      await line('Taxable ${priced.money(priced.item)}  GST ${priced.money(priced.gst)}');
-      await line('Total ${priced.money(priced.total)}', bold: true);
+      await _printPosItem(line, item, priced, index + 1);
+      if (index < copy.detail.items.length - 1) await line('--------------------------------');
     }
     await line('--------------------------------');
-    if (copy.mrpTotal > 0) await line('MRP total ${copy.mrpTotal.toStringAsFixed(2)}');
-    await line('Taxable ${copy.taxable.toStringAsFixed(2)}');
-    if (copy.detail.gstApplied) {
-      await line('CGST ${(copy.gst / 2).toStringAsFixed(2)}');
-      await line('SGST ${(copy.gst / 2).toStringAsFixed(2)}');
+    if (copy.mrpTotal > 0) {
+      await line(_posPair('MRP Items (Incl. GST)', copy.mrpTotal.toStringAsFixed(2)));
     }
-    await line('NET ${copy.net.toStringAsFixed(2)}', bold: true);
+    if (copy.taxable > 0) {
+      await line(_posPair('Taxable Amount', copy.taxable.toStringAsFixed(2)));
+    }
+    if (copy.detail.gstApplied && copy.taxable > 0) {
+      final gstPercent = copy.gstFraction * 100;
+      if ((gstPercent - 3).abs() > 0.05) {
+        await line(_posPair('Total GST (${gstPercent.toStringAsFixed(1)}%)', copy.gst.toStringAsFixed(2)));
+      }
+      await line(_posPair('CGST ${(gstPercent / 2).toStringAsFixed(2)}%', (copy.gst / 2).toStringAsFixed(2)));
+      await line(_posPair('SGST ${(gstPercent / 2).toStringAsFixed(2)}%', (copy.gst / 2).toStringAsFixed(2)));
+    }
+    await line('================================');
+    await line(_posPair('Total Net Amount', 'Rs. ${copy.net.toStringAsFixed(2)}/-'), bold: true);
+    await line('================================');
     await SunmiPrinter.lineWrap(3);
     await SunmiPrinter.cutPaper();
   } catch (_) {
     throw Exception('POS printer is not available on this device');
   }
+}
+
+Future<void> _printPosItem(
+  Future<void> Function(String text, {bool bold, bool center, int fontSize}) line,
+  StockItem item,
+  LinePrice priced,
+  int number,
+) async {
+  String pick(List<String> keys, [String fallback = '']) {
+    for (final key in keys) {
+      final value = item.extras[key];
+      if (value != null && value.trim().isNotEmpty && value.trim().toLowerCase() != 'null') {
+        return value.trim();
+      }
+    }
+    return fallback;
+  }
+
+  final design = item.design.trim().isNotEmpty
+      ? item.design.trim()
+      : pick(const ['designname', 'productname', 'name'], item.name.trim());
+  final title = design.isNotEmpty ? design : (item.itemCode.isNotEmpty ? item.itemCode : 'Item $number');
+  final pieces = pick(const ['pieces', 'pcs', 'quantity'], '1');
+  final hsn = pick(const ['hsncode', 'hsn']);
+  final gross = pick(const ['grosswt', 'grossweight'], item.gross.trim().isEmpty ? '0.000' : item.gross.trim());
+  final stoneWt = pick(const ['stonewt', 'stoneweight', 'totalstoneweight'], '0.000');
+  final net = priced.weight(priced.net);
+  final diamondWt = pick(const ['diamondwt', 'diamondweight', 'totaldiamondweight'], '0.000');
+  final purity = pick(const ['purity', 'purityname']);
+  final rate = pick(const ['rate', 'metalrate', 'goldrate'], '0');
+  final stoneAmt = priced.money(priced.stone);
+  final mrp = pick(const ['mrp']);
+  final mrpValue = double.tryParse(mrp.replaceAll(',', '')) ?? 0;
+
+  await line('$number. $title', bold: true);
+  await line(_posGrid('Item', 'HSN', 'Pcs'));
+  await line(_posGrid(title, hsn, pieces));
+  await line(_posGrid('Gross Wt', 'Stone Wt', 'Net Wt'));
+  await line(_posGrid('$gross gm', '$stoneWt cts', '$net gm'));
+  if (priced.mrp || mrpValue > 0) {
+    await line(_posGrid('Diamond Wt', 'Purity', ''));
+    await line(_posGrid('$diamondWt cts', purity, ''));
+    await line(_posPair('MRP (Incl. GST)', 'Rs. ${(mrpValue > 0 ? mrpValue : priced.total).toStringAsFixed(2)}'));
+  } else {
+    await line(_posGrid('Rate/gm', 'St. Amt', 'Purity'));
+    await line(_posGrid(rate, stoneAmt, purity));
+  }
+  await line(_posGrid('Making Amt', 'Taxable Amt', 'GST Amt'));
+  await line(_posGrid(priced.money(priced.making), priced.money(priced.item), priced.money(priced.gst)));
+  await line(_posPair('Total Final Amt', priced.money(priced.total)), bold: true);
+}
+
+String _posGrid(String col1, String col2, String col3) {
+  return '${_posCol(col1, 11)}${_posCol(col2, 11)}${_posCol(col3, 10)}';
+}
+
+String _posCol(String text, int width) {
+  final value = text.trim();
+  if (value.length > width) return value.substring(0, width);
+  return value.padRight(width);
+}
+
+String _posPair(String key, String value) {
+  const width = 32;
+  final gap = width - key.length - value.length;
+  return '$key${' ' * (gap > 0 ? gap : 1)}$value';
+}
+
+String _posDate(QuotationDetail detail) {
+  final raw = '${detail.source['CreatedOn'] ?? detail.source['QuotationDate'] ?? detail.source['OrderDate'] ?? ''}'.trim();
+  final parsed = DateTime.tryParse(raw);
+  final date = parsed ?? DateTime.now();
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  final day = date.day;
+  final suffix = switch (day) {
+    1 || 21 || 31 => 'st',
+    2 || 22 => 'nd',
+    3 || 23 => 'rd',
+    _ => 'th',
+  };
+  return '$day$suffix ${months[date.month - 1]} ${date.year}';
+}
+
+String _customerGst(QuotationDetail detail) {
+  String read(Map map) {
+    for (final key in const ['GstNo', 'GSTNo', 'gstNo', 'CustomerGst']) {
+      final value = '${map[key] ?? ''}'.trim();
+      if (value.isNotEmpty && value.toLowerCase() != 'null') return value;
+    }
+    return '';
+  }
+
+  final direct = read(detail.source);
+  if (direct.isNotEmpty) return direct;
+  final nested = detail.source['Customer'] ?? detail.source['customer'];
+  if (nested is Map) return read(nested);
+  return '';
 }
 
 Future<String?> askPrintChoice(BuildContext context, {String title = 'Print quotation'}) {

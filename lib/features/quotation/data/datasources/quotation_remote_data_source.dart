@@ -446,6 +446,7 @@ class QuotationRemoteDataSource {
     });
     final source = _detailMap(body);
     final itemRows = _itemRows(source);
+    if (itemRows.isNotEmpty) source['QuotationItem'] = itemRows;
     final first = _text(source, const ['FirstName']);
     final last = _text(source, const ['LastName']);
     final named = _customerName(source);
@@ -460,7 +461,7 @@ class QuotationRemoteDataSource {
       ),
       items: [
         for (final row in itemRows)
-          if (_quotationStockItem(row).identity.isNotEmpty) _quotationStockItem(row),
+          if (_printableItem(_quotationStockItem(row))) _quotationStockItem(row),
       ],
       gstApplied: _bool(source['GSTApplied'] ?? source['GstApplied']),
       source: source,
@@ -470,10 +471,19 @@ class QuotationRemoteDataSource {
   Map<String, dynamic> _detailMap(dynamic body) {
     if (body is Map) {
       final map = Map<String, dynamic>.from(body);
-      for (final key in const ['data', 'Data', 'result', 'Result']) {
+      for (final key in const ['data', 'Data', 'result', 'Result', 'quotation', 'Quotation']) {
         final nested = map[key];
-        if (nested is Map && (nested.containsKey('Id') || nested.containsKey('QuotationNo'))) {
-          return Map<String, dynamic>.from(nested);
+        if (nested is Map &&
+            (nested.containsKey('Id') ||
+                nested.containsKey('QuotationNo') ||
+                nested.containsKey('id') ||
+                nested.containsKey('quotationNo'))) {
+          final source = Map<String, dynamic>.from(nested);
+          if (_itemRows(source).isEmpty) {
+            final outer = _itemRows(map);
+            if (outer.isNotEmpty) source['QuotationItem'] = outer;
+          }
+          return source;
         }
       }
       return map;
@@ -482,13 +492,37 @@ class QuotationRemoteDataSource {
   }
 
   List<Map<String, dynamic>> _itemRows(Map<String, dynamic> source) {
-    for (final key in const ['QuotationItem', 'QuotationItems', 'Items']) {
-      final value = source[key];
-      if (value is List) {
-        return value.whereType<Map>().map(Map<String, dynamic>.from).toList();
+    List<Map<String, dynamic>> read(Map<String, dynamic> map) {
+      for (final key in const [
+        'QuotationItem',
+        'QuotationItems',
+        'quotationItem',
+        'quotationItems',
+        'Items',
+        'items',
+      ]) {
+        final value = map[key];
+        if (value is List) {
+          return value.whereType<Map>().map(Map<String, dynamic>.from).toList();
+        }
+        if (value is Map) return [Map<String, dynamic>.from(value)];
       }
+      return const [];
+    }
+
+    final direct = read(source);
+    if (direct.isNotEmpty) return direct;
+    for (final key in const ['data', 'Data', 'result', 'Result', 'quotation', 'Quotation']) {
+      final nested = source[key];
+      if (nested is! Map) continue;
+      final rows = read(Map<String, dynamic>.from(nested));
+      if (rows.isNotEmpty) return rows;
     }
     return const [];
+  }
+
+  bool _printableItem(StockItem item) {
+    return item.identity.isNotEmpty || item.name.trim().isNotEmpty || item.design.trim().isNotEmpty;
   }
 
   Future<String> saveQuotation({
@@ -548,13 +582,13 @@ class QuotationRemoteDataSource {
 
   Future<({String name, String address, String gst})> companyProfile(String clientCode) async {
     final body = await _api.post(AppConstants.companyDetails, {'ClientCode': clientCode});
-    final rows = _maps(body);
+    final rows = _companyRows(body);
     if (rows.isEmpty) return (name: '', address: '', gst: '');
     final row = rows.first;
-    final name = _text(row, const ['CompName', 'OrganisationName', 'OrganizationName']);
+    final name = _text(row, const ['CompName', 'OrganisationName', 'OrganizationName', 'CompShortName']);
     final address = [
-      _text(row, const ['CompRegisteredAddress', 'StreetAddress']),
-      _text(row, const ['City']),
+      _text(row, const ['CompRegisteredAddress', 'CompFactoryAddress', 'StreetAddress']),
+      _text(row, const ['City', 'Town']),
       _text(row, const ['State']),
       _text(row, const ['Country']),
     ].where((part) => part.isNotEmpty).join(', ');
@@ -562,10 +596,30 @@ class QuotationRemoteDataSource {
       'CompGSTINNo',
       'CompGstinNo',
       'GSTINNo',
+      'GSTIN',
+      'GSTN',
+      'GSTNNo',
       'GSTNo',
       'GstNo',
     ]);
     return (name: name, address: address, gst: gst);
+  }
+
+  List<Map<String, dynamic>> _companyRows(dynamic body) {
+    try {
+      final rows = _maps(body);
+      if (rows.isNotEmpty) return rows;
+    } catch (_) {}
+    if (body is! Map) return const [];
+    final map = Map<String, dynamic>.from(body);
+    if (_text(map, const ['CompName', 'OrganisationName', 'OrganizationName']).isNotEmpty) {
+      return [map];
+    }
+    for (final key in const ['data', 'Data', 'result', 'Result', 'companies', 'Companies']) {
+      final nested = map[key];
+      if (nested is Map) return [Map<String, dynamic>.from(nested)];
+    }
+    return const [];
   }
 
   Future<String> _nextQuotationNo(String clientCode) async {
@@ -714,6 +768,8 @@ class QuotationRemoteDataSource {
       'MakingFixedWastage': pick(const ['makingfixedwastage', 'fixwastage'], ''),
       'MakingCharg': pick(const ['makingamt', 'makingamount', 'makingcharg']),
       'TotalItemAmount': pick(const ['itemamt', 'itemamount', 'totalitemamount', 'amount']),
+      'GSTAmount': pick(const ['taxamt', 'gstamt', 'gstamount', 'taxamount'], '0'),
+      'TotalItemAmountWithTax': pick(const ['totalwithtax', 'totalitemamountwithtax'], pick(const ['itemamt', 'itemamount', 'totalitemamount', 'amount'])),
       'Description': pick(const ['description', 'productname'], item.name),
       'BillType': 'sale',
       'CategoryId': int.tryParse(pick(const ['categoryid'])) ?? 0,
@@ -823,9 +879,10 @@ class QuotationRemoteDataSource {
     final lineId = primary > 0 ? primary : _int(row['QuotationItemId']);
     final extras = Map<String, String>.from(item.extras);
     if (lineId > 0) extras['quotationitemid'] = '$lineId';
-    final code = item.itemCode.isNotEmpty
+    var code = item.itemCode.isNotEmpty
         ? item.itemCode
         : (item.rfid.isNotEmpty ? item.rfid : (lineId > 0 ? '$lineId' : ''));
+    if (code.isEmpty) code = item.name.isNotEmpty ? item.name : item.design;
     return StockItem(
       itemCode: code,
       name: item.name,
