@@ -21,6 +21,9 @@ class InvoiceSku {
   double packingWeight = 0;
   double grossWt = 0;
   double netWt = 0;
+
+  /// Gross before cut. Not sent to the API. Keeps a second calculate from cutting twice.
+  double uncutGrossWt = 0;
   double stoneWt = 0;
   int stonePieces = 0;
   double stoneAmount = 0;
@@ -148,14 +151,18 @@ void calculateSku(
   required bool isGstOnItem,
   required double taxPercent,
 }) {
-  if (sku.totalWt > 0) {
-    sku.grossWt = _round3(math.max(0, sku.totalWt - sku.packingWeight));
-  }
+  final baseGross = sku.totalWt > 0
+      ? math.max(0.0, sku.totalWt - sku.packingWeight)
+      : (sku.uncutGrossWt > 0 ? sku.uncutGrossWt : sku.grossWt);
+  sku.uncutGrossWt = baseGross;
+  sku.grossWt = _round3(math.max(0, baseGross - sku.cutGrossWt));
   final stoneDeduct = _stoneDeduct(sku);
   final diamondDeduct = _diamondDeduct(sku);
   sku.stoneWt = sku.stones.isEmpty ? sku.stoneWt : _round3(stoneDeduct);
   sku.diamondWeight = sku.diamonds.isEmpty ? sku.diamondWeight : _round3(diamondDeduct * 5);
-  sku.netWt = _round3(math.max(0, sku.grossWt - stoneDeduct - diamondDeduct));
+  final baseNet = math.max(0.0, baseGross - stoneDeduct - diamondDeduct);
+  final cutNet = sku.cutNetWt > 0 ? sku.cutNetWt : sku.cutGrossWt;
+  sku.netWt = _round3(math.max(0, baseNet - cutNet));
   sku.fineWt = _round3(sku.finePercent / 100 * sku.netWt);
   sku.wastageWt = _round3(sku.makingPercent / 100 * sku.netWt);
   sku.fineWastageWt = _round3(sku.fineWt + sku.wastageWt + sku.makingFixedWastage);
