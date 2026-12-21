@@ -28,6 +28,8 @@ import '../quotation_output.dart';
 import '../widgets/stock_picker_sheet.dart';
 import 'add_customer_page.dart';
 import 'pos_quotation_page.dart';
+import '../../../invoice/data/invoice_mapper.dart';
+import '../../../invoice/presentation/pages/sparkle_invoice_form_page.dart';
 import '../../../../core/theme/app_haptics.dart';
 
 enum _QuoteScreen { list, editor }
@@ -832,6 +834,13 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
                 }),
               ),
               ListTile(
+                title: Text(tr('Convert to Invoice'), style: _qText(size: 15, weight: FontWeight.w600)),
+                onTap: AppHaptics.press(() {
+                  Navigator.pop(context);
+                  _convertToInvoice(row);
+                }),
+              ),
+              ListTile(
                 title: Text(tr('Delete'), style: _qText(size: 15, weight: FontWeight.w600, color: const Color(0xFFB42318))),
                 onTap: AppHaptics.press(() {
                   Navigator.pop(context);
@@ -843,6 +852,52 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
         ));
       },
     );
+  }
+
+  Future<void> _convertToInvoice(QuotationSummary row) async {
+    if (_opening || row.id == 0) return;
+    setState(() => _opening = true);
+    final result = await Injection.quotations.loadQuotation(
+      clientCode: _clientCode,
+      id: row.id,
+    );
+    if (!mounted) return;
+    setState(() => _opening = false);
+    if (result case Error(:final failure)) {
+      _toast(failure.message);
+      return;
+    }
+    final loaded = (result as Success<QuotationDetail>).data;
+    final invoiced = loaded.source['IsFullyInvoiced'];
+    if (invoiced == true || '$invoiced'.toLowerCase() == 'true') {
+      _toast(tr('All items of this quotation are already invoiced'));
+      return;
+    }
+    final detail = loaded.customer.name.trim().isNotEmpty
+        ? loaded
+        : QuotationDetail(
+            id: loaded.id,
+            number: loaded.number.trim().isEmpty ? row.number : loaded.number,
+            customer: CustomerRecord(
+              id: loaded.customer.id,
+              name: row.customerName,
+              mobile: loaded.customer.mobile,
+              email: loaded.customer.email,
+            ),
+            items: loaded.items,
+            gstApplied: loaded.gstApplied,
+            source: loaded.source,
+          );
+    if (quotationItemRows(detail.source).isEmpty && detail.items.isEmpty) {
+      _toast(tr('This quotation has no items'));
+      return;
+    }
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => SparkleInvoiceFormPage(quotation: detail),
+      ),
+    );
+    if (mounted) _loadQuotations(refresh: true);
   }
 
   Future<void> _print(QuotationSummary row) async {

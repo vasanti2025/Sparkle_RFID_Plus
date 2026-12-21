@@ -187,6 +187,38 @@ InvoiceSku skuFromStock(Map<String, dynamic> row, {double metalRate = 0}) {
   return sku;
 }
 
+/// Quotation lines copied onto a new invoice. The quotation item id stays on
+/// [InvoiceSku.quotationItemId]; the invoice line id starts at 0.
+InvoiceSku skuFromQuotationItem(Map<String, dynamic> row) {
+  final sku = skuFromApi(row);
+  final lineId = _int(row['Id']);
+  final quotedId = _int(row['QuotationItemId'] ?? row['quotationitemid']);
+  sku.quotationItemId = lineId > 0 ? lineId : quotedId;
+  sku.id = 0;
+  sku.labelledStockId = _int(row['LabelledStockId']);
+  if (row['Qty'] == null && row['Quantity'] != null) {
+    final quantity = _num(row['Quantity']);
+    if (quantity > 0) sku.qty = quantity;
+  }
+  if (sku.pieces <= 0) sku.pieces = sku.qty.round();
+  if (sku.finePercent == 0) sku.finePercent = _num(row['FinePercentage']);
+  if (sku.makingPercent == 0) sku.makingPercent = _num(row['MakingPercentage']);
+  if (sku.stoneAmount == 0) sku.stoneAmount = _num(row['TotalStoneAmount']);
+  if (sku.diamondAmount == 0) sku.diamondAmount = _num(row['TotalDiamondAmount']);
+  if (sku.itemCode.trim().isEmpty) sku.itemCode = _text(row['RFIDCode']);
+  return sku;
+}
+
+List<Map<String, dynamic>> quotationItemRows(Map<String, dynamic> source) {
+  for (final key in const ['QuotationItem', 'QuotationItems', 'Items']) {
+    final value = source[key];
+    if (value is List) {
+      return [for (final row in value) if (row is Map) Map<String, dynamic>.from(row)];
+    }
+  }
+  return const [];
+}
+
 InvoicePayment paymentFromApi(Map<String, dynamic> row) {
   final payment = InvoicePayment();
   final mode = _text(row['PaymentModeType'] ?? row['mode']);

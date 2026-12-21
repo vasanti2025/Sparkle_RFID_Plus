@@ -11,6 +11,7 @@ import '../../../../core/theme/app_haptics.dart';
 import '../../../../core/session/app_session.dart';
 import '../../../quotation/data/catalogues.dart';
 import '../../../quotation/domain/entities/customer_record.dart';
+import '../../../quotation/domain/entities/quotation_detail.dart';
 import '../../data/invoice_api.dart';
 import '../../data/invoice_mapper.dart';
 import '../../data/invoice_layout.dart';
@@ -26,9 +27,12 @@ import '../invoice_fields.dart';
 import 'sparkle_invoice_item_page.dart';
 
 class SparkleInvoiceFormPage extends StatefulWidget {
-  const SparkleInvoiceFormPage({super.key, this.invoiceId = 0});
+  const SparkleInvoiceFormPage({super.key, this.invoiceId = 0, this.quotation});
 
   final int invoiceId;
+
+  /// When set, Add Invoice opens with this quotation's customer and items.
+  final QuotationDetail? quotation;
 
   @override
   State<SparkleInvoiceFormPage> createState() => _SparkleInvoiceFormPageState();
@@ -146,6 +150,13 @@ class _SparkleInvoiceFormPageState extends State<SparkleInvoiceFormPage> {
       }
     }
     if (!mounted) return;
+    if (widget.invoiceId <= 0) _useBranchTax();
+    final quotation = widget.quotation;
+    if (widget.invoiceId <= 0 && quotation != null) {
+      await _applyQuotation(quotation);
+      if (!mounted) return;
+      _applyInvoiceNumber();
+    }
     _customer.text = _form.customerName;
     _mobile.text = _form.mobile;
     _soldBy.text = _form.soldBy;
@@ -155,9 +166,73 @@ class _SparkleInvoiceFormPageState extends State<SparkleInvoiceFormPage> {
     _ro.text = _form.manualRODiscountAmount == 0 ? '' : money(_form.manualRODiscountAmount);
     _courier.text = _form.courierCharge == 0 ? '' : money(_form.courierCharge);
     _billAdvance.text = _form.previousAdvanceUsed == 0 ? '' : money(_form.previousAdvanceUsed);
-    if (widget.invoiceId <= 0) _useBranchTax();
     _form.recalculate();
     setState(() => _loading = false);
+  }
+
+  Future<void> _applyQuotation(QuotationDetail detail) async {
+    final source = detail.source;
+    final branchId = int.tryParse('${source['BranchId'] ?? ''}') ?? 0;
+    if (branchId > 0 && branchId != _form.branchId) {
+      _form.branchId = branchId;
+      final branchName = '${source['BranchName'] ?? ''}'.trim();
+      if (branchName.isNotEmpty && branchName.toLowerCase() != 'null') {
+        _form.branchName = branchName;
+      }
+      _rememberBranch();
+      _useBranchTax();
+      if (AppSession.clientCode.isNotEmpty) {
+        try {
+          final loadedCustomers = await _api.customers(branchId: _form.branchId);
+          _customers = loadedCustomers.index;
+          _customerRows = loadedCustomers.rows;
+        } catch (_) {}
+      }
+    }
+    _form.customerId = detail.customer.id;
+    _form.customerName = detail.customer.name.trim();
+    _form.mobile = detail.customer.mobile.trim();
+    if (_form.customerId > 0) _rememberCustomer(_form.customerId);
+    if (_form.customerName.isEmpty || _form.mobile.isEmpty) {
+      for (final customer in _customers.records) {
+        if (customer.id != _form.customerId || _form.customerId <= 0) continue;
+        if (_form.customerName.isEmpty) _form.customerName = customer.name;
+        if (_form.mobile.isEmpty) _form.mobile = customer.mobile;
+        break;
+      }
+    }
+    _form.quotationId = detail.id;
+    _form.quotationNo = detail.number.trim();
+    _form.gstCheckbox = detail.gstApplied;
+    _form.gstCheckboxConfirm = detail.gstApplied;
+    final discount = double.tryParse('${source['Discount'] ?? ''}'.replaceAll(',', '')) ?? 0;
+    if (discount != 0) _form.manualRODiscountAmount = discount;
+    final courier = double.tryParse('${source['CourierCharge'] ?? ''}'.replaceAll(',', '')) ?? 0;
+    if (courier != 0) _form.courierCharge = courier;
+    final rows = quotationItemRows(source);
+    _form.skus
+      ..clear()
+      ..addAll([
+        for (final row in rows) skuFromQuotationItem(row),
+      ]);
+    if (_form.skus.isEmpty) {
+      for (final item in detail.items) {
+        final row = <String, dynamic>{
+          for (final entry in item.extras.entries) entry.key: entry.value,
+          'ItemCode': item.itemCode,
+          'ProductName': item.name,
+          'RFIDCode': item.rfid,
+          'GrossWt': item.gross,
+          'NetWt': item.net,
+          'DesignName': item.design,
+          'QuotationItemId': item.extras['quotationitemid'] ?? '',
+        };
+        _form.skus.add(skuFromQuotationItem(row));
+      }
+    }
+    for (final sku in _form.skus) {
+      calculateSku(sku, isGstOnItem: _form.isGstOnItem, taxPercent: _form.taxPercent);
+    }
   }
 
   Future<void> _loadInvoiceNumber() async {
