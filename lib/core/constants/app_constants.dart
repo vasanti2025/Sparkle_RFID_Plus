@@ -39,6 +39,7 @@ abstract final class AppConstants {
   static const updateInvoice = '/api/Invoice/UpdateInvoice';
   static const getInvoiceById = '/api/Invoice/GetInvoiceById';
   static const getAllInvoice = '/api/Invoice/GetAllInvoice';
+  static const getAllVouchers = '/api/Accounting/GetAllVouchers';
   static const getAllAssignCoupons = '/api/Invoice/GetAllAssignCoupons';
   static const getAllOffer = '/api/Master/GetAllOffer';
   static const lastInvoiceNo = '/api/Invoice/LastInvoiceNo';

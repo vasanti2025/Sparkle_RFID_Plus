@@ -11,7 +11,6 @@ import '../../../auth/data/models/user_model.dart';
 import '../../../delivery/data/page_layout.dart';
 import '../../data/invoice_api.dart';
 import '../../data/invoice_layout.dart';
-import '../../domain/invoice_form.dart';
 import '../../domain/invoice_tax.dart';
 import '../../invoice_models.dart';
 import '../invoice_fields.dart';
@@ -212,10 +211,10 @@ class _SparkleInvoiceListPageState extends State<SparkleInvoiceListPage> {
     await _load();
   }
 
-  Future<void> _impact(int id) async {
+  Future<void> _impact(Map<String, dynamic> row) async {
     await showDialog<void>(
       context: context,
-      builder: (context) => _AccountingImpactDialog(load: () => _api.byId(id)),
+      builder: (context) => _AccountingImpactDialog(load: () => _api.accountingImpact(row)),
     );
   }
 
@@ -456,7 +455,7 @@ class _SparkleInvoiceListPageState extends State<SparkleInvoiceListPage> {
                 children: [
                   _cardAction(Icons.edit_outlined, 'Edit', id == 0 || busy ? null : () => _open(id: id)),
                   _cardAction(Icons.delete_outline, 'Delete', id == 0 || busy ? null : () => _delete(id), busy: busy),
-                  _cardAction(Icons.menu_book_outlined, 'Details', id == 0 ? null : () => _impact(id)),
+                  _cardAction(Icons.menu_book_outlined, 'Impact', id == 0 ? null : () => _impact(row)),
                   _cardAction(Icons.print_outlined, 'Print', id == 0 || printing ? null : () => _print(row), busy: printing),
                 ],
               ),
@@ -682,18 +681,10 @@ class _CardEntranceState extends State<_CardEntrance> with SingleTickerProviderS
   }
 }
 
-class _LedgerLine {
-  const _LedgerLine(this.ledger, this.debit, this.credit);
-
-  final String ledger;
-  final double debit;
-  final double credit;
-}
-
 class _AccountingImpactDialog extends StatefulWidget {
   const _AccountingImpactDialog({required this.load});
 
-  final Future<InvoiceForm> Function() load;
+  final Future<({String voucher, List<LedgerImpactLine> lines})> Function() load;
 
   @override
   State<_AccountingImpactDialog> createState() => _AccountingImpactDialogState();
@@ -702,9 +693,8 @@ class _AccountingImpactDialog extends StatefulWidget {
 class _AccountingImpactDialogState extends State<_AccountingImpactDialog> {
   var _loading = true;
   String? _error;
-  String _order = '';
   String _voucher = 'Sales';
-  List<_LedgerLine> _lines = const [];
+  List<LedgerImpactLine> _lines = const [];
 
   @override
   void initState() {
@@ -714,20 +704,18 @@ class _AccountingImpactDialogState extends State<_AccountingImpactDialog> {
 
   Future<void> _read() async {
     try {
-      final form = await widget.load();
+      final loaded = await widget.load();
       if (!mounted) return;
-      final built = _impactOf(form);
       setState(() {
-        _order = form.invoiceNumber.isEmpty ? '-' : form.invoiceNumber;
-        _voucher = built.voucher;
-        _lines = built.lines;
+        _voucher = loaded.voucher.isEmpty ? 'Sales' : loaded.voucher;
+        _lines = loaded.lines;
         _loading = false;
       });
     } catch (error) {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = error is ServerException ? error.message : 'Accounting impact could not be loaded';
+        _error = error is ServerException ? error.message : 'Failed to load ledger impact.';
       });
     }
   }
@@ -736,7 +724,7 @@ class _AccountingImpactDialogState extends State<_AccountingImpactDialog> {
   Widget build(BuildContext context) {
     final debit = _lines.fold<double>(0, (sum, line) => sum + line.debit);
     final credit = _lines.fold<double>(0, (sum, line) => sum + line.credit);
-    final balanced = (debit - credit).abs() < 0.05;
+    final balanced = (debit - credit).abs() < 0.01;
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       backgroundColor: Colors.white,
@@ -778,13 +766,19 @@ class _AccountingImpactDialogState extends State<_AccountingImpactDialog> {
                           padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
                           child: Column(
                             children: [
-                              _impactTable(_order, _lines, debit, credit),
+                              if (_lines.isEmpty)
+                                const Padding(
+                                  padding: EdgeInsets.symmetric(vertical: 18),
+                                  child: Text('No ledger entries to display.', style: TextStyle(color: Color(0xFF6B7280))),
+                                )
+                              else
+                                _impactTable(_lines, debit, credit),
                               const SizedBox(height: 16),
                               _impactTotal('Total Debit', debit),
                               const SizedBox(height: 6),
                               _impactTotal('Total Credit', credit),
                               const SizedBox(height: 6),
-                              _impactTotal('Status', balanced ? 'Balanced' : 'Not balanced', bold: false),
+                              _impactTotal('Status', balanced ? 'Balanced' : 'Unbalanced', bold: false),
                             ],
                           ),
                         ),
@@ -796,57 +790,7 @@ class _AccountingImpactDialogState extends State<_AccountingImpactDialog> {
   }
 }
 
-({String voucher, List<_LedgerLine> lines}) _impactOf(InvoiceForm form) {
-  form.recalculate();
-  final sales = <String, double>{};
-  var purchases = 0;
-  for (final sku in form.skus) {
-    if (sku.oldGoldPurchase || sku.isPurchase) {
-      purchases++;
-      continue;
-    }
-    final purity = sku.purityName.trim();
-    final ledger = purity.isEmpty ? 'Metal Sales A/c' : 'Metal Sales A/c : $purity';
-    sales[ledger] = (sales[ledger] ?? 0) + sku.itemAmount;
-  }
-  final lines = <_LedgerLine>[
-    for (final entry in sales.entries)
-      if (entry.value.abs() >= 0.005) _LedgerLine(entry.key, 0, entry.value),
-  ];
-  if (form.totals.totalRODiscount.abs() >= 0.005) {
-    lines.add(_LedgerLine('Discount', form.totals.totalRODiscount, 0));
-  }
-  final gst = form.totals.totalGst;
-  if (gst.abs() >= 0.005) {
-    final branch = form.branchState.trim().toLowerCase();
-    final customer = form.customerState.trim().toLowerCase();
-    final sameState = branch.isNotEmpty && branch == customer;
-    if (sameState) {
-      final half = (gst / 2 * 100).round() / 100;
-      lines.add(_LedgerLine('Goods & Service Tax : Central', 0, half));
-      lines.add(_LedgerLine('Goods & Service Tax : State', 0, gst - half));
-    } else {
-      lines.add(_LedgerLine('Goods & Service Tax : Integrated', 0, gst));
-    }
-  }
-  if (form.totals.totalUrdAmount.abs() >= 0.005) {
-    lines.add(_LedgerLine('URD Purchase', form.totals.totalUrdAmount, 0));
-  }
-  if (form.courierCharge.abs() >= 0.005) {
-    lines.add(_LedgerLine('Courier Charge', 0, form.courierCharge));
-  }
-  final credit = lines.fold<double>(0, (sum, line) => sum + line.credit);
-  final debit = lines.fold<double>(0, (sum, line) => sum + line.debit);
-  final customerDebit = credit - debit;
-  if (customerDebit.abs() >= 0.005) {
-    final name = form.customerName.trim().isEmpty ? 'Customer' : form.customerName.trim().toUpperCase();
-    lines.add(_LedgerLine(name, customerDebit, 0));
-  }
-  final voucher = form.skus.isNotEmpty && purchases == form.skus.length ? 'Purchase' : 'Sales';
-  return (voucher: voucher, lines: lines);
-}
-
-Widget _impactTable(String order, List<_LedgerLine> lines, double debit, double credit) {
+Widget _impactTable(List<LedgerImpactLine> lines, double debit, double credit) {
   const header = TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFF374151));
   const cell = TextStyle(fontSize: 12, color: Color(0xFF1F2937));
   Widget row(String orderNo, String ledger, String debitText, String creditText, {bool headerRow = false, bool total = false}) {
@@ -856,8 +800,12 @@ Widget _impactTable(String order, List<_LedgerLine> lines, double debit, double 
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
       child: Row(
         children: [
-          Expanded(flex: 3, child: Text(orderNo, style: style)),
-          Expanded(flex: 4, child: Text(ledger, style: style)),
+          if (total)
+            Expanded(flex: 7, child: Text('Totals', style: style))
+          else ...[
+            Expanded(flex: 3, child: Text(orderNo, style: style)),
+            Expanded(flex: 4, child: Text(ledger, style: style)),
+          ],
           Expanded(flex: 3, child: Text(debitText, textAlign: TextAlign.right, style: style)),
           Expanded(flex: 3, child: Text(creditText, textAlign: TextAlign.right, style: style)),
         ],
@@ -874,8 +822,14 @@ Widget _impactTable(String order, List<_LedgerLine> lines, double debit, double 
     child: Column(
       children: [
         row('Order No', 'Ledger Name', 'Debit', 'Credit', headerRow: true),
-        for (final line in lines) row(order, line.ledger, _inr(line.debit), _inr(line.credit)),
-        row('', 'Totals', _inr(debit), _inr(credit), total: true),
+        for (final line in lines)
+          row(
+            line.voucherNo.isEmpty ? '—' : line.voucherNo,
+            line.ledgerName.isEmpty ? '—' : line.ledgerName,
+            _inr(line.debit),
+            _inr(line.credit),
+          ),
+        row('', '', _inr(debit), _inr(credit), total: true),
       ],
     ),
   );
