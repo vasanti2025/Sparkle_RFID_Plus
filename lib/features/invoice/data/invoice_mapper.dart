@@ -126,9 +126,10 @@ InvoiceSku skuFromApi(Map<String, dynamic> row) {
   sku.designName = _text(row['DesignName']);
   sku.purityId = _int(row['PurityId']);
   sku.purityName = _text(row['PurityName']);
-  sku.totalWt = _num(row['TotalWt']);
+  sku.totalWt = _num(row['TotalWt'] ?? row['TotalWeight']);
   sku.packingWeight = _num(row['PackingWeight'] ?? row['PackingWt']);
   sku.grossWt = _num(row['GrossWt'] ?? row['GrossWeight']);
+  if (sku.totalWt <= 0 && sku.grossWt > 0) sku.totalWt = sku.grossWt + sku.packingWeight;
   sku.netWt = _num(row['NetWt'] ?? row['NetWeight']);
   sku.stoneWt = _num(row['StoneWt'] ?? row['TotalStoneWeight']);
   sku.stonePieces = _int(row['StonePieces'] ?? row['TotalStonePieces']);
@@ -136,13 +137,16 @@ InvoiceSku skuFromApi(Map<String, dynamic> row) {
   sku.diamondWeight = _num(row['DiamondWeight'] ?? row['TotalDiamondWeight']);
   sku.diamondPieces = _int(row['DiamondPieces']);
   sku.diamondAmount = _num(row['DiamondAmount'] ?? row['TotalDiamondAmount']);
-  sku.metalRate = _num(row['MetalRate'] ?? row['Rate']);
+  sku.metalRate = _num(row['MetalRate'] ?? row['Rate'] ?? row['TodaysRate'] ?? row['TodayRate'] ?? row['RatePerGram']);
+  if (sku.metalRate <= 0) {
+    sku.metalRate = _num(row['TodaysRate'] ?? row['TodayRate'] ?? row['RatePerGram']);
+  }
   sku.finePercent = _num(row['FinePercent']);
   sku.makingPercent = _num(row['MakingPercent'] ?? row['MakingPercentage']);
   sku.makingPerGram = _num(row['MakingPerGram']);
   sku.makingFixedAmt = _num(row['MakingFixedAmt']);
   sku.makingFixedWastage = _num(row['MakingFixedWastage']);
-  sku.qty = _num(row['Qty']) == 0 ? 1 : _num(row['Qty']);
+  sku.qty = _num(row['Qty']) == 0 ? 1 : _num(row['Qty']).roundToDouble();
   sku.pieces = _int(row['Pieces']);
   if (sku.pieces <= 0) sku.pieces = sku.qty.round();
   sku.cutGrossWt = _num(row['CutGrossWt']);
@@ -213,8 +217,10 @@ List<Map<String, dynamic>> quotationItemRows(Map<String, dynamic> source) {
   for (final key in const ['QuotationItem', 'QuotationItems', 'quotationItem', 'quotationItems', 'Items', 'items']) {
     final value = source[key];
     if (value is List) {
-      return [for (final row in value) if (row is Map) Map<String, dynamic>.from(row)];
+      final rows = [for (final row in value) if (row is Map) Map<String, dynamic>.from(row)];
+      if (rows.isNotEmpty) return rows;
     }
+    if (value is Map) return [Map<String, dynamic>.from(value)];
   }
   return const [];
 }

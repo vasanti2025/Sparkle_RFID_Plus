@@ -253,7 +253,11 @@ class _QuotationListPageState extends State<QuotationListPage> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        when.isEmpty ? '$number\n$branch' : '$number · $when\n$branch',
+                        number,
+                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: Color(0xFF85652C)),
+                      ),
+                      Text(
+                        when.isEmpty ? branch : '$when · $branch',
                         style: const TextStyle(fontSize: 12, color: Color(0xFF7B7467), height: 1.6),
                       ),
                     ],

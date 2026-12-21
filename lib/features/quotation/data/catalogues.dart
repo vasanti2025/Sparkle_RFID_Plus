@@ -168,20 +168,52 @@ class LabeledStockIndex {
     final epc = text(const ['EPC', 'Epc']);
     if (itemCode.isEmpty && rfid.isEmpty && epc.isEmpty) return null;
     final image = _storedPhoto(payload);
+    String rateText(List<String> keys) {
+      for (final key in keys) {
+        final value = text([key]);
+        final amount = double.tryParse(value.replaceAll(',', '')) ?? 0;
+        if (amount > 0) return value;
+      }
+      return '';
+    }
+
+    final extras = <String, String>{
+      'epc': epc,
+      'tidnumber': text(const ['TIDNumber', 'TidNumber']),
+      'rfidcode': rfid,
+      'categoryname': text(const ['CategoryName']),
+      'purity': text(const ['PurityName', 'Purity']),
+      'purityname': text(const ['PurityName', 'Purity']),
+      'purityid': text(const ['PurityId']),
+      'todaysrate': rateText(const ['TodaysRate', 'TodayRate']),
+      'rate': rateText(const ['Rate', 'MetalRate', 'TodaysRate', 'TodayRate', 'RatePerGram']),
+      'metalrate': rateText(const ['MetalRate', 'Rate', 'TodaysRate']),
+      'makingpergram': text(const ['MakingPerGram']),
+      'makingpercent': text(const ['MakingPercentage', 'MakingPercent']),
+      'makingfixedamt': text(const ['MakingFixedAmt']),
+      'makingfixedwastage': text(const ['MakingFixedWastage']),
+      'stonewt': text(const ['StoneWt', 'TotalStoneWeight']),
+      'stonepcs': text(const ['StonePieces', 'TotalStonePieces', 'StonePcs']),
+      'stonepieces': text(const ['StonePieces', 'TotalStonePieces', 'StonePcs']),
+      'stoneamt': text(const ['StoneAmount', 'TotalStoneAmount']),
+      'diamondwt': text(const ['DiamondWeight', 'TotalDiamondWeight']),
+      'diamondpcs': text(const ['DiamondPieces', 'TotalDiamondPieces', 'DiamondPcs']),
+      'diamondpieces': text(const ['DiamondPieces', 'TotalDiamondPieces', 'DiamondPcs']),
+      'diamondamt': text(const ['DiamondAmount', 'TotalDiamondAmount', 'DiamondSellAmount']),
+      'diamondrate': text(const ['DiamondRate', 'DiamondSellRate']),
+      'mrp': text(const ['MRP']),
+      'grosswt': text(const ['GrossWt', 'GrossWeight']),
+      'netwt': text(const ['NetWt', 'NetWeight']),
+      if (image.isNotEmpty) 'images': image,
+    }..removeWhere((_, value) => value.isEmpty);
     return StockItem(
       itemCode: itemCode.isEmpty ? rfid : itemCode,
       name: name.isEmpty ? itemCode : name,
       rfid: rfid,
-      gross: text(const ['GrossWeight']),
-      net: text(const ['NetWeight']),
+      gross: text(const ['GrossWt', 'GrossWeight']),
+      net: text(const ['NetWt', 'NetWeight']),
       design: text(const ['DesignName']),
-      extras: {
-        'epc': epc,
-        'tidnumber': text(const ['TIDNumber', 'TidNumber']),
-        'rfidcode': rfid,
-        'categoryname': text(const ['CategoryName']),
-        if (image.isNotEmpty) 'images': image,
-      },
+      extras: extras,
     );
   }
 

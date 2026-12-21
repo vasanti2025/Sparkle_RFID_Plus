@@ -15,6 +15,7 @@ import '../../inventory/presentation/pages/inventory_page.dart';
 import '../../orders/presentation/orders_entry.dart';
 import '../../products/presentation/pages/products_page.dart';
 import '../../quotation/presentation/quotation_entry.dart';
+import '../../invoice/presentation/pages/sparkle_invoice_list_page.dart';
 import '../../transfers/presentation/pages/transfer_page.dart';
 import '../../reports/presentation/pages/stock_report_page.dart';
 import '../../samples/presentation/pages/sample_page.dart';
@@ -37,7 +38,7 @@ const workspaceModules = <WorkspaceModule>[
   WorkspaceModule(AppStrings.search, Icons.search, AppStrings.groupStock),
   WorkspaceModule(AppStrings.orders, Icons.receipt_long_outlined, AppStrings.groupBusiness),
   WorkspaceModule(AppStrings.quotations, Icons.description_outlined, AppStrings.groupBusiness),
-  WorkspaceModule(AppStrings.estimations, Icons.calculate_outlined, AppStrings.groupBusiness),
+  WorkspaceModule(AppStrings.invoice, Icons.receipt_outlined, AppStrings.groupBusiness),
   WorkspaceModule(AppStrings.grn, Icons.inventory_2_outlined, AppStrings.groupOperations),
   WorkspaceModule(AppStrings.transfers, Icons.swap_horiz, AppStrings.groupOperations),
   WorkspaceModule(AppStrings.sampleIn, Icons.move_to_inbox_outlined, AppStrings.groupOperations),
@@ -78,6 +79,8 @@ void openSparkleModule(BuildContext context, String module, {bool replaceSheet =
       openPage(ordersScreen());
     case AppStrings.quotations:
       openPage(quotationScreen());
+    case AppStrings.invoice:
+      openPage(const SparkleInvoiceListPage());
     case AppStrings.grn:
       openPage(const GrnPage());
     case AppStrings.transfers:
@@ -265,7 +268,12 @@ void showAccountSheet(BuildContext context) {
             const SizedBox(height: 4),
             _symbol(Icons.person_outline),
             Text(
-              '${AppStrings.demoWorkspace}\n${AppStrings.brandName}',
+              AppSession.employeeName.trim().isEmpty ? AppStrings.yourAccount : AppSession.employeeName.trim(),
+              style: _text(size: 16, weight: FontWeight.w700),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              AppSession.clientCode.trim(),
               style: _text(size: 13, color: const Color(0xFF6D6B66), height: 1.65),
             ),
             const SizedBox(height: 20),

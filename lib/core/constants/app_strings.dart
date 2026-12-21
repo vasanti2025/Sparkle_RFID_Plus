@@ -246,6 +246,7 @@ abstract final class AppStrings {
   static const yourDailyWork = 'Your daily work';
   static const orders = 'Orders';
   static const quotations = 'Quotations';
+  static const invoice = 'Invoice';
   static const estimations = 'Estimations';
   static const grn = 'GRN';
   static const newGrn = 'New GRN';

@@ -24,9 +24,11 @@ class OrderRemoteDataSource {
       final rates = <String, double>{};
       for (final row in _rateRows(body)) {
         final name = _text(row, const ['PurityName', 'Purity', 'Name']).trim().toLowerCase();
+        final purityId = _text(row, const ['PurityId', 'Id']).trim();
         final rate = double.tryParse(_text(row, const ['Rate', 'TodaysRate', 'TodayRate']));
-        if (name.isEmpty || rate == null) continue;
-        rates[name] = rate;
+        if (rate == null || rate <= 0) continue;
+        if (name.isNotEmpty) rates[name] = rate;
+        if (purityId.isNotEmpty && purityId != '0') rates['id:$purityId'] = rate;
       }
       return rates;
     } catch (_) {

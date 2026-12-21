@@ -61,7 +61,7 @@ class InvoiceForm {
       payments: payments,
       gstApplied: gstCheckbox,
       isGstOnItem: isGstOnItem && gstCheckbox,
-      taxPercent: taxPercent,
+      taxPercent: gstCheckbox ? taxPercent : 0,
       gstDiscount: gstDiscout,
       discountPercent: discountPercent,
       manualRoDiscount: manualRODiscountAmount,

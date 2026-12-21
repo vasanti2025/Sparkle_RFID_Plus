@@ -52,6 +52,15 @@ class RfidService {
 
   bool get trayConnected => _usingTray && _tray.connected;
 
+  /// Attach a tray Android already shows as connected, so quotation scan can use it.
+  Future<bool> useConnectedTray() async {
+    if (!isSupported) return false;
+    _listenTags();
+    final attached = await _tray.attachIfConnected();
+    if (attached) _usingTray = true;
+    return attached;
+  }
+
   RfidWithUart get _reader => RfidWithUart.instance;
 
   Stream<RfidKeyEvent> get keyDownStream => DeviceManager.instance.keyDownEventStream;
@@ -532,6 +541,7 @@ class RfidTrayScan {
     final reads = <List<String>>[];
     final done = Completer<void>();
     final started = DateTime.now();
+    var seenTags = 0;
     _tags = service.tagStream.listen((tags) {
       if (session != _session) return;
       var added = false;
@@ -547,10 +557,13 @@ class RfidTrayScan {
         }
         if (values.isEmpty) continue;
         reads.add(values);
-        if (!known) _beep();
+        if (!known) {
+          seenTags++;
+          _beep();
+        }
       }
       if (!added) return;
-      onCount?.call(codes.length);
+      onCount?.call(seenTags);
       _armUntilQuiet(session, done, started, codes.isNotEmpty);
     });
 

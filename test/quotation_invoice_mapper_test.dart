@@ -34,4 +34,15 @@ void main() {
     expect(rows, hasLength(2));
     expect(rows.last['ItemCode'], 'B');
   });
+
+  test('empty quotation item list does not hide later item rows', () {
+    final rows = quotationItemRows({
+      'QuotationItem': [],
+      'Items': [
+        {'Id': 3, 'ItemCode': 'C'},
+      ],
+    });
+    expect(rows, hasLength(1));
+    expect(rows.first['ItemCode'], 'C');
+  });
 }

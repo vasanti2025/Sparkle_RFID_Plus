@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 
 import '../../../../core/constants/app_constants.dart';
@@ -436,13 +438,14 @@ class QuotationRemoteDataSource {
     required String clientCode,
     required int id,
   }) async {
+    final branchId = AppSession.branchId > 0 ? AppSession.branchId : 1;
     final body = await _api.post(AppConstants.getQuotationById, {
       'clientCode': clientCode,
       'ClientCode': clientCode,
       'id': id,
       'Id': id,
-      'BranchId': 1,
-      'branchId': 1,
+      'BranchId': branchId,
+      'branchId': branchId,
     });
     final source = _detailMap(body);
     final itemRows = _itemRows(source);
@@ -469,15 +472,25 @@ class QuotationRemoteDataSource {
   }
 
   Map<String, dynamic> _detailMap(dynamic body) {
-    if (body is Map) {
-      final map = Map<String, dynamic>.from(body);
+    final decoded = _decodeJson(body);
+    if (decoded is List && decoded.isNotEmpty && decoded.first is Map) {
+      return _detailMap(decoded.first);
+    }
+    if (decoded is Map) {
+      final map = Map<String, dynamic>.from(decoded);
       for (final key in const ['data', 'Data', 'result', 'Result', 'quotation', 'Quotation']) {
-        final nested = map[key];
-        if (nested is Map &&
-            (nested.containsKey('Id') ||
-                nested.containsKey('QuotationNo') ||
-                nested.containsKey('id') ||
-                nested.containsKey('quotationNo'))) {
+        final nested = _decodeJson(map[key]);
+        if (nested is List && nested.isNotEmpty && nested.first is Map) {
+          final source = Map<String, dynamic>.from(nested.first as Map);
+          if (_looksLikeQuotation(source)) {
+            if (_itemRows(source).isEmpty) {
+              final outer = _itemRows(map);
+              if (outer.isNotEmpty) source['QuotationItem'] = outer;
+            }
+            return source;
+          }
+        }
+        if (nested is Map && _looksLikeQuotation(Map<String, dynamic>.from(nested))) {
           final source = Map<String, dynamic>.from(nested);
           if (_itemRows(source).isEmpty) {
             final outer = _itemRows(map);
@@ -491,7 +504,38 @@ class QuotationRemoteDataSource {
     throw const ServerException('Quotation could not be opened');
   }
 
+  bool _looksLikeQuotation(Map<String, dynamic> map) {
+    return map.containsKey('Id') ||
+        map.containsKey('QuotationNo') ||
+        map.containsKey('id') ||
+        map.containsKey('quotationNo') ||
+        _itemRows(map).isNotEmpty;
+  }
+
+  dynamic _decodeJson(dynamic value) {
+    if (value is! String) return value;
+    final text = value.trim();
+    if (text.isEmpty || (text[0] != '{' && text[0] != '[')) return value;
+    try {
+      return jsonDecode(text);
+    } catch (_) {
+      return value;
+    }
+  }
+
   List<Map<String, dynamic>> _itemRows(Map<String, dynamic> source) {
+    List<Map<String, dynamic>> mapsOf(dynamic value) {
+      final decoded = _decodeJson(value);
+      if (decoded is List) {
+        return [
+          for (final row in decoded)
+            if (row is Map) Map<String, dynamic>.from(row),
+        ];
+      }
+      if (decoded is Map) return [Map<String, dynamic>.from(decoded)];
+      return const [];
+    }
+
     List<Map<String, dynamic>> read(Map<String, dynamic> map) {
       for (final key in const [
         'QuotationItem',
@@ -501,11 +545,8 @@ class QuotationRemoteDataSource {
         'Items',
         'items',
       ]) {
-        final value = map[key];
-        if (value is List) {
-          return value.whereType<Map>().map(Map<String, dynamic>.from).toList();
-        }
-        if (value is Map) return [Map<String, dynamic>.from(value)];
+        final rows = mapsOf(map[key]);
+        if (rows.isNotEmpty) return rows;
       }
       return const [];
     }
@@ -513,10 +554,15 @@ class QuotationRemoteDataSource {
     final direct = read(source);
     if (direct.isNotEmpty) return direct;
     for (final key in const ['data', 'Data', 'result', 'Result', 'quotation', 'Quotation']) {
-      final nested = source[key];
-      if (nested is! Map) continue;
-      final rows = read(Map<String, dynamic>.from(nested));
-      if (rows.isNotEmpty) return rows;
+      final nested = _decodeJson(source[key]);
+      if (nested is Map) {
+        final rows = read(Map<String, dynamic>.from(nested));
+        if (rows.isNotEmpty) return rows;
+      }
+      if (nested is List && nested.isNotEmpty && nested.first is Map) {
+        final rows = read(Map<String, dynamic>.from(nested.first as Map));
+        if (rows.isNotEmpty) return rows;
+      }
     }
     return const [];
   }
@@ -669,10 +715,15 @@ class QuotationRemoteDataSource {
     final base = rateBase + mrpBase;
     final gst = lines.where((line) => !line.mrp).fold<double>(0, (sum, line) => sum + line.gst);
     final net = base + gst;
+    final savedBranch = branchId > 0 ? branchId : 1;
     final quotationItems = [
-      for (final item in priced) _quotationItem(item, customer.id, id),
+      for (final item in priced) _quotationItem(item, customer.id, id, clientCode, savedBranch),
     ];
     final payload = source.isEmpty ? <String, dynamic>{} : Map<String, dynamic>.from(source);
+    payload.removeWhere((key, _) {
+      final token = key.toLowerCase().replaceAll(RegExp('[^a-z]'), '');
+      return token == 'quotationitem' || token == 'quotationitems' || token == 'items';
+    });
     payload.addAll({
       'Id': id,
       'CustomerId': customer.id.toString(),
@@ -699,7 +750,7 @@ class QuotationRemoteDataSource {
       'QuotationItem': quotationItems,
       'ClientCode': clientCode,
       'CompanyId': 1,
-      'BranchId': branchId > 0 ? branchId : 1,
+      'BranchId': savedBranch,
       'BaseCurrency': 'INR',
       'BillType': 'sale',
       'SaleType': 'quotation',
@@ -728,7 +779,13 @@ class QuotationRemoteDataSource {
     return payload;
   }
 
-  Map<String, dynamic> _quotationItem(StockItem item, int customerId, int quotationId) {
+  Map<String, dynamic> _quotationItem(
+    StockItem item,
+    int customerId,
+    int quotationId,
+    String clientCode,
+    int branchId,
+  ) {
     String pick(List<String> keys, [String fallback = '0']) {
       for (final key in keys) {
         final value = item.extras[key];
@@ -739,15 +796,22 @@ class QuotationRemoteDataSource {
 
     final parsedId = int.tryParse(item.extras['quotationitemid'] ?? '') ?? 0;
     final lineId = parsedId > 0 && parsedId < 1000000000 ? parsedId : 0;
+    final rfid = item.rfid.trim().isNotEmpty
+        ? item.rfid.trim()
+        : pick(const ['rfidcode', 'rfid'], '');
+    final pieces = pick(const ['pieces', 'pcs', 'quantity'], '1');
+    final amount = pick(const ['itemamt', 'itemamount', 'totalitemamount', 'amount']);
     return {
       'Id': quotationId > 0 ? lineId : 0,
       'ItemCode': item.itemCode,
+      'SKU': pick(const ['sku'], ''),
       'DesignName': pick(const ['designname', 'design'], item.design),
       'DesignId': pick(const ['designid']),
       'Purity': pick(const ['purity'], ''),
       'PurityId': int.tryParse(pick(const ['purityid'])) ?? 0,
       'GrossWt': pick(const ['grosswt', 'grossweight'], item.gross),
       'NetWt': pick(const ['netwt', 'netweight'], item.net),
+      'TotalWt': pick(const ['totalwt', 'totalweight'], item.gross),
       'StoneWt': pick(const ['stonewt', 'stoneweight']),
       'StonePieces': pick(const ['stonepcs', 'stonepieces']),
       'StoneAmount': pick(const ['stoneamt', 'stoneamount']),
@@ -759,17 +823,20 @@ class QuotationRemoteDataSource {
       'TotalDiamondPieces': pick(const ['diamondpcs', 'diamondpieces']),
       'DiamondClarity': pick(const ['diamondclarity'], ''),
       'DiamondColour': pick(const ['diamondcolour', 'diamondcolor'], ''),
-      'Pieces': pick(const ['pieces', 'pcs'], '1'),
-      'MetalRate': pick(const ['rate', 'metalrate']),
+      'Pieces': pieces,
+      'Quantity': pick(const ['quantity', 'pieces', 'pcs'], pieces),
+      'MetalRate': pick(const ['rate', 'metalrate', 'goldrate', 'ratepergram']),
+      'RatePerGram': pick(const ['ratepergram', 'rate', 'metalrate', 'goldrate']),
       'MetalAmount': pick(const ['metalamt', 'metalamount']),
       'MakingPerGram': pick(const ['makingpergram'], ''),
       'MakingPercentage': pick(const ['makingpercent', 'makingpercentage'], ''),
       'MakingFixedAmt': pick(const ['makingfixedamt', 'fixmaking'], ''),
       'MakingFixedWastage': pick(const ['makingfixedwastage', 'fixwastage'], ''),
       'MakingCharg': pick(const ['makingamt', 'makingamount', 'makingcharg']),
-      'TotalItemAmount': pick(const ['itemamt', 'itemamount', 'totalitemamount', 'amount']),
+      'TotalItemAmount': amount,
+      'Amount': amount,
       'GSTAmount': pick(const ['taxamt', 'gstamt', 'gstamount', 'taxamount'], '0'),
-      'TotalItemAmountWithTax': pick(const ['totalwithtax', 'totalitemamountwithtax'], pick(const ['itemamt', 'itemamount', 'totalitemamount', 'amount'])),
+      'TotalItemAmountWithTax': pick(const ['totalwithtax', 'totalitemamountwithtax'], amount),
       'Description': pick(const ['description', 'productname'], item.name),
       'BillType': 'sale',
       'CategoryId': int.tryParse(pick(const ['categoryid'])) ?? 0,
@@ -779,6 +846,11 @@ class QuotationRemoteDataSource {
       'CustomerId': customerId,
       'QuotationItemId': lineId,
       'Quotationid': quotationId,
+      'LabelledStockId': int.tryParse(pick(const ['labelledstockid', 'labeledstockid', 'stockid'])) ?? 0,
+      'TIDNumber': pick(const ['tidnumber', 'tid'], rfid),
+      'RFIDCode': rfid,
+      'ClientCode': clientCode,
+      'BranchId': branchId,
       'CreatedOn': DateTime.now().toIso8601String(),
       'Stones': const [],
       'MRP': pick(const ['mrp'], ''),
@@ -930,6 +1002,8 @@ class QuotationRemoteDataSource {
     _copyAlias(extras, 'finewastagewt', 'finepluswt');
     _copyAlias(extras, 'metalrate', 'rate');
     _copyAlias(extras, 'goldrate', 'rate');
+    _copyAlias(extras, 'ratepergram', 'rate');
+    _copyAlias(extras, 'todaysrate', 'rate');
     _copyAlias(extras, 'metalamount', 'metalamt');
     _copyAlias(extras, 'makingcharg', 'makingamt');
     _copyAlias(extras, 'makingamount', 'makingamt');
@@ -937,6 +1011,8 @@ class QuotationRemoteDataSource {
     _copyAlias(extras, 'totalitemamount', 'itemamt');
     _copyAlias(extras, 'totalstoneamount', 'stoneamt');
     _copyAlias(extras, 'totaldiamondamount', 'diamondamt');
+    _copyAlias(extras, 'diamondsellrate', 'diamondrate');
+    _copyAlias(extras, 'diamondsellamount', 'diamondamt');
     extras.removeWhere((_, value) => value.isEmpty);
     return StockItem(
       itemCode: itemCode,

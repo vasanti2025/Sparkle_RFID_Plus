@@ -24,7 +24,9 @@ import '../../domain/entities/quotation_detail.dart';
 import '../../domain/entities/quotation_draft.dart';
 import '../../domain/entities/quotation_summary.dart';
 import '../../domain/entities/stock_item.dart';
+import '../../domain/diamond_amount.dart';
 import '../../domain/quotation_math.dart';
+import '../../../../core/widgets/code_scan_page.dart';
 import '../quotation_output.dart';
 import '../widgets/stock_picker_sheet.dart';
 import 'add_customer_page.dart';
@@ -71,6 +73,7 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
   var _gstOn = true;
   var _readingTag = false;
   var _seenTags = 0;
+  Map<String, double> _purityRates = const {};
   final _rfidTrigger = RfidTrigger();
   final _tray = RfidTrayScan();
   late DateTime _docDate;
@@ -131,6 +134,9 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
     }
     _loadCustomers();
     if (_clientCode.isNotEmpty) {
+      unawaited(Injection.orders.dailyRates(_clientCode).then((rates) {
+        if (mounted) _purityRates = rates;
+      }));
       unawaited(Injection.quotations.warmLabeledStock(_clientCode, () {
         if (mounted) setState(() {});
       }));
@@ -397,6 +403,13 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
     if (item != null) _addItem(item);
   }
 
+  Future<void> _scanCamera() async {
+    final code = await scanItemCode(context);
+    if (code == null || code.trim().isEmpty || !mounted) return;
+    _lookup.text = code.trim();
+    await _scanLookup();
+  }
+
   Future<void> _scanLookup() async {
     final query = _lookup.text.trim();
     if (query.isEmpty) {
@@ -425,7 +438,10 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
       _seenTags = 0;
     });
     await ReaderPower.apply(ReaderPower.quotation);
+    final preferTray = await RfidService.instance.useConnectedTray();
+    if (!mounted) return;
     var read = await _tray.collect(
+      preferTray: preferTray,
       inventoryBank: kEpcInventoryMode,
       onCount: (count) {
         if (mounted) setState(() => _seenTags = count);
@@ -521,8 +537,49 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
     return total;
   }
 
+  double _purityRate(StockItem item) {
+    final purityId = (item.extras['purityid'] ?? '').trim();
+    if (purityId.isNotEmpty && purityId != '0') {
+      final byId = _purityRates['id:$purityId'] ?? 0;
+      if (byId > 0) return byId;
+    }
+    final purity = (item.extras['purity'] ?? item.extras['purityname'] ?? '').trim().toLowerCase();
+    if (purity.isEmpty) return 0;
+    return _purityRates[purity] ?? 0;
+  }
+
+  StockItem _withTodayRate(StockItem item) {
+    final extras = Map<String, String>.from(item.extras);
+    double read(List<String> keys) {
+      for (final key in keys) {
+        final value = double.tryParse((extras[key] ?? '').replaceAll(',', '').trim()) ?? 0;
+        if (value > 0) return value;
+      }
+      return 0;
+    }
+
+    var rate = _purityRate(item);
+    if (rate <= 0) rate = read(const ['rate', 'metalrate', 'goldrate']);
+    if (rate <= 0) rate = read(const ['todaysrate', 'ratepergram']);
+    if (rate <= 0) return item;
+    final rateText = rate.toStringAsFixed(2);
+    extras['rate'] = rateText;
+    extras['metalrate'] = rateText;
+    extras['goldrate'] = rateText;
+    if ((extras['todaysrate'] ?? '').trim().isEmpty) extras['todaysrate'] = rateText;
+    return StockItem(
+      itemCode: item.itemCode,
+      name: item.name,
+      rfid: item.rfid,
+      gross: item.gross,
+      net: item.net,
+      design: item.design,
+      extras: extras,
+    );
+  }
+
   StockItem _pricedPiece(StockItem item) {
-    final priced = priceQuotationEdit(item);
+    final priced = priceQuotationEdit(withDiamondAmount(_withTodayRate(item)));
     final extras = Map<String, String>.from(priced.extras);
     final line = priceLine(priced, applyGst: _gstOn, gstFraction: 0.03);
     final amount = line.mrp ? line.total : line.item;
@@ -831,7 +888,11 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
                         Text(customer, style: _qText(size: 15, weight: FontWeight.w600)),
                         const SizedBox(height: 4),
                         Text(
-                          when.isEmpty ? '$number\n$branch' : '$number · $when\n$branch',
+                          number,
+                          style: _qText(size: 16, weight: FontWeight.w800, color: _gold),
+                        ),
+                        Text(
+                          when.isEmpty ? branch : '$when · $branch',
                           style: _qText(size: 10, color: const Color(0xFF7B7467), height: 1.7),
                         ),
                       ],
@@ -1248,6 +1309,11 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
         hintText: tr(AppStrings.rfidOrItem),
         hintStyle: _qText(size: 12, color: _searchIcon),
         prefixIcon: const Icon(Icons.search, size: 18, color: _searchIcon),
+        suffixIcon: IconButton(
+          tooltip: tr('Scan QR or barcode'),
+          onPressed: AppHaptics.press(_scanCamera),
+          icon: const Icon(Icons.qr_code_scanner, size: 20, color: _searchIcon),
+        ),
         filled: true,
         fillColor: AppColors.white,
         isDense: true,
@@ -1294,7 +1360,18 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
               borderRadius: BorderRadius.circular(12),
               child: Row(
                 children: [
-                  _thumb(name),
+                  ItemThumb(
+                    name: name,
+                    image: preferImage(
+                      namedImage(item.extras),
+                      Injection.quotations.labeledStockImage(_clientCode, [
+                        item.itemCode,
+                        item.rfid,
+                        item.identity,
+                        ...stockLookupCodes([item.extras]),
+                      ]),
+                    ),
+                  ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Column(
@@ -1346,15 +1423,21 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
       'design': TextEditingController(text: item.design.isNotEmpty ? item.design : _pieceValue(item, const ['designname', 'design'])),
       'purity': TextEditingController(text: _pieceValue(item, const ['purity', 'purityname'])),
       'pcs': TextEditingController(text: _pieceValue(item, const ['pieces', 'pcs', 'quantity'], '1')),
+      'stonepcs': TextEditingController(text: _pieceValue(item, const ['stonepcs', 'stonepieces', 'totalstonepieces'])),
+      'diamondpcs': TextEditingController(text: _pieceValue(item, const ['diamondpcs', 'diamondpieces', 'totaldiamondpieces'])),
       'total': TextEditingController(text: _pieceValue(item, const ['totalwt', 'totalweight'], item.gross)),
       'gross': TextEditingController(text: item.gross.isNotEmpty ? item.gross : _pieceValue(item, const ['grosswt', 'grossweight'])),
-      'stone': TextEditingController(text: _pieceValue(item, const ['stonewt', 'stoneweight'])),
-      'diamond': TextEditingController(text: _pieceValue(item, const ['diamondwt', 'diamondweight'])),
+      'stone': TextEditingController(text: _pieceValue(item, const ['stonewt', 'stoneweight', 'totalstoneweight'])),
+      'diamond': TextEditingController(text: _pieceValue(item, const ['diamondwt', 'diamondweight', 'totaldiamondweight'])),
       'net': TextEditingController(text: item.net.isNotEmpty ? item.net : _pieceValue(item, const ['netwt', 'netweight'])),
       'wastage': TextEditingController(text: _pieceValue(item, const ['wastage', 'makingpercent', 'makingpercentage'])),
+      'makinggram': TextEditingController(text: _pieceValue(item, const ['makingpergram'])),
+      'fixmaking': TextEditingController(text: _pieceValue(item, const ['makingfixedamt', 'fixmaking', 'makingfixed'])),
       'fine': TextEditingController(text: _pieceValue(item, const ['finepluswt', 'finewastagewt', 'fixedwt'])),
       'rate': TextEditingController(text: _pieceValue(item, const ['rate', 'metalrate', 'goldrate', 'todaysrate'])),
       'mrp': TextEditingController(text: _pieceValue(item, const ['mrp'])),
+      'stoneamt': TextEditingController(text: _pieceValue(item, const ['stoneamt', 'stoneamount', 'totalstoneamount'])),
+      'diamondamt': TextEditingController(text: _pieceValue(item, const ['diamondamt', 'diamondamount', 'totaldiamondamount'])),
       'metal': TextEditingController(text: _pieceValue(item, const ['metalamt', 'metalamount'])),
       'making': TextEditingController(text: _pieceValue(item, const ['makingamt', 'makingamount', 'makingcharg'])),
       'amount': TextEditingController(text: _pieceValue(item, const ['itemamt', 'itemamount', 'totalitemamount', 'amount'])),
@@ -1364,6 +1447,7 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
     var lockNet = false;
     var keepMaking = false;
     var keepAmount = false;
+    var keepDiamondAmt = false;
     var keepFine = false;
     var purityChanged = false;
     var writing = false;
@@ -1384,6 +1468,10 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
       extras['designname'] = fields['design']!.text.trim();
       extras['purity'] = fields['purity']!.text.trim();
       extras['pieces'] = fields['pcs']!.text.trim();
+      extras['stonepcs'] = fields['stonepcs']!.text.trim();
+      extras['stonepieces'] = extras['stonepcs']!;
+      extras['diamondpcs'] = fields['diamondpcs']!.text.trim();
+      extras['diamondpieces'] = extras['diamondpcs']!;
       extras['totalwt'] = fields['total']!.text.trim();
       extras['grosswt'] = fields['gross']!.text.trim();
       extras['stonewt'] = fields['stone']!.text.trim();
@@ -1391,10 +1479,16 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
       extras['netwt'] = fields['net']!.text.trim();
       extras['makingpercent'] = fields['wastage']!.text.trim();
       extras['wastage'] = fields['wastage']!.text.trim();
+      extras['makingpergram'] = fields['makinggram']!.text.trim();
+      extras['makingfixedamt'] = fields['fixmaking']!.text.trim();
       extras['finepluswt'] = fields['fine']!.text.trim();
       extras['rate'] = fields['rate']!.text.trim();
       extras['metalrate'] = extras['rate']!;
       extras['mrp'] = fields['mrp']!.text.trim();
+      extras['stoneamt'] = fields['stoneamt']!.text.trim();
+      extras['stoneamount'] = extras['stoneamt']!;
+      extras['diamondamt'] = fields['diamondamt']!.text.trim();
+      extras['diamondamount'] = extras['diamondamt']!;
       extras['metalamt'] = fields['metal']!.text.trim();
       extras['makingamt'] = fields['making']!.text.trim();
       extras['itemamt'] = fields['amount']!.text.trim();
@@ -1414,8 +1508,11 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
     void recalc() {
       if (writing) return;
       final purity = fields['purity']!.text.trim().toLowerCase();
-      final purityRate = purityChanged ? (purityRates[purity] ?? 0) : 0.0;
-      var priced = priceQuotationEdit(draftItem(), lockNet: lockNet, purityRate: purityRate);
+      final purityId = (item.extras['purityid'] ?? '').trim();
+      final idRate = purityId.isEmpty || purityId == '0' ? 0.0 : (purityRates['id:$purityId'] ?? 0);
+      final purityRate = purityChanged ? (idRate > 0 ? idRate : (purityRates[purity] ?? 0)) : 0.0;
+      final draft = keepDiamondAmt ? draftItem() : withDiamondAmount(draftItem());
+      var priced = priceQuotationEdit(draft, lockNet: lockNet, purityRate: purityRate);
       final line = priceLine(priced, applyGst: false, gstFraction: 0);
       var making = keepMaking
           ? (double.tryParse(fields['making']!.text.trim()) ?? line.making)
@@ -1427,6 +1524,7 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
       }
       final tax = _gstOn && !line.mrp ? amount * 0.03 : 0.0;
       write('metal', line.metal.toStringAsFixed(2));
+      if (!keepDiamondAmt) write('diamondamt', line.diamond.toStringAsFixed(2));
       write('tax', tax.toStringAsFixed(2));
       write('withtax', (amount + tax).toStringAsFixed(2));
       final net = double.tryParse(priced.net) ?? line.net;
@@ -1467,35 +1565,60 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
                 children: [
                   Text(tr('Edit'), style: _qText(size: 18, weight: FontWeight.w700)),
                   const SizedBox(height: 8),
-                  Text(
-                    item.itemCode.isEmpty ? item.rfid : item.itemCode,
-                    style: _qText(size: 13, color: _muted),
+                  Row(
+                    children: [
+                      ItemThumb(
+                        name: item.name.isEmpty ? item.itemCode : item.name,
+                        image: preferImage(
+                          namedImage(item.extras),
+                          Injection.quotations.labeledStockImage(_clientCode, [
+                            item.itemCode,
+                            item.rfid,
+                            item.identity,
+                            ...stockLookupCodes([item.extras]),
+                          ]),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          item.itemCode.isEmpty ? item.rfid : item.itemCode,
+                          style: _qText(size: 13, color: _muted),
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 12),
                   Expanded(
                     child: ListView(
                       children: [
                         for (final entry in [
+                          ('branch', tr('Branch'), false),
                           ('category', tr('Category'), false),
                           ('product', tr('Product'), false),
-                          ('branch', tr('Branch'), false),
                           ('design', tr('Design'), false),
                           ('purity', tr('Purity'), false),
-                          ('pcs', tr('Pcs'), true),
                           ('total', tr('Total Wt'), true),
                           ('gross', tr(AppStrings.grossShort), true),
                           ('stone', tr('Stone Wt'), true),
                           ('diamond', tr('Diamond Wt (ct)'), true),
                           ('net', tr(AppStrings.netWeight), true),
-                          ('wastage', tr('Wastage %'), true),
-                          ('fine', tr('Fine + Wastage'), true),
+                          ('pcs', tr('Pcs'), true),
+                          ('stonepcs', tr('Stone Pcs'), true),
+                          ('diamondpcs', tr('Diamond Pcs'), true),
                           ('rate', tr('Rate'), true),
-                          ('mrp', tr('MRP'), true),
+                          ('wastage', tr('Wastage %'), true),
+                          ('makinggram', tr('Making/gm'), true),
+                          ('fixmaking', tr('Fix Making'), true),
                           ('metal', tr('Metal Amt'), true),
+                          ('stoneamt', tr('Stone Amt'), true),
+                          ('diamondamt', tr('Diamond Amt'), true),
                           ('making', tr('Making Amt'), true),
                           ('amount', tr('Total Item Amt'), true),
                           ('tax', tr('Tax Amt'), true),
-                          ('withtax', tr('Total with Tax'), true),
+                          ('withtax', tr('Total item amount'), true),
+                          ('mrp', tr('MRP'), true),
+                          ('fine', tr('Fine + Wastage'), true),
                         ])
                           Padding(
                             padding: const EdgeInsets.only(bottom: 8),
@@ -1518,7 +1641,10 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
                                   keepAmount = false;
                                 } else if (entry.$1 == 'amount') {
                                   keepAmount = true;
+                                } else if (entry.$1 == 'diamondamt') {
+                                  keepDiamondAmt = true;
                                 } else if (entry.$1 != 'fine') {
+                                  if (entry.$1 == 'diamond' || entry.$1 == 'rate') keepDiamondAmt = false;
                                   keepMaking = false;
                                   keepAmount = false;
                                 }
@@ -1537,6 +1663,10 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
                                     entry.$1 == 'diamond' ||
                                     entry.$1 == 'net' ||
                                     entry.$1 == 'wastage' ||
+                                    entry.$1 == 'makinggram' ||
+                                    entry.$1 == 'fixmaking' ||
+                                    entry.$1 == 'stoneamt' ||
+                                    entry.$1 == 'diamondamt' ||
                                     entry.$1 == 'purity' ||
                                     entry.$1 == 'making' ||
                                     entry.$1 == 'rate' ||
@@ -1603,6 +1733,16 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
       extras['makingpercent'] = fields['wastage']!.text.trim();
       extras['stonewt'] = fields['stone']!.text.trim();
       extras['diamondwt'] = fields['diamond']!.text.trim();
+      extras['stonepcs'] = fields['stonepcs']!.text.trim();
+      extras['stonepieces'] = extras['stonepcs']!;
+      extras['diamondpcs'] = fields['diamondpcs']!.text.trim();
+      extras['diamondpieces'] = extras['diamondpcs']!;
+      extras['makingpergram'] = fields['makinggram']!.text.trim();
+      extras['makingfixedamt'] = fields['fixmaking']!.text.trim();
+      extras['stoneamt'] = fields['stoneamt']!.text.trim();
+      extras['stoneamount'] = extras['stoneamt']!;
+      extras['diamondamt'] = fields['diamondamt']!.text.trim();
+      extras['diamondamount'] = extras['diamondamt']!;
       extras['grosswt'] = fields['gross']!.text.trim();
       extras['netwt'] = priced.net;
       setState(() {

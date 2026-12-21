@@ -152,13 +152,13 @@ String skuControlText(InvoiceSku sku, String key, {bool blankZero = false}) {
     case 'ItemCode':
       return sku.itemCode;
     case 'TotalWt':
-      return weight(sku.totalWt);
+      return weight(sku.totalWt > 0 ? sku.totalWt : sku.grossWt + sku.packingWeight);
     case 'PackingWeight':
       return weight(sku.packingWeight);
     case 'GrossWt':
       return weight(sku.grossWt);
     case 'Qty':
-      return sku.qty == 0 ? '' : '${sku.qty}';
+      return sku.qty == 0 ? '' : '${sku.qty.round()}';
     case 'Pieces':
       return sku.pieces == 0 ? '' : '${sku.pieces}';
     case 'StoneWt':
@@ -253,7 +253,7 @@ void applySkuControl(InvoiceSku sku, String key, String value) {
     case 'GrossWt':
       sku.grossWt = readNum(value);
     case 'Qty':
-      sku.qty = readNum(value);
+      sku.qty = readNum(value).roundToDouble();
       if (sku.qty <= 0) sku.qty = 1;
     case 'Pieces':
       sku.pieces = readNum(value).round();
@@ -402,7 +402,7 @@ final List<PageControl> _itemFields = [
   _item(8, 'PackingWeight', 'Packing Weight', 'number', 'ReadWrite', placeholder: '0.000'),
   _item(9, 'GrossWt', 'Gross Weight', 'number', 'ReadOnly'),
   _item(10, 'StoneWt', 'Stone Wt', 'number', 'ReadWrite', placeholder: '0.000'),
-  _item(11, 'DiamondWeight', 'Diamond Weight', 'number', 'ReadWrite', placeholder: '0.000'),
+  _item(11, 'DiamondWeight', 'Diamond Weight (ct)', 'number', 'ReadWrite', placeholder: '0.000'),
   _item(12, 'NetWt', 'Net Weight', 'number', 'ReadOnly'),
   _item(13, 'Qty', 'Quantity', 'number', 'ReadWrite', placeholder: '1'),
   _item(14, 'Pieces', 'Pieces', 'number', 'ReadWrite', placeholder: '1'),

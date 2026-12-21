@@ -474,18 +474,28 @@ class InvoiceApi {
         'ClientCode': AppSession.clientCode,
         'RFIDCode': code,
         'ItemCode': code,
+        'SearchQuery': code,
         'BranchId': branch,
         'Status': 'Active',
+        'PageNumber': 1,
+        'PageSize': 25,
       },
     );
     final needle = code.trim().toLowerCase();
     if (needle.isEmpty) return const [];
-    return [
-      for (final row in invoiceListRows(body))
-        if ('${row['ItemCode'] ?? ''}'.trim().toLowerCase() == needle ||
-            '${row['RFIDCode'] ?? ''}'.trim().toLowerCase() == needle)
-          row,
-    ];
+    final exact = <Map<String, dynamic>>[];
+    final partial = <Map<String, dynamic>>[];
+    for (final row in invoiceListRows(body)) {
+      final item = '${row['ItemCode'] ?? ''}'.trim().toLowerCase();
+      final rfid = '${row['RFIDCode'] ?? ''}'.trim().toLowerCase();
+      final tid = '${row['TIDNumber'] ?? row['TidNumber'] ?? ''}'.trim().toLowerCase();
+      if (item == needle || rfid == needle || tid == needle) {
+        exact.add(row);
+      } else if (item.contains(needle) || rfid.contains(needle)) {
+        partial.add(row);
+      }
+    }
+    return exact.isNotEmpty ? exact : partial;
   }
 
   Future<List<Map<String, dynamic>>> labelledByTids(List<String> tids, {int branchId = 0}) async {

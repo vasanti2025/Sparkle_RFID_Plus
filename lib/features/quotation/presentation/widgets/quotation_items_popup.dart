@@ -11,6 +11,25 @@ import '../../domain/entities/stock_item.dart';
 import '../../domain/quotation_math.dart';
 import '../../../../core/theme/app_haptics.dart';
 
+/// RFID shown in the summary. A user tag with no RFID code stays blank.
+/// TID is a hardware id, so it is not shown as the RFID code.
+String _displayRfid(StockItem item) {
+  final code = item.itemCode.trim().toLowerCase();
+  final hardware = <String>{
+    for (final key in const ['tidnumber', 'tid', 'tidvalue'])
+      (item.extras[key] ?? '').trim().toLowerCase(),
+  }..removeWhere((value) => value.isEmpty);
+  for (final value in [item.extras['rfidcode'], item.extras['rfid'], item.rfid]) {
+    final text = (value ?? '').trim();
+    if (text.isEmpty || text.toLowerCase() == 'null') continue;
+    final lower = text.toLowerCase();
+    if (code.isNotEmpty && lower == code) continue;
+    if (hardware.contains(lower)) continue;
+    return text;
+  }
+  return '';
+}
+
 Future<void> showQuotationItemsPopup(
   BuildContext context, {
   required List<StockItem> items,
@@ -329,7 +348,7 @@ class _QuotationItemsPopupState extends State<_QuotationItemsPopup> {
 
   List<(String, String)> _withRfid(StockItem item, List<(String, String)> rows) {
     final rfid = _rfidOf(item);
-    final shown = rfid.isEmpty ? '—' : rfid;
+    final shown = rfid;
     final hasRfid = rows.any((row) {
       final token = row.$1.toLowerCase().replaceAll(RegExp('[^a-z0-9]'), '');
       return token.contains('rfid');
@@ -337,8 +356,7 @@ class _QuotationItemsPopupState extends State<_QuotationItemsPopup> {
     if (hasRfid) {
       return [
         for (final row in rows)
-          row.$1.toLowerCase().replaceAll(RegExp('[^a-z0-9]'), '').contains('rfid') &&
-                  (row.$2.trim().isEmpty || row.$2.trim() == '—')
+          row.$1.toLowerCase().replaceAll(RegExp('[^a-z0-9]'), '').contains('rfid')
               ? (row.$1, shown)
               : row,
       ];
@@ -370,15 +388,7 @@ class _QuotationItemsPopupState extends State<_QuotationItemsPopup> {
     return '$value ct';
   }
 
-  String _rfidOf(StockItem item) {
-    final direct = item.rfid.trim();
-    if (direct.isNotEmpty && direct.toLowerCase() != 'null') return direct;
-    for (final key in const ['rfid', 'rfidcode', 'tidnumber', 'tid']) {
-      final value = (item.extras[key] ?? '').trim();
-      if (value.isNotEmpty && value.toLowerCase() != 'null') return value;
-    }
-    return '';
-  }
+  String _rfidOf(StockItem item) => _displayRfid(item);
 
   Widget _detailPage(StockItem item) {
     final view = _ItemView(item, gstApplied: widget.gstApplied, gstFraction: widget.gstFraction);
@@ -391,7 +401,7 @@ class _QuotationItemsPopupState extends State<_QuotationItemsPopup> {
           const SizedBox(height: 8),
           Text(_code(item), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.goldText)),
           Text(
-            '${tr('RFID Code')}: ${view.rfid.isEmpty ? '—' : view.rfid}',
+            '${tr('RFID Code')}: ${view.rfid}',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.grey.shade700),
@@ -517,14 +527,21 @@ class _ItemCard extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          view.code,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.goldText, height: 1.1),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                view.code,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.goldText, height: 1.1),
+                              ),
+                            ),
+                            ?actions,
+                          ],
                         ),
                         Text(
-                          '${tr('RFID Code')}: ${view.rfid.isEmpty ? '—' : view.rfid}',
+                          '${tr('RFID Code')}: ${view.rfid}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: Colors.grey.shade700, height: 1.1),
@@ -546,23 +563,19 @@ class _ItemCard extends StatelessWidget {
                             ],
                           ),
                         ),
-                        SizedBox(
-                          height: 28,
-                          child: Row(
-                            children: [
-                              Text(tr('Total'), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.goldText)),
-                              const Spacer(),
-                              Flexible(
-                                child: Text(
-                                  view.totalLabel,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.goldText),
-                                ),
+                        Row(
+                          children: [
+                            Text(tr('Total'), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.goldText)),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                view.totalLabel,
+                                maxLines: 1,
+                                textAlign: TextAlign.right,
+                                style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.goldText),
                               ),
-                              ?actions,
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
                         if (actions == null)
                           Text(tr('Tap · swipe for next'), style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: AppColors.goldText, height: 1.1)),
@@ -659,11 +672,7 @@ class _ItemView {
     return value.split('/').first.trim();
   }
 
-  String get rfid {
-    final direct = item.rfid.trim();
-    if (direct.isNotEmpty && direct.toLowerCase() != 'null') return direct;
-    return _text(const ['rfid', 'rfidcode', 'tidnumber', 'tid']);
-  }
+  String get rfid => _displayRfid(item);
 
   String get product {
     final named = _text(const ['productname', 'name']);
@@ -708,7 +717,7 @@ class _ItemView {
       ('RFID Code', rfid),
       ('Category', _text(const ['categoryname', 'category'])),
       ('Design', item.design.trim().isNotEmpty ? item.design.trim() : _text(const ['designname', 'design'])),
-      ('Purity', _text(const ['purity'])),
+      ('Purity', _text(const ['purity', 'purityname'])),
       ('Gr. Wt', _weight(_text(const ['grosswt', 'grossweight']), item.gross, 'g')),
       ('Net Wt', '${line.weight(line.net)} g'),
       ('Stone Wt', _weight(_text(const ['stonewt', 'stoneweight']), '', 'cts')),
@@ -716,26 +725,25 @@ class _ItemView {
       ('Metal Amt', _money(line.metal)),
       ('Stone Amt', _money(line.stone)),
       ('Diamond Amt', _money(line.diamond)),
-      ('Rate', _money(_num(const ['rate', 'metalrate', 'goldrate']))),
+      ('Rate', _money(_num(const ['rate', 'metalrate', 'goldrate', 'todaysrate', 'ratepergram']))),
       ('Making Amt', _money(line.making)),
       ('Hallmark Amt', _money(_num(const ['hallmarkamt', 'hallmarkamount']))),
-      ('GST Amt', _money(line.gst)),
       ('Tax Amt', _money(line.gst)),
-      ('Total with Tax', _money(line.mrp ? line.total : line.total)),
+      ('Total item amount', _money(line.mrp ? line.total : line.total)),
     ];
     return [
       for (final row in rows)
         if (row.$1 == 'RFID Code' || (row.$2.isNotEmpty && row.$2 != '₹ 0.00'))
-          (row.$1, row.$1 == 'RFID Code' && row.$2.isEmpty ? '—' : row.$2),
+          row,
     ];
   }
 
   List<(String, String)> get cardRows {
-    final wanted = {'RFID Code', 'Design', 'Purity', 'Gr. Wt', 'Net Wt', 'Metal Amt', 'Making Amt', 'GST Amt', 'Tax Amt', 'Total with Tax'};
+    final wanted = {'RFID Code', 'Design', 'Purity', 'Gr. Wt', 'Net Wt', 'Metal Amt', 'Making Amt', 'Tax Amt', 'Total item amount'};
     return [
       for (final row in details)
         if (wanted.contains(row.$1) && (row.$1 == 'RFID Code' || (row.$2.isNotEmpty && row.$2 != '₹ 0.00')))
-          (row.$1, row.$1 == 'RFID Code' && row.$2.isEmpty ? '—' : row.$2),
+          row,
     ];
   }
 

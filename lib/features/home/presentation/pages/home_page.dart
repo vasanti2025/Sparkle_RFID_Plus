@@ -7,6 +7,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_typography.dart';
 import 'role_home.dart';
 import '../../../quotation/presentation/quotation_entry.dart';
+import '../../../invoice/presentation/pages/sparkle_invoice_list_page.dart';
 import '../../../settings/presentation/pages/settings_page.dart';
 import '../../../find/presentation/pages/find_jewellery_page.dart';
 import '../../../inventory/presentation/pages/inventory_page.dart';
@@ -447,6 +448,7 @@ class _ToolGrid extends StatelessWidget {
   static const _tools = <(String, IconData)>[
     (AppStrings.orders, Icons.receipt_long_outlined),
     (AppStrings.quotations, Icons.description_outlined),
+    (AppStrings.invoice, Icons.receipt_outlined),
     (AppStrings.deliveryChallan, Icons.local_shipping_outlined),
     (AppStrings.grn, Icons.inventory_2_outlined),
     (AppStrings.transfers, Icons.swap_horiz),
@@ -669,6 +671,10 @@ class _HomeNavigation extends StatelessWidget {
 
 void _openTool(BuildContext context, String label) {
   switch (label) {
+    case AppStrings.invoice:
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => const SparkleInvoiceListPage()),
+      );
     case AppStrings.orders:
       Navigator.of(context).push(
         MaterialPageRoute<void>(builder: (_) => ordersScreen()),

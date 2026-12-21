@@ -24,35 +24,38 @@ InvoiceTaxChoice? invoiceTaxForBranch({
 }) {
   final usable = rows.where(_activeTax).toList();
   final source = usable.isEmpty ? rows : usable;
+  final sales = [for (final item in source) if (_salesTax(item)) item];
+  final pool = sales.isEmpty ? source : sales;
   Map<String, dynamic>? row;
+  final place = country.trim().toLowerCase();
   if (branchId > 0) {
-    for (final item in source) {
+    for (final item in pool) {
       final id = int.tryParse('${item['BranchId'] ?? 0}') ?? 0;
-      if (id == branchId) {
+      if (id == branchId && _fitsPlace(item, place)) {
         row = item;
         break;
       }
     }
   }
-  final place = country.trim().toLowerCase();
   if (row == null && place.isNotEmpty) {
-    for (final item in source) {
+    for (final item in pool) {
       if (_country(item) == place) {
         row = item;
         break;
       }
     }
   }
-  if (row == null && place == 'india') {
-    for (final item in source) {
-      if (_name(item).toLowerCase().contains('gst')) {
+  if (row == null && (place == 'india' || place.isEmpty)) {
+    for (final item in pool) {
+      final name = _name(item).toLowerCase();
+      if (name == 'gst' || (name.contains('gst') && !name.contains('repair'))) {
         row = item;
         break;
       }
     }
   }
   if (row == null && place.isNotEmpty && place != 'india') {
-    for (final item in source) {
+    for (final item in pool) {
       final name = _name(item).toLowerCase();
       if (name.contains('vat') && _country(item).isEmpty) {
         row = item;
@@ -60,20 +63,45 @@ InvoiceTaxChoice? invoiceTaxForBranch({
       }
     }
   }
-  if (row == null && source.length == 1) row = source.first;
-  if (row == null) return null;
+  if (row == null && pool.length == 1 && _salesTax(pool.first)) row = pool.first;
+  if (row == null || !_salesTax(row)) {
+    if (place == 'india' || place.isEmpty) {
+      return const InvoiceTaxChoice(name: 'GST', percent: 3, country: 'india', india: true);
+    }
+    return null;
+  }
 
   final rawName = _name(row);
   final rowCountry = _country(row);
   final resolved = rowCountry.isNotEmpty ? rowCountry : place;
-  final india = resolved == 'india' || rawName.toLowerCase().contains('gst');
-  final name = rawName.isNotEmpty ? rawName : (india ? 'GST' : 'VAT');
+  final india = resolved == 'india' || resolved.isEmpty || rawName.toLowerCase().contains('gst');
+  final name = india && (rawName.isEmpty || rawName.toLowerCase().contains('repair'))
+      ? 'GST'
+      : (rawName.isNotEmpty ? rawName : (india ? 'GST' : 'VAT'));
+  var percent = _percent(row);
+  if (india && (percent <= 0 || rawName.toLowerCase().contains('repair'))) percent = 3;
   return InvoiceTaxChoice(
     name: name,
-    percent: _percent(row),
+    percent: percent,
     country: resolved,
     india: india,
   );
+}
+
+bool _salesTax(Map<String, dynamic> row) {
+  final name = _name(row).toLowerCase();
+  final type = '${row['TaxType'] ?? ''}'.trim().toLowerCase();
+  final service = '${row['ServiceName'] ?? ''}'.trim().toLowerCase();
+  if (name.contains('repair') || service.contains('repair')) return false;
+  if (type.contains('service')) return false;
+  return true;
+}
+
+bool _fitsPlace(Map<String, dynamic> row, String place) {
+  if (place.isEmpty) return true;
+  final rowCountry = _country(row);
+  if (rowCountry.isEmpty) return true;
+  return rowCountry == place;
 }
 
 bool _activeTax(Map<String, dynamic> row) {

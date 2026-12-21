@@ -187,8 +187,8 @@ void calculateSku(
       sku.totalItemAmount = _round2(sku.mrp);
     } else {
       sku.itemAmount = _round2(sku.mrp);
-      sku.itemGSTAmount = isGstOnItem ? _round2(sku.mrp * taxPercent / 100) : 0;
-      sku.totalItemAmount = _round2(sku.itemAmount + sku.itemGSTAmount);
+      sku.itemGSTAmount = taxPercent > 0 ? _round2(sku.mrp * taxPercent / 100) : 0;
+      sku.totalItemAmount = _round2(sku.itemAmount + (isGstOnItem ? sku.itemGSTAmount : 0));
     }
     sku.metalAmount = 0;
     sku.totalMakingAmount = 0;
@@ -232,11 +232,10 @@ void calculateSku(
     sku.wastageWt = 0;
     sku.fineWastageWt = 0;
   }
+  sku.itemGSTAmount = taxPercent > 0 ? _round2(sku.itemAmount * taxPercent / 100) : 0;
   if (isGstOnItem) {
-    sku.itemGSTAmount = _round2(sku.itemAmount * taxPercent / 100);
     sku.totalItemAmount = _round2(sku.itemAmount + sku.itemGSTAmount);
   } else {
-    sku.itemGSTAmount = 0;
     sku.totalItemAmount = sku.itemAmount;
   }
 }

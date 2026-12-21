@@ -20,7 +20,6 @@ import '../../../../core/utils/result.dart';
 import '../../../auth/data/models/user_model.dart';
 import '../../../auth/presentation/pages/face_capture_page.dart';
 import '../../../auth/presentation/pages/login_page.dart';
-import '../../../invoice/presentation/pages/sparkle_invoice_list_page.dart';
 import '../../../location/background_location_consent.dart';
 import '../../../location/location_sync_service.dart';
 import '../../../location/presentation/location_list_page.dart';
@@ -186,11 +185,6 @@ class _SettingsPageState extends State<SettingsPage> {
                       : tx('reusableOff', 'Web reusable tags only'),
                   value: _settings.reusableTags,
                   onChanged: _settings.setReusableTags,
-                ),
-                _row(
-                  tx('invoice', 'Invoice'),
-                  tx('invoiceHint', 'Create and edit invoices'),
-                  () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SparkleInvoiceListPage())),
                 ),
                 _row(tx('clearData', 'Clear data'), tx('clearLocalData', 'Sign out and clear settings'), _confirmClear, last: true),
               ],

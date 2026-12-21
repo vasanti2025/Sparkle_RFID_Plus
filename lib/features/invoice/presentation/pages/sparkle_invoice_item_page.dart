@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../../core/session/app_session.dart';
 import '../../../../core/theme/app_haptics.dart';
@@ -60,6 +61,9 @@ class _SparkleInvoiceItemPageState extends State<SparkleInvoiceItemPage> {
     for (final controller in _fields.values) {
       controller.addListener(_preview);
     }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _preview();
+    });
   }
 
   @override
@@ -261,28 +265,6 @@ class _SparkleInvoiceItemPageState extends State<SparkleInvoiceItemPage> {
 
   static const _masterKeys = {'SKU', 'Category', 'Product', 'Design', 'Purity'};
 
-  /// Short weight, piece and percent fields. Amount fields stay two per row.
-  static const _tripleKeys = {
-    'GrossWt',
-    'Qty',
-    'StoneWt',
-    'StonePieces',
-    'DiamondWeight',
-    'DiamondPieces',
-    'FinePercent',
-    'MakingPercent',
-    'MakingFixedWastage',
-    'NetWt',
-    'FineWt',
-    'WastageWt',
-    'FineWastageWt',
-    'TotalWt',
-    'PackingWeight',
-    'Pieces',
-    'CutGrossWt',
-    'CutNetWt',
-  };
-
   List<Widget> _pack(InvoiceSku sku) {
     final slots = <({Widget child, int columns})>[];
     final products = _linked(_products, 'CategoryId', sku.categoryId);
@@ -333,7 +315,6 @@ class _SparkleInvoiceItemPageState extends State<SparkleInvoiceItemPage> {
       }
       final columns = switch (control.key) {
         'OldGoldPurchase' || 'IsMrpTaxInclusive' => 1,
-        _ when _tripleKeys.contains(control.key) => 3,
         _ => 2,
       };
       slots.add((child: _controlField(sku, control), columns: columns));
@@ -642,7 +623,14 @@ class _SparkleInvoiceItemPageState extends State<SparkleInvoiceItemPage> {
       required: control.mandatory || invoiceFieldRequired(control),
       hint: control.placeholder,
       controller: _fields[control.key],
-      keyboardType: control.kind.contains('number') ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text,
+      keyboardType: control.key == 'Qty' || control.key == 'Pieces'
+          ? TextInputType.number
+          : control.kind.contains('number')
+              ? const TextInputType.numberWithOptions(decimal: true)
+              : TextInputType.text,
+      inputFormatters: control.key == 'Qty' || control.key == 'Pieces'
+          ? [FilteringTextInputFormatter.digitsOnly]
+          : null,
     );
   }
 

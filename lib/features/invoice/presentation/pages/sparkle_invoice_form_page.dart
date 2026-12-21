@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
+import '../../../../core/di/injection.dart';
 import '../../../../core/error/exceptions.dart';
 import '../../../../core/rfid/rfid_service.dart';
 import '../../../../core/rfid/tray_connect_sheet.dart';
@@ -66,6 +67,7 @@ class _SparkleInvoiceFormPageState extends State<SparkleInvoiceFormPage> {
   List<InvoiceBranch> _branches = const [];
   Map<int, InvoiceBranchPlace> _places = const {};
   List<Map<String, dynamic>> _taxes = const [];
+  Map<String, double> _purityRates = const {};
   List<Map<String, dynamic>> _coupons = const [];
   List<Map<String, dynamic>> _offers = const [];
   CustomerIndex _customers = CustomerIndex(const []);
@@ -113,6 +115,9 @@ class _SparkleInvoiceFormPageState extends State<SparkleInvoiceFormPage> {
             _branches = [for (final place in places) (id: place.id, name: place.name)];
           }
           _taxes = await _api.taxMasters();
+          try {
+            _purityRates = await Injection.orders.dailyRates(AppSession.clientCode);
+          } catch (_) {}
           _coupons = await _api.coupons();
         } catch (_) {}
       }
@@ -231,7 +236,7 @@ class _SparkleInvoiceFormPageState extends State<SparkleInvoiceFormPage> {
       }
     }
     for (final sku in _form.skus) {
-      calculateSku(sku, isGstOnItem: _form.isGstOnItem, taxPercent: _form.taxPercent);
+      calculateSku(sku, isGstOnItem: _form.isGstOnItem, taxPercent: _form.gstCheckbox ? _form.taxPercent : 0);
     }
   }
 
@@ -317,7 +322,12 @@ class _SparkleInvoiceFormPageState extends State<SparkleInvoiceFormPage> {
           break;
         }
       }
+      match ??= rows.length == 1 ? rows.first : null;
       if (match == null) {
+        if (rows.isNotEmpty) {
+          setState(() => _stockHits = rows.take(8).toList());
+          return;
+        }
         _toast('No labelled stock for $code');
         return;
       }
@@ -360,7 +370,7 @@ class _SparkleInvoiceFormPageState extends State<SparkleInvoiceFormPage> {
   }
 
   bool _takeStock(Map<String, dynamic> row, {bool clearScan = true}) {
-    final sku = skuFromStock(row);
+    final sku = skuFromStock(row, metalRate: _stockRate(row));
     final code = sku.itemCode.trim().toLowerCase();
     final rfid = sku.rfidCode.trim().toLowerCase();
     final exists = _form.skus.any((current) {
@@ -369,7 +379,7 @@ class _SparkleInvoiceFormPageState extends State<SparkleInvoiceFormPage> {
       return (code.isNotEmpty && item == code) || (rfid.isNotEmpty && tag == rfid && tag.isNotEmpty);
     });
     if (exists) return false;
-    calculateSku(sku, isGstOnItem: _form.isGstOnItem, taxPercent: _form.taxPercent);
+    calculateSku(sku, isGstOnItem: _form.isGstOnItem, taxPercent: _form.gstCheckbox ? _form.taxPercent : 0);
     _form.skus.add(sku);
     if (clearScan) {
       _scan.clear();
@@ -575,7 +585,7 @@ class _SparkleInvoiceFormPageState extends State<SparkleInvoiceFormPage> {
         builder: (_) => SparkleInvoiceItemPage(
           sku: sku,
           isGstOnItem: _form.isGstOnItem,
-          taxPercent: _form.taxPercent,
+          taxPercent: _form.gstCheckbox ? _form.taxPercent : 0,
           controls: invoiceControlsIn(_controls, 'item'),
           allowUrd: urd || _form.skus.any((line) => !line.oldGoldPurchase),
         ),
@@ -595,7 +605,7 @@ class _SparkleInvoiceFormPageState extends State<SparkleInvoiceFormPage> {
         builder: (_) => SparkleInvoiceItemPage(
           sku: _form.skus[index],
           isGstOnItem: _form.isGstOnItem,
-          taxPercent: _form.taxPercent,
+          taxPercent: _form.gstCheckbox ? _form.taxPercent : 0,
           controls: invoiceControlsIn(_controls, 'item'),
           allowUrd: false,
         ),
@@ -1483,7 +1493,7 @@ class _SparkleInvoiceFormPageState extends State<SparkleInvoiceFormPage> {
       money(sku.itemGSTAmount),
       money(sku.oldGoldPurchase ? sku.amount : sku.totalItemAmount),
       grams(sku.packingWeight),
-      grams(sku.diamondWeight),
+      '${grams(sku.diamondWeight)} ct',
       money(sku.mrp),
       sku.boxName,
       _form.branchName,
@@ -1600,6 +1610,20 @@ class _SparkleInvoiceFormPageState extends State<SparkleInvoiceFormPage> {
     return null;
   }
 
+  double _stockRate(Map<String, dynamic> row) {
+    final purityId = '${row['PurityId'] ?? ''}'.trim();
+    if (purityId.isNotEmpty && purityId != '0') {
+      final byId = _purityRates['id:$purityId'] ?? 0;
+      if (byId > 0) return byId;
+    }
+    final purity = '${row['PurityName'] ?? row['Purity'] ?? ''}'.trim().toLowerCase();
+    if (purity.isNotEmpty) {
+      final byName = _purityRates[purity] ?? 0;
+      if (byName > 0) return byName;
+    }
+    return 0;
+  }
+
   void _rememberBranch() {
     final place = _places[_form.branchId];
     if (place == null) return;
@@ -1623,7 +1647,7 @@ class _SparkleInvoiceFormPageState extends State<SparkleInvoiceFormPage> {
       _form.branchCountry = choice.country;
     }
     for (final sku in _form.skus) {
-      calculateSku(sku, isGstOnItem: _form.isGstOnItem, taxPercent: _form.taxPercent);
+      calculateSku(sku, isGstOnItem: _form.isGstOnItem, taxPercent: _form.gstCheckbox ? _form.taxPercent : 0);
     }
     _form.recalculate();
   }

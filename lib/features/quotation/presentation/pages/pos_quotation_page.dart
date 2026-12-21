@@ -17,9 +17,12 @@ import '../../domain/entities/quotation_detail.dart';
 import '../../domain/entities/quotation_draft.dart';
 import '../../domain/entities/quotation_field.dart';
 import '../../../orders/domain/order_math.dart';
+import '../../domain/diamond_amount.dart';
 import '../../domain/quotation_math.dart';
 import '../../domain/entities/stock_item.dart';
 import '../widgets/quotation_items_popup.dart';
+import '../../../../core/widgets/code_scan_page.dart';
+import '../../../../core/widgets/item_thumb.dart';
 import 'add_customer_page.dart';
 import '../../../../core/theme/app_haptics.dart';
 
@@ -70,11 +73,13 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
 
   List<QuotationField> get _gridFields {
     if (widget.orderMode) {
-      return _ensureEditFields(
-        _fieldsIn('middle').where((field) => !field.isCustomer).toList(),
+      return _sequenceFields(
+        _ensureEditFields(
+          _fieldsIn('middle').where((field) => !field.isCustomer).toList(),
+        ),
       );
     }
-    return _ensureEditFields(_quotationGrid(_dedupedQuotationFields()));
+    return _sequenceFields(_ensureEditFields(_quotationGrid(_dedupedQuotationFields())));
   }
 
   List<QuotationField> _dedupedQuotationFields() {
@@ -155,7 +160,15 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
       QuotationField(key: 'makingamt', label: 'Making Amt', placeholder: '', place: 'middle', priority: 0, type: 'number'),
       QuotationField(key: 'itemamt', label: 'Total Item Amt', placeholder: '', place: 'middle', priority: 0, type: 'number'),
       QuotationField(key: 'taxamt', label: 'Tax Amt', placeholder: '', place: 'middle', priority: 0, type: 'number'),
-      QuotationField(key: 'totalwithtax', label: 'Total with Tax', placeholder: '', place: 'middle', priority: 0, type: 'number'),
+      QuotationField(key: 'totalwithtax', label: 'Total item amount', placeholder: '', place: 'middle', priority: 0, type: 'number'),
+      QuotationField(key: 'stonewt', label: 'Stone Wt', placeholder: '', place: 'middle', priority: 0, type: 'number'),
+      QuotationField(key: 'stonepcs', label: 'Stone Pcs', placeholder: '', place: 'middle', priority: 0, type: 'number'),
+      QuotationField(key: 'stoneamt', label: 'Stone Amt', placeholder: '', place: 'middle', priority: 0, type: 'number'),
+      QuotationField(key: 'diamondwt', label: 'Diamond Wt (ct)', placeholder: '', place: 'middle', priority: 0, type: 'number'),
+      QuotationField(key: 'diamondpcs', label: 'Diamond Pcs', placeholder: '', place: 'middle', priority: 0, type: 'number'),
+      QuotationField(key: 'diamondamt', label: 'Diamond Amt', placeholder: '', place: 'middle', priority: 0, type: 'number'),
+      QuotationField(key: 'makingpergram', label: 'Making/gm', placeholder: '', place: 'middle', priority: 0, type: 'number'),
+      QuotationField(key: 'makingfixedamt', label: 'Fix Making', placeholder: '', place: 'middle', priority: 0, type: 'number'),
     ];
     final next = [...fields];
     for (final field in added) {
@@ -187,11 +200,123 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
           ? 'taxamt'
           : field.key == 'totalwithtax'
           ? 'totalwithtax'
+          : field.key == 'stonewt'
+          ? 'stonewt'
+          : field.key == 'stonepcs'
+          ? 'stonepcs'
+          : field.key == 'stoneamt'
+          ? 'stoneamt'
+          : field.key == 'diamondwt'
+          ? 'diamondwt'
+          : field.key == 'diamondpcs'
+          ? 'diamondpcs'
+          : field.key == 'diamondamt'
+          ? 'diamondamt'
+          : field.key == 'makingpergram'
+          ? 'makinggram'
+          : field.key == 'makingfixedamt'
+          ? 'fixmaking'
           : 'itemamt';
-      if (next.any((current) => _isQuotationKind(current, kind))) continue;
+      if (next.any((current) => _fieldKind(current) == kind)) continue;
       next.add(field);
     }
     return next;
+  }
+
+  String _fieldKind(QuotationField field) {
+    final token = '${field.keyToken} ${field.labelToken}';
+    if (token.contains('branch')) return 'branch';
+    if (token.contains('category')) return 'category';
+    if (token.contains('product') && !token.contains('code')) return 'product';
+    if (token.contains('design')) return 'design';
+    if (token.contains('purity')) return 'purity';
+    if (token.contains('totalwt') || token.contains('totalweight')) return 'totalwt';
+    if (token.contains('gross')) return 'grosswt';
+    if (token.contains('stone') && (token.contains('pcs') || token.contains('piece'))) return 'stonepcs';
+    if (token.contains('stone') && (token.contains('amt') || token.contains('amount'))) return 'stoneamt';
+    if (token.contains('stone')) return 'stonewt';
+    if (token.contains('diapcs') ||
+        token.contains('diapiece') ||
+        (token.contains('diamond') && (token.contains('pcs') || token.contains('piece')))) {
+      return 'diamondpcs';
+    }
+    if (token.contains('diaamt') ||
+        token.contains('diaamount') ||
+        (token.contains('diamond') && (token.contains('amt') || token.contains('amount')))) {
+      return 'diamondamt';
+    }
+    if (token.contains('diarate') || (token.contains('diamond') && token.contains('rate'))) return 'diamondrate';
+    if (token.contains('diamond') || token.contains('diawt') || token.contains('diaweight')) return 'diamondwt';
+    if (_isNetWeightToken(field.keyToken) || _isNetWeightToken(field.labelToken)) return 'netwt';
+    if (_isPiecesField(field) && (token.contains('pcs') || token.contains('piece'))) return 'pieces';
+    if (token.contains('qty') || token.contains('quantity')) return 'qty';
+    if (_isQuotationKind(field, 'rate')) return 'rate';
+    if (token.contains('fineplus') || token.contains('finewastage')) return 'fineplus';
+    if (token.contains('makingpercent') ||
+        token.contains('makingpercentage') ||
+        token.contains('makpercent') ||
+        token.contains('wastage') ||
+        field.labelToken == 'mak') {
+      return 'wastage';
+    }
+    if (token.contains('makingpergram') || token.contains('makinggram') || token.contains('makgram')) {
+      return 'makinggram';
+    }
+    if (token.contains('makingfixed') ||
+        token.contains('fixmaking') ||
+        token.contains('fixedmaking') ||
+        token.contains('fixmak')) {
+      return 'fixmaking';
+    }
+    if (_isQuotationKind(field, 'metalamt')) return 'metalamt';
+    if (_isQuotationKind(field, 'makingamt')) return 'makingamt';
+    if (_isQuotationKind(field, 'itemamt')) return 'itemamt';
+    if (_isQuotationKind(field, 'taxamt')) return 'taxamt';
+    if (_isQuotationKind(field, 'totalwithtax')) return 'totalwithtax';
+    if (_isQuotationKind(field, 'mrp')) return 'mrp';
+    return '';
+  }
+
+  int _fieldRank(QuotationField field) {
+    return switch (_fieldKind(field)) {
+      'branch' => 0,
+      'category' => 1,
+      'product' => 2,
+      'design' => 3,
+      'purity' => 4,
+      'totalwt' => 5,
+      'grosswt' => 6,
+      'stonewt' => 7,
+      'diamondwt' => 8,
+      'netwt' => 9,
+      'pieces' => 10,
+      'stonepcs' => 11,
+      'diamondpcs' => 12,
+      'qty' => 13,
+      'rate' => 14,
+      'wastage' => 15,
+      'makinggram' => 16,
+      'fixmaking' => 17,
+      'metalamt' => 18,
+      'stoneamt' => 19,
+      'diamondamt' => 20,
+      'makingamt' => 21,
+      'itemamt' => 22,
+      'taxamt' => 23,
+      'totalwithtax' => 24,
+      'mrp' => 25,
+      _ => 100,
+    };
+  }
+
+  List<QuotationField> _sequenceFields(List<QuotationField> fields) {
+    final indexed = [for (var index = 0; index < fields.length; index++) (index, fields[index])];
+    indexed.sort((a, b) {
+      final rank = _fieldRank(a.$2).compareTo(_fieldRank(b.$2));
+      if (rank != 0) return rank;
+      return a.$1.compareTo(b.$1);
+    });
+    return [for (final row in indexed) row.$2];
   }
 
   List<QuotationField> _quotationGrid(List<QuotationField> fields) {
@@ -460,8 +585,11 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
       _readingTag = true;
       _seenTags = 0;
     });
+    final preferTray = await RfidService.instance.useConnectedTray();
+    if (!mounted) return;
     final read = await _tray.collect(
       fast: widget.orderMode,
+      preferTray: preferTray,
       onCount: (count) {
         if (mounted) setState(() => _seenTags = count);
       },
@@ -589,12 +717,10 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
 
   void _useItem(StockItem raw) {
     _commitFormItem();
+    final rated = withDiamondAmount(_withTodayRate(raw));
     final priced = widget.orderMode
-        ? priceOrderSelection(raw, purityRate: _purityRate(raw))
-        : priceQuotationEdit(
-            raw,
-            purityRate: _stockRate(raw) > 0 ? 0 : _purityRate(raw),
-          );
+        ? priceOrderSelection(rated, purityRate: _stockRate(rated) > 0 ? 0 : _purityRate(rated))
+        : priceQuotationEdit(rated);
     final item = widget.orderMode
         ? _applyOrderTotals(priced, keepMaking: false, keepAmount: false)
         : _applyQuotationTotals(priced, keepMaking: false, keepAmount: false);
@@ -685,9 +811,44 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
   }
 
   double _purityRate(StockItem item) {
+    final purityId = (item.extras['purityid'] ?? '').trim();
+    if (purityId.isNotEmpty && purityId != '0') {
+      final byId = _purityRates['id:$purityId'] ?? 0;
+      if (byId > 0) return byId;
+    }
     final purity = (item.extras['purity'] ?? item.extras['purityname'] ?? '').trim().toLowerCase();
     if (purity.isEmpty) return 0;
     return _purityRates[purity] ?? 0;
+  }
+
+  StockItem _withTodayRate(StockItem item) {
+    final extras = Map<String, String>.from(item.extras);
+    double read(List<String> keys) {
+      for (final key in keys) {
+        final value = double.tryParse((extras[key] ?? '').replaceAll(',', '').trim()) ?? 0;
+        if (value > 0) return value;
+      }
+      return 0;
+    }
+
+    var rate = _purityRate(item);
+    if (rate <= 0) rate = read(const ['rate', 'metalrate', 'goldrate']);
+    if (rate <= 0) rate = read(const ['todaysrate', 'ratepergram']);
+    if (rate <= 0) return item;
+    final rateText = rate.toStringAsFixed(2);
+    extras['rate'] = rateText;
+    extras['metalrate'] = rateText;
+    extras['goldrate'] = rateText;
+    if ((extras['todaysrate'] ?? '').trim().isEmpty) extras['todaysrate'] = rateText;
+    return StockItem(
+      itemCode: item.itemCode,
+      name: item.name,
+      rfid: item.rfid,
+      gross: item.gross,
+      net: item.net,
+      design: item.design,
+      extras: extras,
+    );
   }
 
   String? _valueFor(QuotationField field, StockItem item) {
@@ -724,8 +885,10 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
       'itemamount': ['itemamt', 'itemamount', 'totalitemamount', 'amount'],
       'totalitemamount': ['itemamt', 'itemamount', 'totalitemamount', 'amount'],
       'making': ['making', 'makingpercent', 'makingplus'],
-      'diamondpcs': ['diamondpcs', 'diamondpieces'],
-      'rate': ['rate'],
+      'diamondpcs': ['diamondpcs', 'diamondpieces', 'totaldiamondpieces'],
+      'stonepcs': ['stonepcs', 'stonepieces', 'totalstonepieces'],
+      'stonepieces': ['stonepcs', 'stonepieces', 'totalstonepieces'],
+      'rate': ['rate', 'ratepergram', 'todaysrate', 'metalrate', 'goldrate'],
       'stoneamt': ['stoneamt', 'stoneamount'],
       'diamondamt': ['diamondamt', 'diamondamount'],
       'metalamt': ['metalamt', 'metalamount'],
@@ -995,6 +1158,10 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
       'hsn': 'hsncode',
       'hsncode': 'hsncode',
       'diamondpcs': 'diamondpcs',
+      'diamondpieces': 'diamondpcs',
+      'stonepcs': 'stonepcs',
+      'stonepieces': 'stonepcs',
+      'totalstonepieces': 'stonepcs',
       'mrp': 'mrp',
       'taxamt': 'taxamt',
       'taxamount': 'taxamt',
@@ -1095,7 +1262,7 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
         ? ''
         : (_inputKey(edited.labelToken) ?? _inputKey(edited.keyToken) ?? edited.keyToken);
     var priced = priceQuotationEdit(
-      current,
+      withDiamondAmount(current, keepAmount: editedKey == 'diamondamt'),
       lockNet: edited != null &&
           (_isNetWeightToken(edited.keyToken) || _isNetWeightToken(edited.labelToken)),
       purityRate: editedToken.contains('purity') ? _purityRate(current) : 0,
@@ -1106,7 +1273,7 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
       keepAmount: editedKey == 'itemamt',
     );
     _items[index] = priced;
-    const derived = {'netwt', 'metalamt', 'makingamt', 'itemamt', 'rate', 'finepluswt', 'totalwt', 'grosswt', 'taxamt', 'totalwithtax'};
+    const derived = {'netwt', 'metalamt', 'makingamt', 'itemamt', 'rate', 'finepluswt', 'totalwt', 'grosswt', 'taxamt', 'totalwithtax', 'diamondamt'};
     for (final field in _gridFields) {
       if (edited != null && field.key == edited.key) continue;
       final token = _inputKey(field.labelToken) ?? _inputKey(field.keyToken) ?? field.keyToken;
@@ -1465,6 +1632,10 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
                       const SizedBox(height: 12),
                       ],
                       _lookupBar(),
+                      if (_formImageItem() != null) ...[
+                        const SizedBox(height: 10),
+                        _formImage(),
+                      ],
                       if (_suggestions.isNotEmpty) ...[
                       const SizedBox(height: 8),
                         _suggestionList(),
@@ -1501,6 +1672,7 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
         onChanged: _onTagChanged,
         onSubmitted: (_) => _scanLookup(),
         actions: [
+          _roundScan(_scanCamera),
           _roundAdd(_pickItem),
         ],
       ),
@@ -1969,12 +2141,27 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
 
   double get _discount => double.tryParse((_fields['discount']?.text ?? '').replaceAll(',', '').trim()) ?? 0;
 
+  String _popupRfid(StockItem item) {
+    final code = item.itemCode.trim().toLowerCase();
+    final hardware = <String>{
+      for (final key in const ['tidnumber', 'tid', 'tidvalue'])
+        (item.extras[key] ?? '').trim().toLowerCase(),
+    }..removeWhere((value) => value.isEmpty);
+    for (final value in [item.extras['rfidcode'], item.extras['rfid'], item.rfid]) {
+      final text = (value ?? '').trim();
+      if (text.isEmpty || text.toLowerCase() == 'null') continue;
+      final lower = text.toLowerCase();
+      if (code.isNotEmpty && lower == code) continue;
+      if (hardware.contains(lower)) continue;
+      return text;
+    }
+    return '';
+  }
+
   List<(String, String)> _orderPopupLines(StockItem item) {
-    final rfid = item.rfid.trim().isNotEmpty
-        ? item.rfid.trim()
-        : (item.extras['rfid'] ?? item.extras['rfidcode'] ?? '').trim();
+    final rfid = _popupRfid(item);
     return [
-      ('RFID Code', rfid.isEmpty ? '—' : rfid),
+      ('RFID Code', rfid),
       for (final field in _fieldsIn('summarytable'))
         (field.label, _summaryCell(field, item)),
     ];
@@ -1986,6 +2173,8 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
       if (item.design.isNotEmpty) return item.design;
       if (item.name.isNotEmpty) return item.name;
     }
+    final token = '${field.keyToken} ${field.labelToken}'.toLowerCase();
+    if (token.contains('rfid')) return _popupRfid(item);
     final value = _valueFor(field, item);
     if (value != null && value.isNotEmpty) {
       if (_isDiamondWeight(field) &&
@@ -2236,6 +2425,58 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
           ...actions,
           const SizedBox(width: 6),
         ],
+      ),
+    );
+  }
+
+  Widget _roundScan(VoidCallback onTap) {
+    return Padding(
+      padding: const EdgeInsets.only(right: 6),
+      child: Material(
+        color: Colors.white,
+        shape: const CircleBorder(side: BorderSide(color: AppColors.goldText, width: 1.4)),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: AppHaptics.press(onTap),
+          child: const SizedBox(
+            width: 34,
+            height: 34,
+            child: Icon(Icons.qr_code_scanner, size: 18, color: AppColors.goldText),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _scanCamera() async {
+    final code = await scanItemCode(context);
+    if (code == null || code.trim().isEmpty || !mounted) return;
+    _lookup.text = code.trim();
+    await _scanLookup();
+  }
+
+  StockItem? _formImageItem() {
+    for (final item in _items) {
+      if (_isFormItem(item)) return item;
+    }
+    return null;
+  }
+
+  Widget _formImage() {
+    final item = _formImageItem();
+    if (item == null) return const SizedBox.shrink();
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: ItemThumb(
+        name: item.name.isEmpty ? item.itemCode : item.name,
+        image: preferImage(
+          namedImage(item.extras),
+          Injection.quotations.labeledStockImage(_clientCode, [
+            item.itemCode,
+            item.rfid,
+            item.identity,
+          ]),
+        ),
       ),
     );
   }
