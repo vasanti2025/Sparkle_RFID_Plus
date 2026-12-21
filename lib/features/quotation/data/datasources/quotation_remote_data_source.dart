@@ -862,6 +862,15 @@ class QuotationRemoteDataSource {
     extras.putIfAbsent('grosswt', () => gross);
     extras.putIfAbsent('netwt', () => net);
     extras.putIfAbsent('rfid', () => rfid);
+    extras.putIfAbsent('productname', () => name);
+    _copyAlias(extras, 'purityname', 'purity');
+    _copyAlias(extras, 'category', 'categoryname');
+    _copyAlias(extras, 'pcs', 'pieces');
+    _copyAlias(extras, 'quantity', 'pieces');
+    _copyAlias(extras, 'totalweight', 'totalwt');
+    _copyAlias(extras, 'makingpercentage', 'makingpercent');
+    _copyAlias(extras, 'wastage', 'makingpercent');
+    _copyAlias(extras, 'finewastagewt', 'finepluswt');
     _copyAlias(extras, 'metalrate', 'rate');
     _copyAlias(extras, 'goldrate', 'rate');
     _copyAlias(extras, 'metalamount', 'metalamt');

@@ -24,6 +24,7 @@ import '../../domain/entities/quotation_detail.dart';
 import '../../domain/entities/quotation_draft.dart';
 import '../../domain/entities/quotation_summary.dart';
 import '../../domain/entities/stock_item.dart';
+import '../../domain/quotation_math.dart';
 import '../quotation_output.dart';
 import '../widgets/stock_picker_sheet.dart';
 import 'add_customer_page.dart';
@@ -1208,19 +1209,29 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
       ),
       child: Row(
         children: [
-          _thumb(name),
-          const SizedBox(width: 10),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(name, style: _qText(size: 13, weight: FontWeight.w600)),
-                Text(
-                  '${item.itemCode} · ${tr(AppStrings.grossShort)} ${item.gross.isEmpty ? '—' : item.gross} g\n'
-                  '${tr(AppStrings.netWeight)} ${item.net.isEmpty ? '—' : item.net}${item.net.isEmpty ? '' : ' g'} · RFID ${item.rfid.isEmpty ? '—' : item.rfid}',
-                  style: _qText(size: 10, color: const Color(0xFF7A705F), height: 1.6),
-                ),
-              ],
+            child: InkWell(
+              onTap: AppHaptics.press(() => _editPiece(item)),
+              borderRadius: BorderRadius.circular(12),
+              child: Row(
+                children: [
+                  _thumb(name),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(name, style: _qText(size: 13, weight: FontWeight.w600)),
+                        Text(
+                          '${item.itemCode} · ${tr(AppStrings.grossShort)} ${item.gross.isEmpty ? '—' : item.gross} g\n'
+                          '${tr(AppStrings.netWeight)} ${item.net.isEmpty ? '—' : item.net}${item.net.isEmpty ? '' : ' g'} · RFID ${item.rfid.isEmpty ? '—' : item.rfid}',
+                          style: _qText(size: 10, color: const Color(0xFF7A705F), height: 1.6),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
           IconButton(
@@ -1231,6 +1242,269 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
         ],
       ),
     );
+  }
+
+  String _pieceValue(StockItem item, List<String> keys, [String fallback = '']) {
+    for (final key in keys) {
+      final value = (item.extras[key] ?? '').trim();
+      if (value.isNotEmpty && value.toLowerCase() != 'null') return value;
+    }
+    return fallback;
+  }
+
+  Future<void> _editPiece(StockItem item) async {
+    final index = _items.indexWhere((current) => current.identity == item.identity);
+    if (index < 0) return;
+    var purityRates = const <String, double>{};
+    if (_clientCode.isNotEmpty) {
+      purityRates = await Injection.orders.dailyRates(_clientCode);
+    }
+    if (!mounted) return;
+    final fields = <String, TextEditingController>{
+      'category': TextEditingController(text: _pieceValue(item, const ['categoryname', 'category'])),
+      'product': TextEditingController(text: _pieceValue(item, const ['productname', 'name'], item.name)),
+      'branch': TextEditingController(text: _pieceValue(item, const ['branchname', 'branch'], _branch.text)),
+      'design': TextEditingController(text: item.design.isNotEmpty ? item.design : _pieceValue(item, const ['designname', 'design'])),
+      'purity': TextEditingController(text: _pieceValue(item, const ['purity', 'purityname'])),
+      'pcs': TextEditingController(text: _pieceValue(item, const ['pieces', 'pcs', 'quantity'], '1')),
+      'total': TextEditingController(text: _pieceValue(item, const ['totalwt', 'totalweight'], item.gross)),
+      'gross': TextEditingController(text: item.gross.isNotEmpty ? item.gross : _pieceValue(item, const ['grosswt', 'grossweight'])),
+      'stone': TextEditingController(text: _pieceValue(item, const ['stonewt', 'stoneweight'])),
+      'diamond': TextEditingController(text: _pieceValue(item, const ['diamondwt', 'diamondweight'])),
+      'net': TextEditingController(text: item.net.isNotEmpty ? item.net : _pieceValue(item, const ['netwt', 'netweight'])),
+      'wastage': TextEditingController(text: _pieceValue(item, const ['wastage', 'makingpercent', 'makingpercentage'])),
+      'fine': TextEditingController(text: _pieceValue(item, const ['finepluswt', 'finewastagewt', 'fixedwt'])),
+      'making': TextEditingController(text: _pieceValue(item, const ['makingamt', 'makingamount', 'makingcharg'])),
+      'amount': TextEditingController(text: _pieceValue(item, const ['itemamt', 'itemamount', 'totalitemamount', 'amount'])),
+    };
+    var lockNet = false;
+    var keepMaking = false;
+    var keepAmount = false;
+    var keepFine = false;
+    var purityChanged = false;
+    var writing = false;
+
+    void write(String key, String value) {
+      final controller = fields[key]!;
+      if (controller.text == value) return;
+      writing = true;
+      controller.text = value;
+      writing = false;
+    }
+
+    StockItem draftItem() {
+      final extras = Map<String, String>.from(item.extras);
+      extras['categoryname'] = fields['category']!.text.trim();
+      extras['productname'] = fields['product']!.text.trim();
+      extras['branchname'] = fields['branch']!.text.trim();
+      extras['designname'] = fields['design']!.text.trim();
+      extras['purity'] = fields['purity']!.text.trim();
+      extras['pieces'] = fields['pcs']!.text.trim();
+      extras['totalwt'] = fields['total']!.text.trim();
+      extras['grosswt'] = fields['gross']!.text.trim();
+      extras['stonewt'] = fields['stone']!.text.trim();
+      extras['diamondwt'] = fields['diamond']!.text.trim();
+      extras['netwt'] = fields['net']!.text.trim();
+      extras['makingpercent'] = fields['wastage']!.text.trim();
+      extras['wastage'] = fields['wastage']!.text.trim();
+      extras['finepluswt'] = fields['fine']!.text.trim();
+      extras['makingamt'] = fields['making']!.text.trim();
+      extras['itemamt'] = fields['amount']!.text.trim();
+      return StockItem(
+        itemCode: item.itemCode,
+        name: fields['product']!.text.trim().isEmpty ? item.name : fields['product']!.text.trim(),
+        rfid: item.rfid,
+        gross: fields['gross']!.text.trim(),
+        net: fields['net']!.text.trim(),
+        design: fields['design']!.text.trim(),
+        extras: extras,
+      );
+    }
+
+    void recalc() {
+      if (writing) return;
+      final purity = fields['purity']!.text.trim().toLowerCase();
+      final purityRate = purityChanged ? (purityRates[purity] ?? 0) : 0.0;
+      var priced = priceQuotationEdit(draftItem(), lockNet: lockNet, purityRate: purityRate);
+      final line = priceLine(priced, applyGst: false, gstFraction: 0);
+      var making = keepMaking
+          ? (double.tryParse(fields['making']!.text.trim()) ?? line.making)
+          : line.making;
+      var amount = line.mrp ? line.total : line.stone + line.diamond + line.metal + making;
+      if (keepAmount) {
+        final typed = double.tryParse(fields['amount']!.text.trim());
+        if (typed != null && typed > 0) amount = typed;
+      }
+      final net = double.tryParse(priced.net) ?? line.net;
+      final wastage = double.tryParse(fields['wastage']!.text.trim()) ?? 0;
+      final finePer = double.tryParse(_pieceValue(item, const ['fineper', 'finepercentage'])) ?? 0;
+      final typedFine = double.tryParse(fields['fine']!.text.trim()) ?? 0;
+      final fine = keepFine
+          ? typedFine
+          : ((finePer > 0 || wastage > 0)
+              ? net * ((finePer > 0 ? finePer : 100) + wastage) / 100
+              : typedFine);
+      write('net', priced.net);
+      if (!keepMaking) write('making', making.toStringAsFixed(2));
+      if (!keepAmount) write('amount', amount.toStringAsFixed(2));
+      if (!keepFine) write('fine', fine.toStringAsFixed(3));
+      if (fields['total']!.text.trim().isEmpty) write('total', priced.gross);
+    }
+
+    if (fields['making']!.text.trim().isEmpty ||
+        fields['amount']!.text.trim().isEmpty ||
+        fields['fine']!.text.trim().isEmpty) {
+      recalc();
+    }
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) {
+        return SheetInset(
+          child: oqDirection(Padding(
+            padding: EdgeInsets.fromLTRB(20, 16, 20, 16 + MediaQuery.viewInsetsOf(context).bottom),
+            child: SizedBox(
+              height: MediaQuery.sizeOf(context).height * 0.82,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(tr('Edit'), style: _qText(size: 18, weight: FontWeight.w700)),
+                  const SizedBox(height: 8),
+                  Text(
+                    item.itemCode.isEmpty ? item.rfid : item.itemCode,
+                    style: _qText(size: 13, color: _muted),
+                  ),
+                  const SizedBox(height: 12),
+                  Expanded(
+                    child: ListView(
+                      children: [
+                        for (final entry in [
+                          ('category', tr('Category'), false),
+                          ('product', tr('Product'), false),
+                          ('branch', tr('Branch'), false),
+                          ('design', tr('Design'), false),
+                          ('purity', tr('Purity'), false),
+                          ('pcs', tr('Pcs'), true),
+                          ('total', tr('Total Wt'), true),
+                          ('gross', tr(AppStrings.grossShort), true),
+                          ('stone', tr('Stone Wt'), true),
+                          ('diamond', tr('Diamond Wt'), true),
+                          ('net', tr(AppStrings.netWeight), true),
+                          ('wastage', tr('Wastage %'), true),
+                          ('fine', tr('Fine + Wastage'), true),
+                          ('making', tr('Making Amt'), true),
+                          ('amount', tr('Total Item Amt'), true),
+                        ])
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: TextField(
+                              controller: fields[entry.$1],
+                              style: _qText(size: 14),
+                              keyboardType: entry.$3
+                                  ? const TextInputType.numberWithOptions(decimal: true)
+                                  : TextInputType.text,
+                              decoration: _qInput(entry.$2),
+                              onChanged: (_) {
+                                if (writing) return;
+                                if (entry.$1 == 'net') lockNet = true;
+                                if (entry.$1 == 'gross' || entry.$1 == 'stone' || entry.$1 == 'diamond') {
+                                  lockNet = false;
+                                }
+                                if (entry.$1 == 'making') {
+                                  keepMaking = true;
+                                  keepAmount = false;
+                                } else if (entry.$1 == 'amount') {
+                                  keepAmount = true;
+                                } else if (entry.$1 != 'fine') {
+                                  keepMaking = false;
+                                  keepAmount = false;
+                                }
+                                if (entry.$1 == 'fine') {
+                                  keepFine = true;
+                                } else if (entry.$1 == 'gross' ||
+                                    entry.$1 == 'stone' ||
+                                    entry.$1 == 'diamond' ||
+                                    entry.$1 == 'net' ||
+                                    entry.$1 == 'wastage') {
+                                  keepFine = false;
+                                }
+                                if (entry.$1 == 'purity') purityChanged = true;
+                                if (entry.$1 == 'gross' ||
+                                    entry.$1 == 'stone' ||
+                                    entry.$1 == 'diamond' ||
+                                    entry.$1 == 'net' ||
+                                    entry.$1 == 'wastage' ||
+                                    entry.$1 == 'purity' ||
+                                    entry.$1 == 'making') {
+                                  recalc();
+                                }
+                              },
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: const Color(0xFF20201E),
+                      foregroundColor: AppColors.white,
+                      minimumSize: const Size.fromHeight(52),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    onPressed: () {
+                      recalc();
+                      Navigator.pop(context, true);
+                    },
+                    child: Text(tr('Apply details')),
+                  ),
+                ],
+              ),
+            ),
+          )),
+        );
+      },
+    );
+    if (saved == true && mounted) {
+      recalc();
+      final purity = fields['purity']!.text.trim().toLowerCase();
+      var priced = priceQuotationEdit(
+        draftItem(),
+        lockNet: lockNet,
+        purityRate: purityChanged ? (purityRates[purity] ?? 0) : 0,
+      );
+      final extras = Map<String, String>.from(priced.extras);
+      extras['makingamt'] = fields['making']!.text.trim();
+      extras['itemamt'] = fields['amount']!.text.trim();
+      extras['totalitemamount'] = extras['itemamt']!;
+      extras['finepluswt'] = fields['fine']!.text.trim();
+      extras['totalwt'] = fields['total']!.text.trim();
+      extras['categoryname'] = fields['category']!.text.trim();
+      extras['productname'] = fields['product']!.text.trim();
+      extras['branchname'] = fields['branch']!.text.trim();
+      extras['purity'] = fields['purity']!.text.trim();
+      extras['pieces'] = fields['pcs']!.text.trim();
+      extras['wastage'] = fields['wastage']!.text.trim();
+      extras['makingpercent'] = fields['wastage']!.text.trim();
+      extras['stonewt'] = fields['stone']!.text.trim();
+      extras['diamondwt'] = fields['diamond']!.text.trim();
+      extras['grosswt'] = fields['gross']!.text.trim();
+      extras['netwt'] = priced.net;
+      setState(() {
+        _items[index] = StockItem(
+          itemCode: priced.itemCode,
+          name: priced.name,
+          rfid: priced.rfid,
+          gross: priced.gross,
+          net: priced.net,
+          design: priced.design,
+          extras: extras,
+        );
+      });
+    }
+    for (final controller in fields.values) {
+      controller.dispose();
+    }
   }
 
   Widget _empty(String title, String body) {

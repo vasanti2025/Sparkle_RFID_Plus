@@ -12,6 +12,8 @@ Future<void> showQuotationItemsPopup(
   required bool gstApplied,
   required double gstFraction,
   List<List<(String, String)>>? orderLines,
+  ValueChanged<int>? onEdit,
+  ValueChanged<int>? onDelete,
 }) {
   if (items.isEmpty) return Future.value();
   return showDialog<void>(
@@ -23,6 +25,8 @@ Future<void> showQuotationItemsPopup(
       gstApplied: gstApplied,
       gstFraction: gstFraction,
       orderLines: orderLines,
+      onEdit: onEdit,
+      onDelete: onDelete,
     )),
   );
 }
@@ -33,26 +37,42 @@ class _QuotationItemsPopup extends StatefulWidget {
     required this.gstApplied,
     required this.gstFraction,
     this.orderLines,
+    this.onEdit,
+    this.onDelete,
   });
 
   final List<StockItem> items;
   final bool gstApplied;
   final double gstFraction;
   final List<List<(String, String)>>? orderLines;
+  final ValueChanged<int>? onEdit;
+  final ValueChanged<int>? onDelete;
 
   @override
   State<_QuotationItemsPopup> createState() => _QuotationItemsPopupState();
 }
 
 class _QuotationItemsPopupState extends State<_QuotationItemsPopup> {
+  late List<StockItem> _items;
+  late List<List<(String, String)>>? _orderLines;
   int? _detailIndex;
   PageController? _pages;
 
-  bool get _showingDetail => _detailIndex != null || widget.items.length == 1;
+  bool get _canManage => widget.onEdit != null || widget.onDelete != null;
+
+  bool get _showingDetail => _detailIndex != null || _items.length == 1;
 
   int get _activeIndex {
-    if (widget.items.length == 1) return 0;
+    if (_items.length == 1) return 0;
     return _detailIndex ?? 0;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _items = List<StockItem>.from(widget.items);
+    final lines = widget.orderLines;
+    _orderLines = lines == null ? null : [for (final line in lines) List<(String, String)>.from(line)];
   }
 
   void _open(int index) {
@@ -67,6 +87,82 @@ class _QuotationItemsPopupState extends State<_QuotationItemsPopup> {
     setState(() => _detailIndex = null);
   }
 
+  void _edit(int index) {
+    final edit = widget.onEdit;
+    if (edit == null || index < 0 || index >= _items.length) return;
+    Navigator.of(context).pop();
+    edit(index);
+  }
+
+  void _delete(int index) {
+    final remove = widget.onDelete;
+    if (remove == null || index < 0 || index >= _items.length) return;
+    remove(index);
+    setState(() {
+      _items.removeAt(index);
+      final lines = _orderLines;
+      if (lines != null && index < lines.length) lines.removeAt(index);
+      if (_items.isEmpty) {
+        Navigator.of(context).pop();
+        return;
+      }
+      if (_items.length == 1) {
+        _pages?.dispose();
+        _pages = null;
+        _detailIndex = null;
+        return;
+      }
+      final detail = _detailIndex;
+      if (detail == null) return;
+      final next = detail >= _items.length ? _items.length - 1 : detail;
+      _pages?.dispose();
+      _pages = PageController(initialPage: next);
+      _detailIndex = next;
+    });
+  }
+
+  Widget _manageButtons(int index) {
+    if (!_canManage) return const SizedBox.shrink();
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (widget.onEdit != null)
+          _manageIcon(
+            tooltip: tr('Edit'),
+            icon: Icons.edit_outlined,
+            color: AppColors.goldText,
+            onTap: () => _edit(index),
+          ),
+        if (widget.onDelete != null)
+          _manageIcon(
+            tooltip: tr('Delete'),
+            icon: Icons.delete_outline,
+            color: const Color(0xFFA27361),
+            onTap: () => _delete(index),
+          ),
+      ],
+    );
+  }
+
+  Widget _manageIcon({
+    required String tooltip,
+    required IconData icon,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: AppHaptics.press(onTap),
+        borderRadius: BorderRadius.circular(16),
+        child: Padding(
+          padding: const EdgeInsets.all(4),
+          child: Icon(icon, size: 18, color: color),
+        ),
+      ),
+    );
+  }
+
   @override
   void dispose() {
     _pages?.dispose();
@@ -75,9 +171,12 @@ class _QuotationItemsPopupState extends State<_QuotationItemsPopup> {
 
   @override
   Widget build(BuildContext context) {
+    if (_items.isEmpty) return const SizedBox.shrink();
     final size = MediaQuery.sizeOf(context);
     final landscape = size.width > size.height;
-    final height = _showingDetail ? size.height * 0.86 : size.height * (landscape ? 0.72 : 0.58);
+    final height = _showingDetail
+        ? size.height * 0.86
+        : size.height * (landscape ? 0.78 : (_canManage ? 0.68 : 0.58));
     return Dialog(
       backgroundColor: const Color(0xFFF7F5F6),
       insetPadding: EdgeInsets.symmetric(horizontal: landscape ? 12 : 14, vertical: landscape ? 12 : 24),
@@ -100,16 +199,16 @@ class _QuotationItemsPopupState extends State<_QuotationItemsPopup> {
   }
 
   Widget _header() {
-    final canGoBack = _detailIndex != null && widget.items.length > 1;
-    final item = widget.items[_activeIndex];
+    final canGoBack = _detailIndex != null && _items.length > 1;
+    final item = _items[_activeIndex];
     final title = canGoBack
         ? tr('Item Details')
         : (_showingDetail ? tr('Scanned Item') : tr('Scanned Items'));
     final subtitle = _showingDetail
         ? (canGoBack
-              ? '${_activeIndex + 1} / ${widget.items.length}  ·  ${_code(item)}'
+              ? '${_activeIndex + 1} / ${_items.length}  ·  ${_code(item)}'
               : _code(item))
-        : '${widget.items.length} ${widget.items.length == 1 ? tr('item found') : tr('items found')}';
+        : '${_items.length} ${_items.length == 1 ? tr('item found') : tr('items found')}';
     return Container(
       color: Colors.white,
       padding: const EdgeInsets.fromLTRB(8, 10, 8, 10),
@@ -141,6 +240,7 @@ class _QuotationItemsPopupState extends State<_QuotationItemsPopup> {
               ],
             ),
           ),
+          if (_showingDetail) _manageButtons(_activeIndex),
           IconButton(
             tooltip: tr('Close'),
             onPressed: AppHaptics.press(() => Navigator.of(context).pop()),
@@ -176,17 +276,18 @@ class _QuotationItemsPopupState extends State<_QuotationItemsPopup> {
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
-        itemCount: widget.items.length,
+        itemCount: _items.length,
         separatorBuilder: (_, _) => const SizedBox(width: 12),
         itemBuilder: (context, index) {
           return SizedBox(
             width: width,
             child: _ItemCard(
-              item: widget.items[index],
+              item: _items[index],
               gstApplied: widget.gstApplied,
               gstFraction: widget.gstFraction,
               lines: _linesFor(index),
               onTap: () => _open(index),
+              actions: _canManage ? _manageButtons(index) : null,
             ),
           );
         },
@@ -195,33 +296,33 @@ class _QuotationItemsPopupState extends State<_QuotationItemsPopup> {
   }
 
   Widget _detail() {
-    if (widget.items.length == 1) {
-      return _detailPage(widget.items.first);
+    if (_items.length == 1) {
+      return _detailPage(_items.first);
     }
     final controller = _pages;
-    if (controller == null) return _detailPage(widget.items[_activeIndex]);
+    if (controller == null) return _detailPage(_items[_activeIndex]);
     return PageView.builder(
       controller: controller,
-      itemCount: widget.items.length,
+      itemCount: _items.length,
       onPageChanged: (index) => setState(() => _detailIndex = index),
-      itemBuilder: (context, index) => _detailPage(widget.items[index]),
+      itemBuilder: (context, index) => _detailPage(_items[index]),
     );
   }
 
   List<(String, String)>? _linesFor(int index) {
-    final lines = widget.orderLines;
+    final lines = _orderLines;
     if (lines == null || index < 0 || index >= lines.length) return null;
     return lines[index];
   }
 
   Widget _detailPage(StockItem item) {
     final view = _ItemView(item, gstApplied: widget.gstApplied, gstFraction: widget.gstFraction);
-    final rows = _linesFor(widget.items.indexOf(item)) ?? view.details;
+    final rows = _linesFor(_items.indexOf(item)) ?? view.details;
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
       child: Column(
         children: [
-          SizedBox(height: 180, child: _ItemImage(url: view.imageUrl, expand: true)),
+          SizedBox(height: _canManage ? 156 : 180, child: _ItemImage(url: view.imageUrl, expand: true)),
           const SizedBox(height: 8),
           Text(_code(item), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.goldText)),
           if (view.product.isNotEmpty)
@@ -302,6 +403,7 @@ class _ItemCard extends StatelessWidget {
     required this.gstFraction,
     required this.onTap,
     this.lines,
+    this.actions,
   });
 
   final StockItem item;
@@ -309,6 +411,7 @@ class _ItemCard extends StatelessWidget {
   final double gstFraction;
   final VoidCallback onTap;
   final List<(String, String)>? lines;
+  final Widget? actions;
 
   @override
   Widget build(BuildContext context) {
@@ -339,7 +442,7 @@ class _ItemCard extends StatelessWidget {
                 Expanded(
                   flex: 4,
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
+                    padding: EdgeInsets.fromLTRB(8, 4, 8, actions == null ? 6 : 4),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -347,16 +450,16 @@ class _ItemCard extends StatelessWidget {
                           view.code,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.goldText),
+                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.goldText, height: 1.1),
                         ),
                         if (view.product.isNotEmpty)
                           Text(
                             view.product,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Colors.grey.shade800),
+                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Colors.grey.shade800, height: 1.1),
                           ),
-                        const SizedBox(height: 4),
+                        const SizedBox(height: 2),
                         Expanded(
                           child: ListView(
                             physics: const BouncingScrollPhysics(),
@@ -366,14 +469,26 @@ class _ItemCard extends StatelessWidget {
                             ],
                           ),
                         ),
-                        Row(
-                          children: [
-                            Text(tr('Total'), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.goldText)),
-                            const Spacer(),
-                            Text(view.totalLabel, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.goldText)),
-                          ],
+                        SizedBox(
+                          height: 28,
+                          child: Row(
+                            children: [
+                              Text(tr('Total'), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.goldText)),
+                              const Spacer(),
+                              Flexible(
+                                child: Text(
+                                  view.totalLabel,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800, color: AppColors.goldText),
+                                ),
+                              ),
+                              ?actions,
+                            ],
+                          ),
                         ),
-                        Text(tr('Tap · swipe for next'), style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: AppColors.goldText)),
+                        if (actions == null)
+                          Text(tr('Tap · swipe for next'), style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: AppColors.goldText, height: 1.1)),
                       ],
                     ),
                   ),

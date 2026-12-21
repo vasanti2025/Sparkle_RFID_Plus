@@ -257,6 +257,7 @@ class SparkleOrderLive {
       rfid: piece.rfid,
       gross: grams(piece.grossMg),
       net: grams(piece.netMg),
+      design: extras['designname'] ?? extras['design'] ?? '',
       extras: extras,
     );
   }

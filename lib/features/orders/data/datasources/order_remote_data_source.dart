@@ -407,6 +407,14 @@ class OrderRemoteDataSource {
     extras.putIfAbsent('grosswt', () => gross);
     extras.putIfAbsent('netwt', () => net);
     extras.putIfAbsent('rfid', () => rfid);
+    extras.putIfAbsent('productname', () => name);
+    _alias(extras, 'purityname', 'purity');
+    _alias(extras, 'category', 'categoryname');
+    _alias(extras, 'pcs', 'pieces');
+    _alias(extras, 'quantity', 'pieces');
+    _alias(extras, 'totalweight', 'totalwt');
+    _alias(extras, 'wastage', 'makingpercent');
+    _alias(extras, 'finewastagewt', 'finepluswt');
     _alias(extras, 'ratepergram', 'rate');
     _alias(extras, 'metalrate', 'rate');
     _alias(extras, 'makingfixed', 'makingfixedamt');

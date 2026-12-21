@@ -21,6 +21,7 @@ import '../../../../core/theme/sheet_inset.dart';
 import '../../../../core/utils/result.dart';
 import '../../../quotation/domain/entities/customer_record.dart';
 import '../../../quotation/domain/entities/quotation_detail.dart';
+import '../../../quotation/domain/entities/stock_item.dart';
 import '../../../quotation/presentation/pages/pos_quotation_page.dart';
 import '../../../quotation/presentation/quotation_output.dart';
 import '../../domain/order_math.dart';
@@ -1305,7 +1306,25 @@ class _OrdersPageState extends State<OrdersPage> {
       return value > 0 ? value.toStringAsFixed(3) : '';
     }
 
+    String extraText(List<String> keys, [String fallback = '']) {
+      for (final key in keys) {
+        final value = (piece.extras[key] ?? '').trim();
+        if (value.isNotEmpty && value.toLowerCase() != 'null') return value;
+      }
+      return fallback;
+    }
+
     final branch = TextEditingController(text: piece.branch ?? _draft?.details.branch ?? '');
+    final category = TextEditingController(text: extraText(const ['categoryname', 'category']));
+    final product = TextEditingController(text: extraText(const ['productname', 'name'], piece.name));
+    final design = TextEditingController(text: extraText(const ['designname', 'design']));
+    final purity = TextEditingController(text: extraText(const ['purity', 'purityname'], _draft?.details.purity ?? ''));
+    final pcs = TextEditingController(text: extraText(const ['pieces', 'pcs', 'quantity'], '1'));
+    final stoneWt = TextEditingController(text: extraText(const ['stonewt', 'stoneweight', 'totalstoneweight']));
+    final diamondWt = TextEditingController(text: extraText(const ['diamondwt', 'diamondweight', 'totaldiamondweight']));
+    final wastage = TextEditingController(text: extraText(const ['wastage', 'makingpercent', 'makingpercentage'], _draft?.details.wastage ?? ''));
+    final making = TextEditingController(text: extraText(const ['makingamt', 'makingamount', 'totalmakingamount']));
+    final amount = TextEditingController(text: extraText(const ['itemamt', 'itemamount', 'totalitemamount', 'amount']));
     final weights = {
       'total': TextEditingController(text: stored(const ['totalwt', 'totalweight'], piece.totalMg)),
       'packing': TextEditingController(text: stored(const ['packingwt', 'packingweight'], piece.packingMg)),
@@ -1314,15 +1333,21 @@ class _OrdersPageState extends State<OrdersPage> {
       'fw': TextEditingController(text: textOf(piece.fwMg)),
     };
     final grossFocus = FocusNode();
-    final stone = orderExtraNumber(piece.extras, const ['stonewt', 'stoneweight', 'totalstoneweight']);
-    final diamond = orderExtraNumber(piece.extras, const ['diamondwt', 'diamondweight', 'totaldiamondweight']);
     final finePercent = orderExtraNumber(piece.extras, const ['fineper', 'finepercentage']);
-    final wastagePercent = orderExtraNumber(piece.extras, const ['wastage', 'makingpercent', 'makingpercentage']);
     var closed = false;
     var writing = false;
     var queued = false;
     var lockGross = false;
+    var lockNet = false;
+    var keepMaking = false;
+    var keepAmount = false;
+    var keepFw = false;
+    var purityChanged = false;
+    var purityRates = <String, double>{};
     String? error;
+    unawaited(Injection.orders.dailyRates(AppSession.clientCode).then((rates) {
+      if (!closed) purityRates = rates;
+    }));
 
     void writeWeight(String key, double value) {
       final text = value.toStringAsFixed(3);
@@ -1339,6 +1364,9 @@ class _OrdersPageState extends State<OrdersPage> {
     void recalc({required bool keepGross}) {
       if (writing || closed) return;
       double read(String key) => double.tryParse(weights[key]!.text.trim()) ?? 0;
+      final stone = double.tryParse(stoneWt.text.trim()) ?? 0;
+      final diamond = double.tryParse(diamondWt.text.trim()) ?? 0;
+      final wastagePercent = double.tryParse(wastage.text.trim()) ?? 0;
       final next = orderWeightEdit(
         total: read('total'),
         packing: read('packing'),
@@ -1350,8 +1378,70 @@ class _OrdersPageState extends State<OrdersPage> {
         lockGross: keepGross,
       );
       if (!keepGross) writeWeight('gross', next.gross);
-      writeWeight('net', next.net);
-      writeWeight('fw', next.fine);
+      final typedNet = double.tryParse(weights['net']!.text.trim());
+      final net = lockNet && typedNet != null ? typedNet : next.net;
+      if (!lockNet) writeWeight('net', next.net);
+      final typedFw = double.tryParse(weights['fw']!.text.trim());
+      final fine = keepFw && typedFw != null ? typedFw : net * (finePercent + wastagePercent) / 100;
+      if (!keepFw) writeWeight('fw', fine);
+      final extras = Map<String, String>.from(piece.extras);
+      extras['grosswt'] = next.gross.toStringAsFixed(3);
+      extras['netwt'] = net.toStringAsFixed(3);
+      extras['stonewt'] = stone.toStringAsFixed(3);
+      extras['diamondwt'] = diamond.toStringAsFixed(3);
+      extras['wastage'] = wastage.text.trim();
+      extras['makingpercent'] = wastage.text.trim();
+      extras['purity'] = purity.text.trim();
+      extras['finepluswt'] = fine.toStringAsFixed(3);
+      if (purityChanged) {
+        final rate = purityRates[purity.text.trim().toLowerCase()] ?? 0;
+        if (rate > 0) {
+          final rateText = rate.toStringAsFixed(2);
+          extras['rate'] = rateText;
+          extras['ratepergram'] = rateText;
+          extras['todaysrate'] = rateText;
+        }
+      }
+      final priced = priceOrderEdit(
+        StockItem(
+          itemCode: piece.id,
+          name: product.text.trim().isEmpty ? piece.name : product.text.trim(),
+          rfid: piece.rfid,
+          gross: next.gross.toStringAsFixed(3),
+          net: net.toStringAsFixed(3),
+          extras: extras,
+        ),
+        lockGross: keepGross,
+      );
+      final makingValue = keepMaking
+          ? (double.tryParse(making.text.trim()) ?? 0)
+          : orderExtraNumber(priced.extras, const ['makingpergram']) +
+              orderExtraNumber(priced.extras, const ['makingfixedamt', 'fixmaking']) +
+              (net * wastagePercent / 100) +
+              orderExtraNumber(priced.extras, const ['makingfixedwastage', 'fixwastage']);
+      final rate = orderExtraNumber(priced.extras, const ['rate', 'ratepergram', 'metalrate', 'goldrate', 'todaysrate']);
+      final metal = lockNet && rate > 0
+          ? net * rate
+          : orderExtraNumber(priced.extras, const ['metalamt', 'metalamount']);
+      final stoneAmt = orderExtraNumber(priced.extras, const ['stoneamt', 'stoneamount']);
+      final diamondAmt = orderExtraNumber(priced.extras, const ['diamondamt', 'diamondamount']);
+      final hallmark = orderExtraNumber(priced.extras, const ['hallmarkamt', 'hallmarkamount']);
+      final mrp = orderExtraNumber(priced.extras, const ['mrp']);
+      var itemAmount = mrp > 0 ? mrp : metal + stoneAmt + diamondAmt + hallmark + makingValue;
+      if (keepAmount) {
+        final typed = double.tryParse(amount.text.trim());
+        if (typed != null && typed > 0) itemAmount = typed;
+      }
+      if (!keepMaking) {
+        writing = true;
+        making.text = makingValue.toStringAsFixed(2);
+        writing = false;
+      }
+      if (!keepAmount) {
+        writing = true;
+        amount.text = itemAmount.toStringAsFixed(2);
+        writing = false;
+      }
     }
 
     void queueRecalc({required bool keepGross}) {
@@ -1365,6 +1455,10 @@ class _OrdersPageState extends State<OrdersPage> {
       });
     }
 
+    if (making.text.trim().isEmpty || amount.text.trim().isEmpty) {
+      recalc(keepGross: true);
+    }
+
     _openSheet(
       tr(AppStrings.pieceDetails),
       StatefulBuilder(
@@ -1372,9 +1466,25 @@ class _OrdersPageState extends State<OrdersPage> {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _row(tr(AppStrings.product), piece.name),
               _row(tr(AppStrings.itemCode), piece.id),
+              TextField(controller: category, decoration: _input(tr('Category'))),
+              const SizedBox(height: 8),
+              TextField(controller: product, decoration: _input(tr(AppStrings.product))),
+              const SizedBox(height: 8),
               TextField(controller: branch, decoration: _input(tr(AppStrings.branch))),
+              const SizedBox(height: 8),
+              TextField(controller: design, decoration: _input(tr('Design'))),
+              const SizedBox(height: 8),
+              TextField(
+                controller: purity,
+                decoration: _input(tr(AppStrings.purity)),
+                onChanged: (_) {
+                  purityChanged = true;
+                  queueRecalc(keepGross: grossFocus.hasFocus);
+                },
+              ),
+              const SizedBox(height: 8),
+              TextField(controller: pcs, decoration: _input(tr('Pcs')), keyboardType: TextInputType.number),
               const SizedBox(height: 8),
               Text(tr(AppStrings.weightsAndPacking), style: _text(size: 13, weight: FontWeight.w600)),
               const SizedBox(height: 8),
@@ -1382,14 +1492,22 @@ class _OrdersPageState extends State<OrdersPage> {
                 controller: weights['total'],
                 decoration: _input(tr(AppStrings.totalWeightG)),
                 keyboardType: TextInputType.number,
-                onChanged: (_) => queueRecalc(keepGross: grossFocus.hasFocus),
+                onChanged: (_) {
+                  lockNet = false;
+                  keepFw = false;
+                  queueRecalc(keepGross: grossFocus.hasFocus);
+                },
               ),
               const SizedBox(height: 8),
               TextField(
                 controller: weights['packing'],
                 decoration: _input(tr(AppStrings.packingWeightG)),
                 keyboardType: TextInputType.number,
-                onChanged: (_) => queueRecalc(keepGross: grossFocus.hasFocus),
+                onChanged: (_) {
+                  lockNet = false;
+                  keepFw = false;
+                  queueRecalc(keepGross: grossFocus.hasFocus);
+                },
               ),
               const SizedBox(height: 8),
               TextField(
@@ -1397,19 +1515,84 @@ class _OrdersPageState extends State<OrdersPage> {
                 focusNode: grossFocus,
                 decoration: _input(tr(AppStrings.grossWeightG)),
                 keyboardType: TextInputType.number,
-                onChanged: (_) => queueRecalc(keepGross: true),
+                onChanged: (_) {
+                  lockNet = false;
+                  keepFw = false;
+                  queueRecalc(keepGross: true);
+                },
               ),
               const SizedBox(height: 8),
-              _row(tr('Stone wt'), '${stone.toStringAsFixed(3)} g'),
-              _row(tr('Diamond wt'), '${diamond.toStringAsFixed(3)} g'),
+              TextField(
+                controller: stoneWt,
+                decoration: _input(tr('Stone wt')),
+                keyboardType: TextInputType.number,
+                onChanged: (_) {
+                  lockNet = false;
+                  keepFw = false;
+                  queueRecalc(keepGross: true);
+                },
+              ),
               const SizedBox(height: 8),
-              TextField(controller: weights['net'], decoration: _input(tr(AppStrings.netWeightG)), keyboardType: TextInputType.number),
+              TextField(
+                controller: diamondWt,
+                decoration: _input(tr('Diamond wt')),
+                keyboardType: TextInputType.number,
+                onChanged: (_) {
+                  lockNet = false;
+                  keepFw = false;
+                  queueRecalc(keepGross: true);
+                },
+              ),
               const SizedBox(height: 8),
-              TextField(controller: weights['fw'], decoration: _input(tr('F+W weight (g)')), keyboardType: TextInputType.number),
+              TextField(
+                controller: weights['net'],
+                decoration: _input(tr(AppStrings.netWeightG)),
+                keyboardType: TextInputType.number,
+                onChanged: (_) {
+                  lockNet = true;
+                  keepFw = false;
+                  queueRecalc(keepGross: true);
+                },
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: wastage,
+                decoration: _input(tr(AppStrings.wastagePercent)),
+                keyboardType: TextInputType.number,
+                onChanged: (_) {
+                  keepFw = false;
+                  queueRecalc(keepGross: grossFocus.hasFocus);
+                },
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: weights['fw'],
+                decoration: _input(tr('F+W weight (g)')),
+                keyboardType: TextInputType.number,
+                onChanged: (_) => keepFw = true,
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: making,
+                decoration: _input(tr('Making Amt')),
+                keyboardType: TextInputType.number,
+                onChanged: (_) {
+                  keepMaking = true;
+                  keepAmount = false;
+                  queueRecalc(keepGross: true);
+                },
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: amount,
+                decoration: _input(tr('Total Item Amt')),
+                keyboardType: TextInputType.number,
+                onChanged: (_) => keepAmount = true,
+              ),
               if (error != null) Text(error!, style: _text(size: 12, color: AppColors.error)),
               const SizedBox(height: 12),
               _filled(tr(AppStrings.applyToPiece), () {
-                recalc(keepGross: grossFocus.hasFocus);
+                recalc(keepGross: lockGross || grossFocus.hasFocus);
                 int? read(String key) {
                   final raw = weights[key]!.text.trim();
                   if (raw.isEmpty) return null;
@@ -1430,11 +1613,10 @@ class _OrdersPageState extends State<OrdersPage> {
                   ..netMg = parsed['net']
                   ..fwMg = parsed['fw']
                   ..branch = branch.text.trim();
+                final extras = Map<String, String>.from(piece.extras);
                 void put(String key, String? value) {
                   if (value == null || value.isEmpty) return;
-                  try {
-                    piece.extras[key] = value;
-                  } catch (_) {}
+                  extras[key] = value;
                 }
 
                 put('totalwt', weights['total']!.text.trim());
@@ -1442,8 +1624,51 @@ class _OrdersPageState extends State<OrdersPage> {
                 put('grosswt', weights['gross']!.text.trim());
                 put('netwt', weights['net']!.text.trim());
                 put('finepluswt', weights['fw']!.text.trim());
-                put('stonewt', stone.toStringAsFixed(3));
-                put('diamondwt', diamond.toStringAsFixed(3));
+                put('stonewt', stoneWt.text.trim());
+                put('diamondwt', diamondWt.text.trim());
+                put('categoryname', category.text.trim());
+                put('productname', product.text.trim());
+                put('designname', design.text.trim());
+                put('purity', purity.text.trim());
+                put('pieces', pcs.text.trim());
+                put('wastage', wastage.text.trim());
+                put('makingpercent', wastage.text.trim());
+                put('makingamt', making.text.trim());
+                put('makingamount', making.text.trim());
+                put('itemamt', amount.text.trim());
+                put('totalitemamount', amount.text.trim());
+                if (purityChanged) {
+                  final rate = purityRates[purity.text.trim().toLowerCase()] ?? 0;
+                  if (rate > 0) {
+                    final rateText = rate.toStringAsFixed(2);
+                    extras['rate'] = rateText;
+                    extras['ratepergram'] = rateText;
+                    extras['todaysrate'] = rateText;
+                  }
+                }
+                final savedRate = double.tryParse((extras['rate'] ?? extras['ratepergram'] ?? extras['todaysrate'] ?? '').trim()) ?? 0;
+                final netValue = double.tryParse(weights['net']!.text.trim()) ?? 0;
+                if (savedRate > 0) {
+                  extras['metalamt'] = (netValue * savedRate).toStringAsFixed(2);
+                  extras['metalamount'] = extras['metalamt']!;
+                }
+                final nextName = product.text.trim().isEmpty ? piece.name : product.text.trim();
+                final items = _draft?.items;
+                final pieceIndex = items?.indexWhere((current) => current.id == piece.id) ?? -1;
+                if (pieceIndex >= 0 && items != null) {
+                  items[pieceIndex] = OrderPiece(
+                    id: piece.id,
+                    name: nextName,
+                    rfid: piece.rfid,
+                    grossMg: piece.grossMg,
+                    netMg: piece.netMg,
+                    fwMg: piece.fwMg,
+                    totalMg: piece.totalMg,
+                    packingMg: piece.packingMg,
+                    branch: piece.branch,
+                    extras: extras,
+                  );
+                }
                 _draft?.dirty = true;
                 FocusManager.instance.primaryFocus?.unfocus();
                 Navigator.pop(context);
@@ -1461,6 +1686,16 @@ class _OrdersPageState extends State<OrdersPage> {
       closed = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         branch.dispose();
+        category.dispose();
+        product.dispose();
+        design.dispose();
+        purity.dispose();
+        pcs.dispose();
+        stoneWt.dispose();
+        diamondWt.dispose();
+        wastage.dispose();
+        making.dispose();
+        amount.dispose();
         grossFocus.dispose();
         for (final controller in weights.values) {
           controller.dispose();
