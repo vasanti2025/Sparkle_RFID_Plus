@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -63,23 +64,25 @@ String picturePath(String raw) {
   return '$base/$path';
 }
 
-const _imageKeys = {'images', 'image', 'imageurl', 'imagepath', 'productimage', 'itemimage', 'photo'};
+const _imageKeys = {
+  'images',
+  'image',
+  'imageurl',
+  'imageurls',
+  'imagepath',
+  'productimage',
+  'itemimage',
+  'photo',
+  'filepath',
+  'filename',
+};
 
 String mapImage(Map row) {
   for (final key in row.keys) {
     final name = '$key'.toLowerCase().replaceAll(RegExp(r'[^a-z]'), '');
     if (!_imageKeys.contains(name)) continue;
-    final value = row[key];
-    if (value is List) {
-      for (final part in value) {
-        final text = '$part'.trim();
-        if (text.isNotEmpty && text.toLowerCase() != 'null') return text;
-      }
-      continue;
-    }
-    final text = '$value'.trim();
-    if (text.isEmpty || text.toLowerCase() == 'null' || text.length > 500) continue;
-    return text;
+    final photo = _photoValue(row[key]);
+    if (photo.isNotEmpty) return photo;
   }
   return '';
 }
@@ -88,8 +91,48 @@ String namedImage(Map<String, String> fields) {
   for (final entry in fields.entries) {
     final key = entry.key.toLowerCase().replaceAll(RegExp(r'[^a-z]'), '');
     if (!_imageKeys.contains(key)) continue;
-    final text = entry.value.trim();
-    if (text.isNotEmpty && text.toLowerCase() != 'null') return text;
+    final photo = _photoValue(entry.value);
+    if (photo.isNotEmpty) return photo;
+  }
+  return '';
+}
+
+String _photoValue(dynamic value) {
+  if (value == null) return '';
+  if (value is List) {
+    for (final part in value) {
+      final photo = _photoValue(part);
+      if (photo.isNotEmpty) return photo;
+    }
+    return '';
+  }
+  if (value is Map) {
+    final nested = mapImage(value);
+    if (nested.isNotEmpty) return nested;
+    for (final key in const ['ImagePath', 'Images', 'Image', 'Url', 'Path', 'FileName', 'FilePath']) {
+      final photo = _photoValue(value[key]);
+      if (photo.isNotEmpty) return photo;
+    }
+    return '';
+  }
+  var text = '$value'.trim();
+  if (text.isEmpty || text.toLowerCase() == 'null' || text == '[]') return '';
+  if (text.startsWith('[') || text.startsWith('{')) {
+    try {
+      final photo = _photoValue(jsonDecode(text));
+      if (photo.isNotEmpty) return photo;
+    } catch (_) {}
+  }
+  final link = RegExp(r'https?://[^\s"<>\],]+').firstMatch(text);
+  if (link != null) return link.group(0)!;
+  for (final part in text.split(RegExp(r'[,|]'))) {
+    var photo = part.trim();
+    if (photo.length > 1 &&
+        ((photo.startsWith('"') && photo.endsWith('"')) || (photo.startsWith("'") && photo.endsWith("'")))) {
+      photo = photo.substring(1, photo.length - 1).trim();
+    }
+    if (photo.isEmpty || photo.toLowerCase() == 'null' || photo.startsWith('[') || photo.startsWith('{')) continue;
+    return photo;
   }
   return '';
 }

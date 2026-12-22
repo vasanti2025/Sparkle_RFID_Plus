@@ -147,9 +147,12 @@ class QuotationRepositoryImpl implements QuotationRepository {
       final code = raw.trim();
       if (code.isEmpty) continue;
       final item = stockForTag(clientCode, code);
-      if (item == null) continue;
-      final image = _plainPhoto(namedImage(item.extras));
-      if (image.isNotEmpty) return image;
+      if (item != null) {
+        final image = _plainPhoto(namedImage(item.extras));
+        if (image.isNotEmpty) return image;
+      }
+      final stored = stock.storedPhoto([code]);
+      if (stored.isNotEmpty) return stored;
     }
     return '';
   }

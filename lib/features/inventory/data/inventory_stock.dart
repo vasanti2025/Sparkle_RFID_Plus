@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:sqflite/sqflite.dart';
 
 import '../../../core/di/injection.dart';
+import '../../../core/widgets/item_thumb.dart';
 import '../../products/domain/entities/stored_record.dart';
 import '../domain/inventory_catalog.dart';
 
@@ -306,27 +307,8 @@ class InventoryStock {
   }
 
   String? _image(Map<String, dynamic> json) {
-    const names = {'images', 'image', 'imageurl', 'imagepath', 'productimage', 'itemimage', 'photo'};
-    Object? raw;
-    for (final entry in json.entries) {
-      final key = entry.key.toLowerCase().replaceAll(RegExp(r'[^a-z]'), '');
-      if (!names.contains(key)) continue;
-      raw = entry.value;
-      final text = raw is List ? raw.join(',') : '$raw'.trim();
-      if (text.isNotEmpty && text.toLowerCase() != 'null') break;
-      raw = null;
-    }
-    if (raw == null) return null;
-    final text = raw is List ? raw.join(',') : '$raw';
-    final link = RegExp(r'https?://[^\s"<>\],]+').firstMatch(text);
-    if (link != null) return link.group(0);
-    for (final part in text.split(RegExp(r'[,|]'))) {
-      final value = part.trim();
-      if (value.isEmpty || value.toLowerCase() == 'null' || value.startsWith('[')) continue;
-      if (value.length > 500) continue;
-      return value;
-    }
-    return null;
+    final photo = mapImage(json);
+    return photo.isEmpty ? null : photo;
   }
 
   /// Exhibition is its own synced field, like CounterName and BoxName.

@@ -897,6 +897,7 @@ class QuotationRemoteDataSource {
     );
     final modules = _modules(body);
     final fields = <QuotationField>[];
+    final seenOrderFields = <String>{};
     for (final module in modules) {
       final page = '${module['PageName'] ?? ''}'.toLowerCase();
       if (page.isNotEmpty && page != requested) continue;
@@ -909,6 +910,10 @@ class QuotationRemoteDataSource {
         if (visibility == 'hidden' || visibility == 'none') continue;
         final key = '${row['key'] ?? ''}'.trim();
         if (key.isEmpty) continue;
+        if (orderPage) {
+          final place = '${row['place'] ?? 'middle'}'.toLowerCase();
+          if (!seenOrderFields.add('$place|$key')) continue;
+        }
         final editable = '${row['isEditable'] ?? row['IsEditable'] ?? 'true'}'
             .toLowerCase();
         final markedReadOnly = editable == 'false' ||
@@ -992,6 +997,8 @@ class QuotationRemoteDataSource {
     extras.putIfAbsent('netwt', () => net);
     extras.putIfAbsent('rfid', () => rfid);
     extras.putIfAbsent('productname', () => name);
+    final photo = mapImage(row);
+    if (photo.isNotEmpty) extras['images'] = photo;
     _copyAlias(extras, 'purityname', 'purity');
     _copyAlias(extras, 'category', 'categoryname');
     _copyAlias(extras, 'pcs', 'pieces');

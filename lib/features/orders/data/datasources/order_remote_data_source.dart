@@ -418,6 +418,8 @@ class OrderRemoteDataSource {
     extras.putIfAbsent('netwt', () => net);
     extras.putIfAbsent('rfid', () => rfid);
     extras.putIfAbsent('productname', () => name);
+    final photo = mapImage(row);
+    if (photo.isNotEmpty) extras['images'] = photo;
     _alias(extras, 'purityname', 'purity');
     _alias(extras, 'category', 'categoryname');
     _alias(extras, 'pcs', 'pieces');

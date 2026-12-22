@@ -11,7 +11,16 @@ import '../domain/entities/quotation_summary.dart';
 import '../domain/entities/stock_item.dart';
 import 'datasources/quotation_remote_data_source.dart';
 
-const _photoKeys = {'images', 'image', 'imageurl', 'imagepath', 'productimage', 'itemimage', 'photo'};
+const _photoKeys = {
+  'images',
+  'image',
+  'imageurl',
+  'imageurls',
+  'imagepath',
+  'productimage',
+  'itemimage',
+  'photo',
+};
 
 /// Keeps a large labelled-stock catalogue in memory.
 ///
@@ -27,13 +36,94 @@ class LabeledStockIndex {
   int _stockGeneration = 0;
   int _indexedGeneration = -1;
   Map<String, StockItem> _tagMap = const {};
+  Map<String, String> _storedPhotos = const {};
 
   bool readyFor(String code) => clientCode == code && rows.isNotEmpty;
   var _showingBulk = false;
 
   void _replaceRows(List<StockItem> next) {
-    rows = next;
+    rows = [for (final item in next) _withStoredPhoto(item)];
     _stockGeneration++;
+  }
+
+  /// Photo saved with the synced labelled-stock row, even when this catalogue
+  /// page was loaded for another branch and that API row has no Images value.
+  String storedPhoto(Iterable<String> codes) {
+    for (final raw in codes) {
+      final code = raw.trim().toLowerCase();
+      if (code.isEmpty) continue;
+      final photo = _storedPhotos[code];
+      if (photo != null && photo.isNotEmpty) return photo;
+    }
+    return '';
+  }
+
+  StockItem _withStoredPhoto(StockItem item) {
+    if (namedImage(item.extras).isNotEmpty) return item;
+    final photo = storedPhoto([
+      item.itemCode,
+      item.rfid,
+      item.identity,
+      item.extras['rfidcode'] ?? '',
+      item.extras['tidnumber'] ?? '',
+      item.extras['tid'] ?? '',
+      item.extras['epc'] ?? '',
+    ]);
+    if (photo.isEmpty) return item;
+    return StockItem(
+      itemCode: item.itemCode,
+      name: item.name,
+      rfid: item.rfid,
+      gross: item.gross,
+      net: item.net,
+      design: item.design,
+      extras: {...item.extras, 'images': photo},
+    );
+  }
+
+  Future<void> _loadStoredPhotos() async {
+    final photos = <String, String>{};
+    try {
+      final database = await openDatabase('${await getDatabasesPath()}/sparkle_products.db');
+      var offset = 0;
+      const page = 500;
+      while (true) {
+        final stored = await database.query(
+          'synced_records',
+          columns: ['item_code', 'rfid', 'payload'],
+          where: 'kind = ?',
+          whereArgs: ['product'],
+          orderBy: 'id',
+          limit: page,
+          offset: offset,
+        );
+        if (stored.isEmpty) break;
+        for (final row in stored) {
+          final decoded = jsonDecode(row['payload'] as String? ?? '{}');
+          if (decoded is! Map) continue;
+          final payload = Map<String, dynamic>.from(decoded);
+          final photo = _storedPhoto(payload);
+          if (photo.isEmpty) continue;
+          void remember(String? raw) {
+            final code = (raw ?? '').trim().toLowerCase();
+            if (code.isEmpty || code == 'null') return;
+            photos.putIfAbsent(code, () => photo);
+          }
+
+          remember(row['item_code'] as String?);
+          remember(row['rfid'] as String?);
+          remember('${payload['ItemCode'] ?? ''}');
+          remember('${payload['RFIDCode'] ?? ''}');
+          remember('${payload['TIDNumber'] ?? ''}');
+          remember('${payload['EPC'] ?? ''}');
+          remember('${payload['BarcodeNumber'] ?? ''}');
+        }
+        offset += stored.length;
+        if (stored.length < page) break;
+      }
+    } catch (_) {}
+    _storedPhotos = photos;
+    if (rows.isNotEmpty) _replaceRows(rows);
   }
 
   Map<String, StockItem> _tagIndex() {
@@ -102,6 +192,7 @@ class LabeledStockIndex {
   Future<void> _warm(String code, void Function() onRows) async {
     final bulk = await _bulkCatalogue();
     if (bulk == _showingBulk && clientCode == code && rows.isNotEmpty && _job == null) {
+      await _loadStoredPhotos();
       onRows();
       return;
     }
@@ -111,6 +202,7 @@ class LabeledStockIndex {
     }
     clientCode = code;
     _showingBulk = bulk;
+    await _loadStoredPhotos();
     _replaceRows(const []);
     final job = bulk ? _fillBulk(onRows) : _fill(code, onRows);
     _job = job;

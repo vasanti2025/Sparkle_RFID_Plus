@@ -22,7 +22,6 @@ import '../../domain/quotation_math.dart';
 import '../../domain/entities/stock_item.dart';
 import '../widgets/quotation_items_popup.dart';
 import '../../../../core/widgets/code_scan_page.dart';
-import '../../../../core/widgets/item_thumb.dart';
 import 'add_customer_page.dart';
 import '../../../../core/theme/app_haptics.dart';
 
@@ -408,7 +407,9 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
     super.initState();
     _rfidTrigger.attach(_readTagIntoQuotation);
     if (_clientCode.isNotEmpty) {
-      unawaited(Injection.quotations.warmLabeledStock(_clientCode, () {}));
+      unawaited(Injection.quotations.warmLabeledStock(_clientCode, () {
+        if (mounted) setState(() {});
+      }));
       unawaited(_loadQuotationBranches());
     }
     _load();
@@ -1632,10 +1633,6 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
                       const SizedBox(height: 12),
                       ],
                       _lookupBar(),
-                      if (_formImageItem() != null) ...[
-                        const SizedBox(height: 10),
-                        _formImage(),
-                      ],
                       if (_suggestions.isNotEmpty) ...[
                       const SizedBox(height: 8),
                         _suggestionList(),
@@ -2453,32 +2450,6 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
     if (code == null || code.trim().isEmpty || !mounted) return;
     _lookup.text = code.trim();
     await _scanLookup();
-  }
-
-  StockItem? _formImageItem() {
-    for (final item in _items) {
-      if (_isFormItem(item)) return item;
-    }
-    return null;
-  }
-
-  Widget _formImage() {
-    final item = _formImageItem();
-    if (item == null) return const SizedBox.shrink();
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: ItemThumb(
-        name: item.name.isEmpty ? item.itemCode : item.name,
-        image: preferImage(
-          namedImage(item.extras),
-          Injection.quotations.labeledStockImage(_clientCode, [
-            item.itemCode,
-            item.rfid,
-            item.identity,
-          ]),
-        ),
-      ),
-    );
   }
 
   Widget _roundAdd(VoidCallback onTap) {
