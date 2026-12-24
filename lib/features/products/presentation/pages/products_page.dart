@@ -151,6 +151,7 @@ class _ProductsPageState extends State<ProductsPage> {
     });
     unawaited(_reloadStored());
     unawaited(_loadBulkPower());
+    unawaited(_loadFormMasters());
     Injection.settings.addListener(_onLanguage);
     for (final key in _singleKeys) {
       final controller = TextEditingController();
@@ -193,9 +194,38 @@ class _ProductsPageState extends State<ProductsPage> {
   ProductDraft get _draft => _session.draft ??= ProductDraft();
 
   void _toast(String message) {
+    final bottom = _page == _ProductPage.list ? 88.0 : 108.0;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+      ..showSnackBar(
+        SnackBar(
+          content: Text(message),
+          behavior: SnackBarBehavior.floating,
+          margin: EdgeInsets.fromLTRB(16, 0, 16, bottom),
+        ),
+      );
+  }
+
+  Future<void> _loadFormMasters() async {
+    final masters = await loadProductFormMasters();
+    if (!mounted || masters == null) return;
+    setState(() {
+      if (masters.categories.isNotEmpty) {
+        _session.masters['category'] = [...masters.categories];
+      }
+      if (masters.products.isNotEmpty) {
+        _session.masters['name'] = [...masters.products];
+        _session.productCategories
+          ..clear()
+          ..addAll(masters.productCategories);
+      }
+      if (masters.designs.isNotEmpty) {
+        _session.masters['design'] = [...masters.designs];
+      }
+      if (masters.purities.isNotEmpty) {
+        _session.masters['purity'] = [...masters.purities];
+      }
+    });
   }
 
   void _stopCapture() {
@@ -237,7 +267,27 @@ class _ProductsPageState extends State<ProductsPage> {
     _fields['stoneAmount']!.text = draft.stoneAmount;
     _fields['diamondAmount']!.text = draft.diamondAmount;
     _imagePath = draft.imagePath;
+    _lockNet = false;
     _suspend = false;
+  }
+
+  var _lockNet = false;
+
+  double _weightValue(String raw) => double.tryParse(raw.replaceAll(',', '').trim()) ?? 0;
+
+  void _recalcNet() {
+    if (_lockNet || _suspend) return;
+    final gross = _weightValue(_draft.gross);
+    if (gross <= 0) return;
+    final net = gross - _weightValue(_draft.stone) - (_weightValue(_draft.diamond) * 0.2);
+    final text = (net < 0 ? 0 : net).toStringAsFixed(3);
+    _draft.net = text;
+    final controller = _fields['net'];
+    if (controller != null && controller.text != text) {
+      _suspend = true;
+      controller.text = text;
+      _suspend = false;
+    }
   }
 
   void _writeSingle(String key, String value) {
@@ -251,12 +301,19 @@ class _ProductsPageState extends State<ProductsPage> {
         draft.epc = value;
       case 'gross':
         draft.gross = value;
+        _lockNet = false;
+        _recalcNet();
       case 'net':
         draft.net = value;
+        _lockNet = value.trim().isNotEmpty;
       case 'stone':
         draft.stone = value;
+        _lockNet = false;
+        _recalcNet();
       case 'diamond':
         draft.diamond = value;
+        _lockNet = false;
+        _recalcNet();
       case 'vendor':
         draft.vendor = value;
       case 'sku':
@@ -1374,14 +1431,13 @@ class _ProductsPageState extends State<ProductsPage> {
                 ],
               ),
             ),
-            IconButton(
-              tooltip: AppStrings.moreActions,
-              onPressed: AppHaptics.press(_page == _ProductPage.single || _page == _ProductPage.bulk
-                  ? _formMenu
-                  : _dataTools),
-              icon: const Icon(Icons.more_horiz, size: 21),
-              color: _ink,
-            ),
+            if (_page == _ProductPage.single || _page == _ProductPage.bulk)
+              IconButton(
+                tooltip: AppStrings.moreActions,
+                onPressed: AppHaptics.press(_formMenu),
+                icon: const Icon(Icons.more_horiz, size: 21),
+                color: _ink,
+              ),
             if (!Injection.settings.enablePos &&
                 (_page == _ProductPage.single || _page == _ProductPage.bulk)) ...[
               _powerButton(),
@@ -1472,9 +1528,12 @@ class _ProductsPageState extends State<ProductsPage> {
     final serverId = int.tryParse(text(const ['Id', 'id', 'BulkItemId']) ?? '') ?? 0;
     return CataloguePiece(
       id: text(const ['ItemCode', 'itemCode']) ?? record.itemCode ?? '',
-      name: text(const ['ProductName', 'productName', 'ItemName']) ?? record.name ?? '',
+      name: text(const ['ProductName', 'productName', 'ProductTitle', 'ItemName']) ?? record.name ?? '',
       epc: text(const ['EPC', 'Epc', 'epc', 'TIDNumber']) ?? '',
-      rfid: text(const ['RFIDCode', 'RfidCode', 'RFID']) ?? record.rfid ?? '',
+      rfid: text(const ['RFIDCode', 'RfidCode', 'RFID', 'Rfid']) ??
+          record.rfid ??
+          text(const ['EPC', 'Epc', 'epc']) ??
+          '',
       category: text(const ['CategoryName']) ?? '',
       design: text(const ['DesignName']) ?? '',
       purity: text(const ['PurityName']) ?? '',
@@ -1797,17 +1856,11 @@ class _ProductsPageState extends State<ProductsPage> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
             children: [
-              Row(
-                children: [
-                  Text(
-                    _editing == null ? AppStrings.newProduct : tx('editProduct', AppStrings.editProduct),
-                    style: _text(size: 10, weight: FontWeight.w600, color: _demoInk),
-                  ),
-                  const Spacer(),
-                  _tag(AppStrings.demoTag),
-                ],
+              Text(
+                _editing == null ? AppStrings.newProduct : tx('editProduct', AppStrings.editProduct),
+                style: _text(size: 10, weight: FontWeight.w600, color: _demoInk),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 8),
               if (_editing != null) ...[
                 _field(AppStrings.itemCodeRequired, _fields['id']!, hint: AppStrings.itemCodeExample),
                 const SizedBox(height: 8),
@@ -1824,6 +1877,11 @@ class _ProductsPageState extends State<ProductsPage> {
                   switch (key) {
                     case 'category':
                       draft.category = value;
+                      final allowed = _session.productsFor(value);
+                      if (draft.name.isNotEmpty && !allowed.contains(draft.name)) {
+                        draft.name = '';
+                        draft.design = '';
+                      }
                     case 'name':
                       draft.name = value;
                     case 'design':
@@ -1834,7 +1892,6 @@ class _ProductsPageState extends State<ProductsPage> {
                 }),
               ),
               _productPhoto(),
-              const SizedBox(height: 8),
               Align(
                 alignment: Alignment.centerLeft,
                 child: TextButton.icon(
@@ -1873,8 +1930,6 @@ class _ProductsPageState extends State<ProductsPage> {
                     _field(AppStrings.stoneWeight, _fields['stone']!, number: true),
                     _field(AppStrings.diamondWeight, _fields['diamond']!, number: true),
                   ),
-                  const SizedBox(height: 8),
-                  Text(AppStrings.weightUnitsNote, style: _text(size: 12, color: AppColors.muted)),
                 ],
               ),
               _section(
@@ -1902,8 +1957,6 @@ class _ProductsPageState extends State<ProductsPage> {
                     _field(AppStrings.stoneAmount, _fields['stoneAmount']!, number: true),
                     _field(AppStrings.diamondAmount, _fields['diamondAmount']!, number: true),
                   ),
-                  const SizedBox(height: 8),
-                  Text(AppStrings.calculationNote, style: _text(size: 12, color: AppColors.muted)),
                 ],
               ),
               if (_saving) const LinearProgressIndicator(color: _ink, minHeight: 2),
@@ -1915,7 +1968,6 @@ class _ProductsPageState extends State<ProductsPage> {
           label: _editing == null ? AppStrings.reviewProduct : tx('updateProduct', AppStrings.updateProduct),
           icon: Icons.arrow_forward,
           onPressed: _reviewSingle,
-          note: AppStrings.tagFillsIdentity,
         ),
       ],
     );
@@ -2046,7 +2098,14 @@ class _ProductsPageState extends State<ProductsPage> {
                           design: _session.bulkDesign,
                           onChanged: (key, value) => setState(() {
                             _session.dirty = true;
-                            if (key == 'category') _session.bulkCategory = value;
+                            if (key == 'category') {
+                              _session.bulkCategory = value;
+                              final allowed = _session.productsFor(value);
+                              if (_session.bulkName.isNotEmpty && !allowed.contains(_session.bulkName)) {
+                                _session.bulkName = '';
+                                _session.bulkDesign = '';
+                              }
+                            }
                             if (key == 'name') _session.bulkName = value;
                             if (key == 'design') _session.bulkDesign = value;
                           }),
@@ -2530,26 +2589,32 @@ class _ProductsPageState extends State<ProductsPage> {
   }
 
   void _keepOrDiscard() {
-    _sheet(AppStrings.keepDraftQuestion, [
-      Text(AppStrings.keepDraftBody, style: _text(size: 14, color: AppColors.muted)),
+    final editing = _editing != null;
+    _sheet(editing ? tx('leaveEditQuestion', 'Leave without updating?') : AppStrings.keepDraftQuestion, [
+      Text(
+        editing
+            ? tx('leaveEditBody', 'Your changes are not saved yet. Stay on this product, or discard the changes.')
+            : AppStrings.keepDraftBody,
+        style: _text(size: 14, color: AppColors.muted),
+      ),
       const SizedBox(height: 12),
       FilledButton(
         onPressed: AppHaptics.press(() {
           Navigator.pop(context);
-          _goList();
+          if (!editing) _goList();
         }),
         style: FilledButton.styleFrom(
           backgroundColor: _ink,
           minimumSize: const Size.fromHeight(48),
         ),
-        child: const Text(AppStrings.keepDraftReturn),
+        child: Text(editing ? tx('stayOnProduct', 'Stay') : AppStrings.keepDraftReturn),
       ),
       TextButton(
         onPressed: AppHaptics.press(() {
           Navigator.pop(context);
           _discard();
         }),
-        child: const Text(AppStrings.discardDraft),
+        child: Text(editing ? tx('discardChanges', 'Discard changes') : AppStrings.discardDraft),
       ),
     ]);
   }
@@ -2575,6 +2640,7 @@ class _ProductsPageState extends State<ProductsPage> {
     final sheet = item.origin == 'sheet';
     _sheet(item.name, [
       _summaryLine(AppStrings.itemCode, item.id),
+      _summaryLine(AppStrings.product, item.name.trim().isEmpty ? AppStrings.notProvided : item.name),
       const SizedBox(height: 8),
       Row(
         children: [
@@ -2583,6 +2649,9 @@ class _ProductsPageState extends State<ProductsPage> {
           Expanded(child: _weightBox(AppStrings.netWeight, item.netMg, suffix: item.netMg != null)),
         ],
       ),
+      _summaryLine(AppStrings.stoneWeight, item.stone.trim().isEmpty ? AppStrings.notProvided : item.stone),
+      _summaryLine(AppStrings.diamondWeight, item.diamond.trim().isEmpty ? AppStrings.notProvided : item.diamond),
+      _summaryLine(AppStrings.makingPerGram, item.makingGram.trim().isEmpty ? AppStrings.notProvided : item.makingGram),
       _summaryLine(AppStrings.rfidCode, item.rfid.isEmpty ? AppStrings.notProvided : item.rfid),
       _summaryLine(AppStrings.epc, item.epc.isEmpty ? AppStrings.notProvided : item.epc),
       _summaryLine(AppStrings.category, item.category.isEmpty ? AppStrings.notProvided : item.category),
@@ -2629,23 +2698,26 @@ class _ProductsPageState extends State<ProductsPage> {
             final epc = row.epc.trim();
             return epc.isEmpty ? '${row.id} · $rfid' : '${row.id} · $rfid · $epc';
           }).toList()
-        : [
-            () {
-              final code = _draft.id.trim();
-              final tag = _draft.rfid.isEmpty ? AppStrings.noRfidCode : _draft.rfid;
-              return code.isEmpty ? tag : '$code · $tag';
-            }(),
-          ];
+        : const <String>[];
     final missingTag = bulk
         ? _session.bulkRows.any((row) => row.rfid.isEmpty && row.epc.isEmpty)
         : _draft.rfid.isEmpty && _draft.epc.isEmpty;
     final category = bulk ? _session.bulkCategory : _draft.category;
     final name = bulk ? _session.bulkName : _draft.name;
     _sheet(bulk ? AppStrings.reviewProductBatch : AppStrings.reviewProduct, [
-      _summaryLine(AppStrings.productsToAdd, '${rows.length}'),
+      if (bulk) _summaryLine(AppStrings.productsToAdd, '${rows.length}'),
       _summaryLine(AppStrings.categorySlashProduct, '$category / $name'),
-      const SizedBox(height: 8),
-      Text(rows.join('\n'), style: _text(size: 14, height: 1.4)),
+      if (!bulk) ...[
+        _summaryLine(AppStrings.itemCode, _draft.id.trim().isEmpty ? AppStrings.notProvided : _draft.id.trim()),
+        _summaryLine(AppStrings.rfidCode, _draft.rfid.trim().isEmpty ? AppStrings.notProvided : _draft.rfid.trim()),
+        _summaryLine(AppStrings.epc, _draft.epc.trim().isEmpty ? AppStrings.notProvided : _draft.epc.trim()),
+        _summaryLine(AppStrings.design, _draft.design.trim().isEmpty ? AppStrings.notProvided : _draft.design.trim()),
+        _summaryLine(AppStrings.purity, _draft.purity.trim().isEmpty ? AppStrings.notProvided : _draft.purity.trim()),
+      ],
+      if (bulk) ...[
+        const SizedBox(height: 8),
+        Text(rows.join('\n'), style: _text(size: 14, height: 1.4)),
+      ],
       if (missingTag) ...[
         const SizedBox(height: 8),
         Text(AppStrings.noTagYet, style: _text(size: 13, color: _gold, height: 1.35)),
@@ -2982,7 +3054,7 @@ class _ProductsPageState extends State<ProductsPage> {
         _drop(
           AppStrings.product,
           name,
-          _withValue(_session.masters['name']!, name),
+          _withValue(_session.productsFor(category), name),
           category.isNotEmpty,
           (value) => onChanged('name', value),
           whiteFill: whiteFill,
@@ -3054,6 +3126,10 @@ class _ProductsPageState extends State<ProductsPage> {
     final options = _session.masters[key];
     if (options == null) return;
     if (!options.contains(name)) options.add(name);
+    final category = _page == _ProductPage.bulk ? _session.bulkCategory.trim() : _draft.category.trim();
+    if (key == 'name' && category.isNotEmpty) {
+      _session.productCategories[name] = category;
+    }
     _session.dirty = true;
     onSelected(name);
     _toast(AppStrings.optionAdded);

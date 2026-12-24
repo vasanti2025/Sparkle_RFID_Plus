@@ -148,25 +148,33 @@ class QuotationRemoteDataSource {
     required String clientCode,
     required String query,
     int pageNumber = 1,
+    int branchId = 0,
   }) async {
-    final body = await _api.post(AppConstants.getAllLabeledStock, {
-      'BranchId': 1,
-      'CategoryId': 0,
-      'ClientCode': clientCode,
-      'CounterId': 0,
-      'DesignId': 0,
-      'FromDate': null,
-      'ListType': 'ascending',
-      'PageNumber': pageNumber,
-      'PageSize': AppConstants.stockPageSize,
-      'ProductId': 0,
-      'RFIDCode': '',
-      'SearchQuery': query,
-      'SortColumn': null,
-      'Status': 'Active',
-      'ToDate': null,
-    });
-    return _maps(body).map(_stockItem).where((item) => item.identity.isNotEmpty).toList();
+    Future<List<StockItem>> load(int branch) async {
+      final body = await _api.post(AppConstants.getAllLabeledStock, {
+        'BranchId': branch,
+        'CategoryId': 0,
+        'ClientCode': clientCode,
+        'CounterId': 0,
+        'DesignId': 0,
+        'FromDate': null,
+        'ListType': 'ascending',
+        'PageNumber': pageNumber,
+        'PageSize': AppConstants.stockPageSize,
+        'ProductId': 0,
+        'RFIDCode': '',
+        'SearchQuery': query,
+        'SortColumn': null,
+        'Status': 'Active',
+        'ToDate': null,
+      });
+      return _maps(body).map(_stockItem).where((item) => item.identity.isNotEmpty).toList();
+    }
+
+    final preferred = branchId > 0 ? branchId : (AppSession.branchId > 0 ? AppSession.branchId : 1);
+    final rows = await load(preferred);
+    if (rows.isNotEmpty || preferred == 0) return rows;
+    return load(0);
   }
 
   /// Labelled pieces for tags the reader just reported.
@@ -180,54 +188,59 @@ class QuotationRemoteDataSource {
   }) async {
     final found = <String, StockItem>{};
     final branchId = AppSession.branchId > 0 ? AppSession.branchId : 1;
-    final tidList = [for (final tid in tids) tid.trim()].where((tid) => tid.isNotEmpty).take(40).toList();
-    if (tidList.isNotEmpty) {
-      try {
-        final body = await _api.post(AppConstants.labelledStockByTid, {
-          'ClientCode': clientCode,
-          'BranchId': branchId,
-          'CompanyId': 0,
-          'CounterId': 0,
-          'EmployeeId': AppSession.employeeId,
-          'TIDNumbers': tidList,
-        });
-        final rows = _maps(body).map(_stockItem).where((item) => item.identity.isNotEmpty).toList();
-        if (rows.isNotEmpty && rows.length <= tidList.length) {
-          for (final item in rows) {
+    Future<void> lookup(int branch) async {
+      final tidList = [for (final tid in tids) tid.trim()].where((tid) => tid.isNotEmpty).take(40).toList();
+      if (tidList.isNotEmpty) {
+        try {
+          final body = await _api.post(AppConstants.labelledStockByTid, {
+            'ClientCode': clientCode,
+            'BranchId': branch,
+            'CompanyId': 0,
+            'CounterId': 0,
+            'EmployeeId': AppSession.employeeId,
+            'TIDNumbers': tidList,
+          });
+          final rows = _maps(body).map(_stockItem).where((item) => item.identity.isNotEmpty).toList();
+          if (rows.isNotEmpty && rows.length <= tidList.length) {
+            for (final item in rows) {
+              found[item.identity] = item;
+            }
+            return;
+          }
+        } catch (_) {}
+      }
+      for (final query in queries.take(24)) {
+        final text = query.trim();
+        if (text.isEmpty) continue;
+        try {
+          final body = await _api.post(AppConstants.getAllLabeledStock, {
+            'BranchId': branch,
+            'CategoryId': 0,
+            'ClientCode': clientCode,
+            'CounterId': 0,
+            'DesignId': 0,
+            'FromDate': null,
+            'ListType': 'ascending',
+            'PageNumber': 1,
+            'PageSize': 20,
+            'ProductId': 0,
+            'RFIDCode': text,
+            'ItemCode': text,
+            'SearchQuery': text,
+            'SortColumn': null,
+            'Status': 'Active',
+            'ToDate': null,
+          });
+          for (final item in _maps(body).map(_stockItem).where((item) => item.identity.isNotEmpty)) {
+            if (!_codeHit(item, text)) continue;
             found[item.identity] = item;
           }
-          return found.values.toList();
-        }
-      } catch (_) {}
+        } catch (_) {}
+      }
     }
-    for (final query in queries.take(24)) {
-      final text = query.trim();
-      if (text.isEmpty) continue;
-      try {
-        final body = await _api.post(AppConstants.getAllLabeledStock, {
-          'BranchId': branchId,
-          'CategoryId': 0,
-          'ClientCode': clientCode,
-          'CounterId': 0,
-          'DesignId': 0,
-          'FromDate': null,
-          'ListType': 'ascending',
-          'PageNumber': 1,
-          'PageSize': 20,
-          'ProductId': 0,
-          'RFIDCode': text,
-          'ItemCode': text,
-          'SearchQuery': text,
-          'SortColumn': null,
-          'Status': 'Active',
-          'ToDate': null,
-        });
-        for (final item in _maps(body).map(_stockItem).where((item) => item.identity.isNotEmpty)) {
-          if (!_codeHit(item, text)) continue;
-          found[item.identity] = item;
-        }
-      } catch (_) {}
-    }
+
+    await lookup(branchId);
+    if (found.isEmpty && branchId != 0) await lookup(0);
     return found.values.toList();
   }
 
@@ -1023,6 +1036,9 @@ class QuotationRemoteDataSource {
     _copyAlias(extras, 'diamondweight', 'diamondwt');
     _copyAlias(extras, 'totaldiamondweight', 'diamondwt');
     _copyAlias(extras, 'diawt', 'diamondwt');
+    _copyAlias(extras, 'stoneweight', 'stonewt');
+    _copyAlias(extras, 'totalstoneweight', 'stonewt');
+    _copyAlias(extras, 'branchid', 'branchid');
     extras.removeWhere((_, value) => value.isEmpty);
     return StockItem(
       itemCode: itemCode,

@@ -392,7 +392,10 @@ class _QuotationItemsPopupState extends State<_QuotationItemsPopup> {
 
   Widget _detailPage(StockItem item) {
     final view = _ItemView(item, gstApplied: widget.gstApplied, gstFraction: widget.gstFraction);
-    final rows = _withCarat(_withRfid(item, _linesFor(_items.indexOf(item)) ?? view.details));
+    final rows = [
+      for (final row in _withCarat(_withRfid(item, _linesFor(_items.indexOf(item)) ?? view.details)))
+        if (row.$1 != 'RFID Code') row,
+    ];
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
       child: Column(
@@ -720,7 +723,7 @@ class _ItemView {
       ('Purity', _text(const ['purity', 'purityname'])),
       ('Gr. Wt', _weight(_text(const ['grosswt', 'grossweight']), item.gross, 'g')),
       ('Net Wt', '${line.weight(line.net)} g'),
-      ('Stone Wt', _weight(_text(const ['stonewt', 'stoneweight']), '', 'cts')),
+      ('Stone Wt', _weight(_text(const ['stonewt', 'stoneweight', 'totalstoneweight']), '', 'g')),
       ('Diamond Wt', _weight(_text(const ['diamondwt', 'diamondweight', 'totaldiamondweight']), '', 'ct')),
       ('Metal Amt', _money(line.metal)),
       ('Stone Amt', _money(line.stone)),
@@ -739,10 +742,10 @@ class _ItemView {
   }
 
   List<(String, String)> get cardRows {
-    final wanted = {'RFID Code', 'Design', 'Purity', 'Gr. Wt', 'Net Wt', 'Metal Amt', 'Making Amt', 'Tax Amt', 'Total item amount'};
+    final wanted = {'Category', 'Design', 'Purity', 'Gr. Wt', 'Net Wt', 'Metal Amt', 'Making Amt', 'Tax Amt', 'Total item amount'};
     return [
       for (final row in details)
-        if (wanted.contains(row.$1) && (row.$1 == 'RFID Code' || (row.$2.isNotEmpty && row.$2 != '₹ 0.00')))
+        if (wanted.contains(row.$1) && row.$2.isNotEmpty && row.$2 != '₹ 0.00')
           row,
     ];
   }

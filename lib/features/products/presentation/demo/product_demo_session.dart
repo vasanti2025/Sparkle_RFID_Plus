@@ -174,6 +174,21 @@ class ProductDemoSession {
     'purity': ['18K', '22K'],
   };
 
+  /// Product name to category name. Empty until live masters load.
+  final productCategories = <String, String>{};
+
+  List<String> productsFor(String category) {
+    final names = masters['name'] ?? const <String>[];
+    final needle = category.trim().toLowerCase();
+    if (needle.isEmpty || productCategories.isEmpty) return names;
+    return [
+      for (final name in names)
+        if ((productCategories[name] ?? '').trim().isEmpty ||
+            productCategories[name]!.trim().toLowerCase() == needle)
+          name,
+    ];
+  }
+
   String query = '';
   String filter = 'all';
   ProductDraft? draft;

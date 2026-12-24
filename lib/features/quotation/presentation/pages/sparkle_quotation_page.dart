@@ -373,6 +373,7 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
     final result = await Injection.quotations.searchStock(
       clientCode: _clientCode,
       query: query,
+      branchId: AppSession.branchId,
     );
     if (!mounted || token != _searchToken) return;
     if (result case Success(:final data)) {
@@ -489,6 +490,7 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
       _suggestions = const [];
       _lookup.clear();
       _readingTag = false;
+      _seenTags = matches.length;
     });
     if (added == 0) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -513,6 +515,7 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
     final result = await Injection.quotations.searchStock(
       clientCode: _clientCode,
       query: query,
+      branchId: AppSession.branchId,
     );
     if (!mounted) return;
     switch (result) {
@@ -1003,12 +1006,92 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
       _toast(tr('This quotation has no items'));
       return;
     }
+    final chosen = await _chooseInvoiceItems(detail);
+    if (chosen == null || !mounted) return;
     await Navigator.of(context).push<void>(
       MaterialPageRoute<void>(
-        builder: (_) => SparkleInvoiceFormPage(quotation: detail),
+        builder: (_) => SparkleInvoiceFormPage(quotation: chosen),
       ),
     );
     if (mounted) _loadQuotations(refresh: true);
+  }
+
+  Future<QuotationDetail?> _chooseInvoiceItems(QuotationDetail detail) async {
+    final rows = quotationItemRows(detail.source);
+    final count = rows.isNotEmpty ? rows.length : detail.items.length;
+    if (count <= 1) return detail;
+    final selected = <int>{for (var index = 0; index < count; index++) index};
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setDialog) {
+            return AlertDialog(
+              backgroundColor: AppColors.white,
+              title: Text(tr('Choose items'), style: _qText(size: 18, weight: FontWeight.w700)),
+              content: SizedBox(
+                width: 360,
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: count,
+                  itemBuilder: (context, index) {
+                    final label = rows.isNotEmpty
+                        ? '${rows[index]['ItemCode'] ?? rows[index]['itemCode'] ?? (index < detail.items.length ? detail.items[index].itemCode : '')}'
+                        : detail.items[index].itemCode;
+                    final name = rows.isNotEmpty
+                        ? '${rows[index]['ProductName'] ?? rows[index]['productName'] ?? ''}'
+                        : detail.items[index].name;
+                    return CheckboxListTile(
+                      value: selected.contains(index),
+                      activeColor: AppColors.charcoal,
+                      title: Text(label.trim().isEmpty ? tr('Item') : label, style: _qText(size: 14, weight: FontWeight.w600)),
+                      subtitle: name.trim().isEmpty ? null : Text(name, style: _qText(size: 12)),
+                      onChanged: (value) => setDialog(() {
+                        if (value == true) {
+                          selected.add(index);
+                        } else {
+                          selected.remove(index);
+                        }
+                      }),
+                    );
+                  },
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: Text(tr('Cancel')),
+                ),
+                FilledButton(
+                  onPressed: selected.isEmpty ? null : () => Navigator.pop(context, true),
+                  style: FilledButton.styleFrom(backgroundColor: AppColors.charcoal),
+                  child: Text(tr('Convert to Invoice')),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+    if (confirmed != true || selected.isEmpty) return null;
+    final keptRows = [
+      for (final index in selected.toList()..sort())
+        if (index < rows.length) rows[index],
+    ];
+    final keptItems = [
+      for (final index in selected.toList()..sort())
+        if (index < detail.items.length) detail.items[index],
+    ];
+    final source = Map<String, dynamic>.from(detail.source);
+    if (keptRows.isNotEmpty) source['QuotationItem'] = keptRows;
+    return QuotationDetail(
+      id: detail.id,
+      number: detail.number,
+      customer: detail.customer,
+      items: keptItems.isNotEmpty ? keptItems : detail.items,
+      gstApplied: detail.gstApplied,
+      source: source,
+    );
   }
 
   Future<void> _print(QuotationSummary row) async {
@@ -1419,6 +1502,7 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
       'gross': TextEditingController(text: item.gross.isNotEmpty ? item.gross : _pieceValue(item, const ['grosswt', 'grossweight'])),
       'stone': TextEditingController(text: _pieceValue(item, const ['stonewt', 'stoneweight', 'totalstoneweight'])),
       'diamond': TextEditingController(text: _pieceValue(item, const ['diamondwt', 'diamondweight', 'totaldiamondweight'])),
+      'diamondrate': TextEditingController(text: _pieceValue(item, const ['diamondrate', 'diamondsellrate', 'diasellrate'])),
       'net': TextEditingController(text: item.net.isNotEmpty ? item.net : _pieceValue(item, const ['netwt', 'netweight'])),
       'wastage': TextEditingController(text: _pieceValue(item, const ['wastage', 'makingpercent', 'makingpercentage'])),
       'makinggram': TextEditingController(text: _pieceValue(item, const ['makingpergram'])),
@@ -1466,6 +1550,7 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
       extras['grosswt'] = fields['gross']!.text.trim();
       extras['stonewt'] = fields['stone']!.text.trim();
       extras['diamondwt'] = fields['diamond']!.text.trim();
+      extras['diamondrate'] = fields['diamondrate']!.text.trim();
       extras['netwt'] = fields['net']!.text.trim();
       extras['makingpercent'] = fields['wastage']!.text.trim();
       extras['wastage'] = fields['wastage']!.text.trim();
@@ -1612,6 +1697,7 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
                           ('gross', tr(AppStrings.grossShort), true),
                           ('stone', tr('Stone Wt'), true),
                           ('diamond', tr('Diamond Wt (ct)'), true),
+                          ('diamondrate', tr('Diamond Rate'), true),
                           ('net', tr(AppStrings.netWeight), true),
                           ('pcs', tr('Pcs'), true),
                           ('stonepcs', tr('Stone Pcs'), true),
@@ -1657,7 +1743,7 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
                                 } else if (entry.$1 == 'diamondamt') {
                                   keepDiamondAmt = true;
                                 } else if (entry.$1 != 'fine') {
-                                  if (entry.$1 == 'diamond' || entry.$1 == 'rate') keepDiamondAmt = false;
+                                  if (entry.$1 == 'diamond' || entry.$1 == 'diamondrate' || entry.$1 == 'rate') keepDiamondAmt = false;
                                   keepMaking = false;
                                   keepAmount = false;
                                 }
@@ -1746,6 +1832,7 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
       extras['makingpercent'] = fields['wastage']!.text.trim();
       extras['stonewt'] = fields['stone']!.text.trim();
       extras['diamondwt'] = fields['diamond']!.text.trim();
+      extras['diamondrate'] = fields['diamondrate']!.text.trim();
       extras['stonepcs'] = fields['stonepcs']!.text.trim();
       extras['stonepieces'] = extras['stonepcs']!;
       extras['diamondpcs'] = fields['diamondpcs']!.text.trim();

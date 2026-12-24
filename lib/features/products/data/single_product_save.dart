@@ -222,10 +222,10 @@ Future<SingleProductSaveResult> updateSingleProduct({
   try {
     final masters = await _masters(clientCode);
     final sku = _sku(masters.skus, draft.sku, draft.vendor);
-    final categoryId = _prefer(sku?['CategoryId'], _prefer(_matchId(masters.categories, draft.category, const ['CategoryName', 'Name']), _asInt(source['CategoryId'])));
-    final productId = _prefer(sku?['ProductId'], _prefer(_matchId(masters.products, draft.name, const ['ProductName', 'Name']), _asInt(source['ProductId'])));
-    final designId = _prefer(sku?['DesignId'], _prefer(_matchId(masters.designs, draft.design, const ['DesignName', 'Name']), _asInt(source['DesignId'])));
-    final purityId = _prefer(sku?['PurityId'], _prefer(_matchId(masters.purities, draft.purity, const ['PurityName', 'Name']), _asInt(source['PurityId'])));
+    final categoryId = _prefer(_matchId(masters.categories, draft.category, const ['CategoryName', 'Name']), _prefer(sku?['CategoryId'], _asInt(source['CategoryId'])));
+    final productId = _prefer(_matchId(masters.products, draft.name, const ['ProductName', 'Name']), _prefer(sku?['ProductId'], _asInt(source['ProductId'])));
+    final designId = _prefer(_matchId(masters.designs, draft.design, const ['DesignName', 'Name']), _prefer(sku?['DesignId'], _asInt(source['DesignId'])));
+    final purityId = _prefer(_matchId(masters.purities, draft.purity, const ['PurityName', 'Name']), _prefer(sku?['PurityId'], _asInt(source['PurityId'])));
     final vendorId = _prefer(_matchId(masters.vendors, draft.vendor, const ['VendorName', 'Name']), _asInt(source['VendorId']));
     final branchId = _prefer(source['BranchId'], _prefer(sku?['BranchId'], AppSession.branchId));
     final employeeId = _prefer(source['EmployeeId'], _prefer(sku?['EmployeeId'], AppSession.employeeId));
@@ -341,6 +341,80 @@ String? _serverMessage(String body) {
   return null;
 }
 
+class ProductFormMasters {
+  const ProductFormMasters({
+    required this.categories,
+    required this.products,
+    required this.productCategories,
+    required this.designs,
+    required this.purities,
+  });
+
+  final List<String> categories;
+  final List<String> products;
+  final Map<String, String> productCategories;
+  final List<String> designs;
+  final List<String> purities;
+}
+
+/// Category, product, design and purity names for the add/edit product form.
+Future<ProductFormMasters?> loadProductFormMasters() async {
+  final clientCode = AppSession.clientCode.trim();
+  if (clientCode.isEmpty) return null;
+  try {
+    final masters = await _masters(clientCode);
+    final categories = _names(masters.categories, const ['CategoryName', 'Name']);
+    final products = <String>[];
+    final productCategories = <String, String>{};
+    final categoryById = <int, String>{};
+    for (final row in masters.categories) {
+      if (row is! Map) continue;
+      final id = _asInt(row['Id'] ?? row['CategoryId']);
+      final name = _firstText(row, const ['CategoryName', 'Name']);
+      if (id > 0 && name.isNotEmpty) categoryById[id] = name;
+    }
+    for (final row in masters.products) {
+      if (row is! Map) continue;
+      final name = _firstText(row, const ['ProductName', 'Name']);
+      if (name.isEmpty || products.contains(name)) continue;
+      products.add(name);
+      var category = _firstText(row, const ['CategoryName', 'Category']);
+      if (category.isEmpty) {
+        category = categoryById[_asInt(row['CategoryId'])] ?? '';
+      }
+      if (category.isNotEmpty) productCategories[name] = category;
+    }
+    return ProductFormMasters(
+      categories: categories,
+      products: products,
+      productCategories: productCategories,
+      designs: _names(masters.designs, const ['DesignName', 'Name']),
+      purities: _names(masters.purities, const ['PurityName', 'Name']),
+    );
+  } catch (_) {
+    return null;
+  }
+}
+
+List<String> _names(List<dynamic> rows, List<String> keys) {
+  final names = <String>[];
+  for (final row in rows) {
+    if (row is! Map) continue;
+    final name = _firstText(row, keys);
+    if (name.isEmpty || names.contains(name)) continue;
+    names.add(name);
+  }
+  return names;
+}
+
+String _firstText(Map row, List<String> keys) {
+  for (final key in keys) {
+    final value = row[key]?.toString().trim() ?? '';
+    if (value.isNotEmpty && value.toLowerCase() != 'null') return value;
+  }
+  return '';
+}
+
 Future<List<dynamic>> _postList(String path, Map<String, dynamic> body) async {
   final token = AppSession.token.trim();
   final response = await http
@@ -355,5 +429,12 @@ Future<List<dynamic>> _postList(String path, Map<String, dynamic> body) async {
       .timeout(const Duration(seconds: 40));
   if (response.statusCode < 200 || response.statusCode >= 300 || response.body.isEmpty) return const [];
   final decoded = jsonDecode(response.body);
-  return decoded is List ? decoded : const [];
+  if (decoded is List) return decoded;
+  if (decoded is Map) {
+    for (final key in const ['data', 'Data', 'result', 'Result']) {
+      final nested = decoded[key];
+      if (nested is List) return nested;
+    }
+  }
+  return const [];
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/di/injection.dart';
+import '../../../../core/session/app_session.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/sheet_inset.dart';
 import '../../domain/entities/stock_item.dart';
@@ -42,10 +43,10 @@ class _StockPickerState extends State<_StockPicker> {
   void initState() {
     super.initState();
     _query = TextEditingController(text: widget.initialQuery);
-    final cached = Injection.quotations.labeledStockMatching(
+    final cached = _branchStock(Injection.quotations.labeledStockMatching(
       widget.clientCode,
       _query.text,
-    );
+    ));
     if (cached.isNotEmpty) {
       _items = cached;
       _waitingForFirst = false;
@@ -67,10 +68,22 @@ class _StockPickerState extends State<_StockPicker> {
   void _showRows() {
     if (!mounted) return;
     setState(() {
-      _items = Injection.quotations.labeledStockMatching(widget.clientCode, _query.text);
+      _items = _branchStock(Injection.quotations.labeledStockMatching(widget.clientCode, _query.text));
       _waitingForFirst = false;
       _error = null;
     });
+  }
+
+  List<StockItem> _branchStock(List<StockItem> rows) {
+    final branchId = AppSession.branchId;
+    if (branchId <= 0) return rows;
+    final scoped = [
+      for (final item in rows)
+        if ((int.tryParse(item.extras['branchid'] ?? '') ?? 0) == 0 ||
+            (int.tryParse(item.extras['branchid'] ?? '') ?? 0) == branchId)
+          item,
+    ];
+    return scoped.isNotEmpty ? scoped : rows;
   }
 
   @override

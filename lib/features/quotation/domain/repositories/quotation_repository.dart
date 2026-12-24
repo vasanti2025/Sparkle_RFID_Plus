@@ -29,6 +29,7 @@ abstract class QuotationRepository {
     required String clientCode,
     required String query,
     int pageNumber = 1,
+    int branchId = 0,
   });
 
   Future<void> warmLabeledStock(String clientCode, void Function() onRows);

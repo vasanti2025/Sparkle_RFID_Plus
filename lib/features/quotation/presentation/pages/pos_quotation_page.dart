@@ -165,6 +165,7 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
       QuotationField(key: 'stoneamt', label: 'Stone Amt', placeholder: '', place: 'middle', priority: 0, type: 'number'),
       QuotationField(key: 'diamondwt', label: 'Diamond Wt (ct)', placeholder: '', place: 'middle', priority: 0, type: 'number'),
       QuotationField(key: 'diamondpcs', label: 'Diamond Pcs', placeholder: '', place: 'middle', priority: 0, type: 'number'),
+      QuotationField(key: 'diamondrate', label: 'Diamond Rate', placeholder: '', place: 'middle', priority: 0, type: 'number'),
       QuotationField(key: 'diamondamt', label: 'Diamond Amt', placeholder: '', place: 'middle', priority: 0, type: 'number'),
       QuotationField(key: 'makingpergram', label: 'Making/gm', placeholder: '', place: 'middle', priority: 0, type: 'number'),
       QuotationField(key: 'makingfixedamt', label: 'Fix Making', placeholder: '', place: 'middle', priority: 0, type: 'number'),
@@ -209,6 +210,8 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
           ? 'diamondwt'
           : field.key == 'diamondpcs'
           ? 'diamondpcs'
+          : field.key == 'diamondrate'
+          ? 'diamondrate'
           : field.key == 'diamondamt'
           ? 'diamondamt'
           : field.key == 'makingpergram'
@@ -298,6 +301,7 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
       'fixmaking' => 17,
       'metalamt' => 18,
       'stoneamt' => 19,
+      'diamondrate' => 19,
       'diamondamt' => 20,
       'makingamt' => 21,
       'itemamt' => 22,
@@ -412,7 +416,12 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
     _rfidTrigger.attach(_readTagIntoQuotation);
     if (_clientCode.isNotEmpty) {
       unawaited(Injection.quotations.warmLabeledStock(_clientCode, () {
-        if (mounted) setState(() {});
+        if (!mounted) return;
+        setState(() {
+          for (var index = 0; index < _items.length; index++) {
+            _items[index] = _withCataloguePhoto(_items[index]);
+          }
+        });
       }));
       unawaited(_loadQuotationBranches());
     }
@@ -484,9 +493,9 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
         _customerName.text = detail.customer.name;
         _items
           ..clear()
-          ..addAll(detail.items);
-        if (detail.items.isNotEmpty) {
-          final item = detail.items.first;
+          ..addAll([for (final item in detail.items) _withCataloguePhoto(item)]);
+        if (_items.isNotEmpty) {
+          final item = _items.first;
           _fillItemFields(item);
           _showBranchName(item);
         }
@@ -565,6 +574,7 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
       clientCode: _clientCode,
           initialQuery: _lookup.text,
           alreadyAdded: _alreadyAdded,
+          branchId: widget.orderMode ? AppSession.branchId : _quotationBranchId,
           onAdd: (item) {
             if (!mounted) return;
             _useItem(item);
@@ -622,7 +632,10 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
       _useItem(item);
       added.add(item);
     }
-    setState(() => _readingTag = false);
+    setState(() {
+      _readingTag = false;
+      _seenTags = matches.length;
+    });
     if (added.isEmpty) {
       _toast(
         matches.isEmpty
@@ -647,7 +660,7 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
       setState(() => _suggestions = const []);
       return;
     }
-    final local = Injection.quotations.labeledStockMatching(_clientCode, query);
+    final local = _branchStock(Injection.quotations.labeledStockMatching(_clientCode, query));
     if (local.isNotEmpty) {
       setState(() => _suggestions = local.length > 40 ? local.sublist(0, 40) : local);
       return;
@@ -658,15 +671,54 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
     });
   }
 
+  int get _stockBranchId {
+    if (!widget.orderMode && _quotationBranchId > 0) return _quotationBranchId;
+    return AppSession.branchId;
+  }
+
+  List<StockItem> _branchStock(List<StockItem> rows) {
+    final branchId = _stockBranchId;
+    if (branchId <= 0) return rows;
+    return [
+      for (final item in rows)
+        if ((int.tryParse(item.extras['branchid'] ?? '') ?? 0) == 0 ||
+            (int.tryParse(item.extras['branchid'] ?? '') ?? 0) == branchId)
+          item,
+    ];
+  }
+
+  StockItem _withCataloguePhoto(StockItem item) {
+    if ((item.extras['images'] ?? '').trim().isNotEmpty) return item;
+    final photo = Injection.quotations.labeledStockImage(_clientCode, [
+      item.itemCode,
+      item.rfid,
+      item.identity,
+    ]);
+    if (photo.trim().isEmpty) return item;
+    final extras = Map<String, String>.from(item.extras)..['images'] = photo;
+    return StockItem(
+      itemCode: item.itemCode,
+      name: item.name,
+      rfid: item.rfid,
+      gross: item.gross,
+      net: item.net,
+      design: item.design,
+      extras: extras,
+    );
+  }
+
   Future<void> _searchTagSuggestions(String query, int token) async {
     final result = await Injection.quotations.searchStock(
       clientCode: _clientCode,
       query: query,
+      branchId: _stockBranchId,
     );
     if (!mounted || token != _tagSuggestToken) return;
     if (_lookup.text.trim() != query) return;
     if (result case Success(:final data)) {
-      setState(() => _suggestions = data.length > 40 ? data.sublist(0, 40) : data);
+      final scoped = _branchStock(data);
+      final rows = scoped.isNotEmpty ? scoped : data;
+      setState(() => _suggestions = rows.length > 40 ? rows.sublist(0, 40) : rows);
     }
   }
 
@@ -708,6 +760,7 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
     final result = await Injection.quotations.searchStock(
       clientCode: _clientCode,
       query: query,
+      branchId: _stockBranchId,
     );
     if (!mounted) return;
     switch (result) {
@@ -731,26 +784,13 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
         : _applyQuotationTotals(priced, keepMaking: false, keepAmount: false);
     final existing = _items.indexWhere((current) => current.identity == item.identity);
     if (existing >= 0) {
-      if (!widget.orderMode) _fillItemFields(_items[existing]);
+      _fillItemFields(_items[existing]);
       setState(() {
-        if (widget.orderMode) {
-          _lookup.text = item.itemCode.isEmpty ? item.rfid : item.itemCode;
-          for (final field in _gridFields) {
-            final value = _valueFor(field, item);
-            if (value == null) continue;
-            _fields[field.key]?.text = value;
-          }
-          _items[existing] = item;
-        }
+        if (widget.orderMode) _items[existing] = item;
       });
       return;
     }
-    _lookup.text = item.itemCode.isEmpty ? item.rfid : item.itemCode;
-    for (final field in _gridFields) {
-      final value = _valueFor(field, item);
-      if (value == null) continue;
-      _fields[field.key]?.text = value;
-    }
+    _fillItemFields(item);
     setState(() => _items.add(item));
   }
 
@@ -868,8 +908,9 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
       'finepluswt': ['finepluswt', 'finewastagewt', 'fixedwt'],
       'finewastagewt': ['finepluswt', 'finewastagewt', 'fixedwt'],
       'grosswt': ['grosswt', 'grossweight', 'gross'],
-      'stonewt': ['stonewt', 'stoneweight', 'stone'],
+      'stonewt': ['stonewt', 'stoneweight', 'totalstoneweight', 'stone'],
       'diamondwt': ['diamondwt', 'diamondweight', 'totaldiamondweight', 'diawt', 'diamond'],
+      'diamondrate': ['diamondrate', 'diamondsellrate', 'diasellrate'],
       'netwt': ['netwt', 'netweight', 'netwtgm', 'net', 'nwt'],
       'netweight': ['netwt', 'netweight', 'netwtgm', 'net', 'nwt'],
       'nwt': ['netwt', 'netweight', 'net', 'nwt'],
@@ -1060,7 +1101,16 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
     for (final field in _gridFields) {
       if (widget.orderMode && field.type.toLowerCase().contains('date')) continue;
       final text = _fields[field.key]?.text.trim() ?? '';
-      if (text.isEmpty) continue;
+      final mapped = widget.orderMode
+          ? (_orderInputKey(field.labelToken) ??
+              _orderInputKey(field.keyToken) ??
+              _inputKey(field.labelToken) ??
+              _inputKey(field.keyToken))
+          : (_inputKey(field.labelToken) ?? _inputKey(field.keyToken));
+      if (text.isEmpty) {
+        if (mapped == 'mrp') extras['mrp'] = '';
+        continue;
+      }
       final tokens = <String>{
         field.keyToken,
         field.labelToken,
@@ -1077,12 +1127,7 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
         if (token.isEmpty) continue;
         extras[token] = text;
       }
-      final key = widget.orderMode
-          ? (_orderInputKey(field.labelToken) ??
-              _orderInputKey(field.keyToken) ??
-              _inputKey(field.labelToken) ??
-              _inputKey(field.keyToken))
-          : (_inputKey(field.labelToken) ?? _inputKey(field.keyToken));
+      final key = mapped;
       if (key == 'grosswt') gross = text;
       if (key == 'netwt') net = text;
       if (key == 'designname') design = text;
@@ -2229,7 +2274,7 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
               children: [
                 _metric('Qty', '${_items.length}'),
                 _metric(tr('Gross Wt'), '${_gross.toStringAsFixed(3)} g'),
-                _metric(tr('Amount'), '₹ ${_itemAmount.toStringAsFixed(2)}', alignEnd: true),
+                _metric(tr('Total item amount'), '₹ ${_itemAmount.toStringAsFixed(2)}', alignEnd: true),
               ],
             ),
           ],
@@ -2721,12 +2766,14 @@ class _AddPieceSheet extends StatefulWidget {
     required this.initialQuery,
     required this.alreadyAdded,
     required this.onAdd,
+    this.branchId = 0,
   });
 
   final String clientCode;
   final String initialQuery;
   final bool Function(StockItem item) alreadyAdded;
   final ValueChanged<StockItem> onAdd;
+  final int branchId;
 
   @override
   State<_AddPieceSheet> createState() => _AddPieceSheetState();
@@ -2756,7 +2803,7 @@ class _AddPieceSheetState extends State<_AddPieceSheet> {
 
   void _refresh() {
     final query = _query.text.trim();
-    final local = Injection.quotations.labeledStockMatching(widget.clientCode, query);
+    final local = _branchStock(Injection.quotations.labeledStockMatching(widget.clientCode, query));
     setState(() {
       _items = local.length > 40 ? local.sublist(0, 40) : local;
       _waiting = local.isEmpty && query.length >= 2;
@@ -2765,15 +2812,28 @@ class _AddPieceSheetState extends State<_AddPieceSheet> {
     _search(query);
   }
 
+  List<StockItem> _branchStock(List<StockItem> rows) {
+    if (widget.branchId <= 0) return rows;
+    return [
+      for (final item in rows)
+        if ((int.tryParse(item.extras['branchid'] ?? '') ?? 0) == 0 ||
+            (int.tryParse(item.extras['branchid'] ?? '') ?? 0) == widget.branchId)
+          item,
+    ];
+  }
+
   Future<void> _search(String query) async {
     final result = await Injection.quotations.searchStock(
       clientCode: widget.clientCode,
       query: query,
+      branchId: widget.branchId,
     );
     if (!mounted || _query.text.trim() != query) return;
     if (result case Success(:final data)) {
+      final scoped = _branchStock(data);
+      final rows = scoped.isNotEmpty ? scoped : data;
       setState(() {
-        _items = data.length > 40 ? data.sublist(0, 40) : data;
+        _items = rows.length > 40 ? rows.sublist(0, 40) : rows;
         _waiting = false;
       });
       return;

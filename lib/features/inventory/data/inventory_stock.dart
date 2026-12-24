@@ -1,8 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:sqflite/sqflite.dart';
-
+import '../../../core/database/product_database.dart';
 import '../../../core/di/injection.dart';
 import '../../../core/widgets/item_thumb.dart';
 import '../../products/domain/entities/stored_record.dart';
@@ -38,15 +37,13 @@ class InventoryStock {
   }
 
   Future<void> _read() async {
-    final products = await _pages(StoredRecord.kindProduct);
-    final tags = await _pages(StoredRecord.kindRfid);
     final pieces = <InventoryPiece>[];
     _byId.clear();
     _keyToId.clear();
     locationIds.clear();
-    for (final record in products) {
+    await _eachPage(StoredRecord.kindProduct, (record) {
       final piece = _piece(record);
-      if (piece == null) continue;
+      if (piece == null) return;
       pieces.add(piece);
       _byId[piece.id] = piece;
       _index(piece.id, piece.id);
@@ -54,17 +51,17 @@ class InventoryStock {
       _index(piece.id, piece.epc);
       _index(piece.id, piece.tid);
       _index(piece.id, record.barcode);
-    }
-    for (final tag in tags) {
+    });
+    await _eachPage(StoredRecord.kindRfid, (tag) {
       final barcode = tag.barcode ?? tag.itemCode;
       final owner = barcode == null ? null : _keyToId[_norm(barcode)];
-      if (owner == null) continue;
+      if (owner == null) return;
       _index(owner, tag.rfid);
       _index(owner, tag.itemCode);
-    }
+    });
     this.pieces = pieces;
     categories = _distinct(pieces.map((item) => item.category));
-    this.products = _distinct(pieces.map((item) => item.product));
+    products = _distinct(pieces.map((item) => item.product));
     designs = _distinct(pieces.map((item) => item.design));
     counters = _distinct(pieces.map((item) => item.counter));
     boxes = _distinct(pieces.map((item) => item.box));
@@ -151,20 +148,20 @@ class InventoryStock {
     if (stripped.isNotEmpty && stripped != key) _keyToId[stripped] = id;
   }
 
-  Future<List<StoredRecord>> _pages(String kind) async {
-    final all = <StoredRecord>[];
-    const size = 800;
+  Future<void> _eachPage(String kind, void Function(StoredRecord record) take) async {
+    const size = 400;
     for (var offset = 0; ; offset += size) {
       final page = await Injection.searchStoredRecords(
         kind: kind,
         limit: size,
         offset: offset,
       );
-      all.addAll(page);
+      for (final record in page) {
+        take(record);
+      }
       if (page.length < size) break;
       await Future<void>.delayed(Duration.zero);
     }
-    return all;
   }
 
   InventoryPiece? _piece(StoredRecord record) {
@@ -258,7 +255,7 @@ class InventoryStock {
     );
     exhibitions = _distinct(pieces.map((item) => item.exhibition));
     try {
-      final database = await openDatabase('${await getDatabasesPath()}/sparkle_products.db');
+      final database = await ProductDatabase.open();
       for (final code in keys) {
         await database.delete(
           'synced_records',
@@ -349,8 +346,7 @@ class InventoryStock {
 
   Future<void> _writeLocations(Set<String> itemCodes, String toType, String toName, int destId) async {
     try {
-      final databasePath = '${await getDatabasesPath()}/sparkle_products.db';
-      final database = await openDatabase(databasePath);
+      final database = await ProductDatabase.open();
       final type = toType.toLowerCase();
       for (final code in itemCodes) {
         final rows = await database.query(

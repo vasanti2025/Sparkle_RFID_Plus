@@ -309,7 +309,7 @@ Future<void> _printPosItem(
   await line(_posGrid('Item', 'HSN', 'Pcs'));
   await line(_posGrid(title, hsn, pieces));
   await line(_posGrid('Gross Wt', 'Stone Wt', 'Net Wt'));
-  await line(_posGrid('$gross gm', '$stoneWt cts', '$net gm'));
+  await line(_posGrid('$gross gm', '$stoneWt gm', '$net gm'));
   if (priced.mrp || mrpValue > 0) {
     await line(_posGrid('Diamond Wt', 'Purity', ''));
     await line(_posGrid('$diamondWt cts', purity, ''));

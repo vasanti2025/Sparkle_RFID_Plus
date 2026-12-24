@@ -310,7 +310,8 @@ class SparkleOrderLive {
 
   Future<Database> _db() async {
     final existing = _database;
-    if (existing != null) return existing;
+    if (existing != null && existing.isOpen) return existing;
+    _database = null;
     final file = '${await getDatabasesPath()}/sparkle_orders.db';
     final database = await openDatabase(
       file,

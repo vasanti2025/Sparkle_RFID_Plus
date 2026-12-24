@@ -153,6 +153,14 @@ ChallanRecord _challan(Map<String, dynamic> row) {
   if (date.isNotEmpty) fields.putIfAbsent('date', () => date);
   final branch = _text(row, const ['BranchName', 'branch']);
   if (branch.isNotEmpty) fields.putIfAbsent('branch', () => branch);
+  final nested = row['customer'] ?? row['Customer'];
+  if (nested is Map) {
+    final party = Map<String, dynamic>.from(nested);
+    final phone = _text(party, const ['Mobile', 'mobile', 'Phone', 'phone']);
+    if (phone.isNotEmpty) fields.putIfAbsent('phone', () => phone);
+    final city = _text(party, const ['City', 'city']);
+    if (city.isNotEmpty) fields.putIfAbsent('city', () => city);
+  }
   return ChallanRecord(
     id: int.tryParse(_text(row, const ['Id', 'id'])) ?? 0,
     number: number,
@@ -261,8 +269,10 @@ Map<String, dynamic> _linePayload(
     'EmployeeId': userId,
     'ChallanId': challanId,
     'ProductName': pick(const ['itemName', 'ProductName', 'name']),
+    'DesignName': pick(const ['DesignName', 'designName', 'design']),
     'ItemCode': pick(const ['itemCode', 'ItemCode', 'code']),
-    'Quantity': pick(const ['qty', 'Quantity'], '1'),
+    'Quantity': pick(const ['qty', 'Quantity', 'Pieces'], '1'),
+    'Pieces': pick(const ['Pieces', 'qty', 'Quantity'], '1'),
     'GrossWt': pick(const ['grossWt', 'GrossWt', 'gross'], '0'),
     'NetWt': pick(const ['netWt', 'NetWt', 'net'], '0'),
     'Amount': pick(const ['amount', 'Amount'], '0'),

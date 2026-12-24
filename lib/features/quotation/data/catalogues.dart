@@ -1,9 +1,9 @@
 import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:sqflite/sqflite.dart';
 
 import '../../../../core/constants/app_constants.dart';
+import '../../../../core/database/product_database.dart';
 import '../../../../core/widgets/item_thumb.dart';
 import '../../../../core/utils/record_time.dart';
 import '../../products/data/datasources/product_local_data_source.dart';
@@ -84,7 +84,7 @@ class LabeledStockIndex {
   Future<void> _loadStoredPhotos() async {
     final photos = <String, String>{};
     try {
-      final database = await openDatabase('${await getDatabasesPath()}/sparkle_products.db');
+      final database = await ProductDatabase.open();
       var offset = 0;
       const page = 500;
       while (true) {
@@ -119,6 +119,7 @@ class LabeledStockIndex {
           remember('${payload['BarcodeNumber'] ?? ''}');
         }
         offset += stored.length;
+        await Future<void>.delayed(Duration.zero);
         if (stored.length < page) break;
       }
     } catch (_) {}
@@ -217,11 +218,11 @@ class LabeledStockIndex {
   }
 
   Future<void> _fillBulk(void Function() onRows) async {
-    final database = await openDatabase('${await getDatabasesPath()}/sparkle_products.db');
+    final database = await ProductDatabase.open();
     final loaded = <StockItem>[];
     var offset = 0;
     const page = 500;
-    while (loaded.length < 20000) {
+    while (true) {
       final rows = await database.query(
         'synced_records',
         columns: ['payload'],
@@ -233,12 +234,15 @@ class LabeledStockIndex {
       );
       if (rows.isEmpty) break;
       for (final row in rows) {
-        final decoded = jsonDecode(row['payload'] as String? ?? '{}');
-        if (decoded is! Map) continue;
-        final item = _stockFromStored(Map<String, dynamic>.from(decoded));
-        if (item != null) loaded.add(item);
+        try {
+          final decoded = jsonDecode(row['payload'] as String? ?? '{}');
+          if (decoded is! Map) continue;
+          final item = _stockFromStored(Map<String, dynamic>.from(decoded));
+          if (item != null) loaded.add(item);
+        } catch (_) {}
       }
       offset += rows.length;
+      await Future<void>.delayed(Duration.zero);
       if (rows.length < page) break;
     }
     _replaceRows(loaded);
@@ -284,7 +288,8 @@ class LabeledStockIndex {
       'makingpercent': text(const ['MakingPercentage', 'MakingPercent']),
       'makingfixedamt': text(const ['MakingFixedAmt']),
       'makingfixedwastage': text(const ['MakingFixedWastage']),
-      'stonewt': text(const ['StoneWt', 'TotalStoneWeight']),
+      'stonewt': text(const ['StoneWt', 'TotalStoneWeight', 'StoneWeight']),
+      'branchid': text(const ['BranchId', 'branchId']),
       'stonepcs': text(const ['StonePieces', 'TotalStonePieces', 'StonePcs']),
       'stonepieces': text(const ['StonePieces', 'TotalStonePieces', 'StonePcs']),
       'stoneamt': text(const ['StoneAmount', 'TotalStoneAmount']),

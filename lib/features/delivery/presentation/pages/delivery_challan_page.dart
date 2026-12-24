@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../data/delivery_challan_api.dart';
 import '../../data/page_layout.dart';
 import 'delivery_challan_form_page.dart';
+import '../challan_print.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/locale/oq_text.dart';
 import '../../../../core/session/app_session.dart';
@@ -127,6 +128,31 @@ class _DeliveryChallanPageState extends State<DeliveryChallanPage> {
       ),
     );
     if (mounted) _load();
+  }
+
+  Future<void> _print(ChallanRecord row) async {
+    try {
+      final full = await ensureFullChallan(row);
+      if (!mounted) return;
+      if (full.items.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No items available to print')),
+        );
+        return;
+      }
+      final companyName = await loadChallanCompanyName();
+      if (!mounted) return;
+      await showChallanPrintDialog(
+        context,
+        data: challanPrintDataFromRecord(full),
+        companyName: companyName,
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('$error'.replaceFirst('Exception: ', ''))),
+      );
+    }
   }
 
   @override
@@ -310,11 +336,7 @@ class _DeliveryChallanPageState extends State<DeliveryChallanPage> {
               ),
               IconButton(
                 tooltip: 'Print',
-                onPressed: AppHaptics.press(() {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Print challan ${row.number}')),
-                  );
-                }),
+                onPressed: AppHaptics.press(() => _print(row)),
                 icon: const Icon(Icons.print, size: 18),
               ),
             ],

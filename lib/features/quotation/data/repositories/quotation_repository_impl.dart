@@ -119,12 +119,14 @@ class QuotationRepositoryImpl implements QuotationRepository {
     required String clientCode,
     required String query,
     int pageNumber = 1,
+    int branchId = 0,
   }) {
     return _guard(
       () => _remote.searchStock(
         clientCode: clientCode,
         query: query,
         pageNumber: pageNumber,
+        branchId: branchId,
       ),
     );
   }

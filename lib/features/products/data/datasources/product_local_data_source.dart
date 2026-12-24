@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 
 import '../../../../core/constants/app_strings.dart';
+import '../../../../core/database/product_database.dart';
 import '../../domain/entities/product_sync_progress.dart';
 import '../../domain/entities/stored_record.dart';
 import '../product_csv.dart';
@@ -58,8 +59,6 @@ const productCatalogueServer = 'server';
 
 class ProductLocalDataSourceImpl implements ProductLocalDataSource {
   ProductLocalDataSourceImpl();
-
-  Database? _database;
 
   @override
   Future<Directory> syncDirectory() async {
@@ -178,37 +177,36 @@ class ProductLocalDataSourceImpl implements ProductLocalDataSource {
     }
 
     emit(force: true);
-    await database.transaction((txn) async {
-      await txn.delete('synced_records', where: 'kind = ?', whereArgs: [kind]);
-      Future<void> flush() async {
-        if (pending.isEmpty) return;
-        final batch = txn.batch();
-        for (final item in pending) {
-          batch.insert('synced_records', _row(kind, item));
-        }
-        await batch.commit(noResult: true);
-        saved += pending.length;
-        pending.clear();
-        emit();
+    await database.delete('synced_records', where: 'kind = ?', whereArgs: [kind]);
+    Future<void> flush() async {
+      if (pending.isEmpty) return;
+      final batch = database.batch();
+      for (final item in pending) {
+        batch.insert('synced_records', _row(kind, item));
       }
+      await batch.commit(noResult: true);
+      saved += pending.length;
+      pending.clear();
+      emit();
+      await Future<void>.delayed(Duration.zero);
+    }
 
-      await for (final chunk in file.openRead().transform(utf8.decoder)) {
-        await parser.addChunk(
-          chunk,
-          onTotal: (value) => total = value,
-          onItem: (item) async {
-            pending.add(item);
-            if (pending.length >= 200) await flush();
-          },
-        );
-      }
-      await flush();
-      await txn.insert('sync_meta', {
-        'kind': kind,
-        'saved_at': DateTime.now().toUtc().toIso8601String(),
-        'record_count': saved,
-      }, conflictAlgorithm: ConflictAlgorithm.replace);
-    });
+    await for (final chunk in file.openRead().transform(utf8.decoder)) {
+      await parser.addChunk(
+        chunk,
+        onTotal: (value) => total = value,
+        onItem: (item) async {
+          pending.add(item);
+          if (pending.length >= 200) await flush();
+        },
+      );
+    }
+    await flush();
+    await database.insert('sync_meta', {
+      'kind': kind,
+      'saved_at': DateTime.now().toUtc().toIso8601String(),
+      'record_count': saved,
+    }, conflictAlgorithm: ConflictAlgorithm.replace);
     emit(force: true);
   }
 
@@ -472,47 +470,5 @@ class ProductLocalDataSourceImpl implements ProductLocalDataSource {
     return null;
   }
 
-  Future<Database> _open() async {
-    final existing = _database;
-    if (existing != null) return existing;
-    final databasePath = '${await getDatabasesPath()}/sparkle_products.db';
-    final database = await openDatabase(
-      databasePath,
-      version: 1,
-      onCreate: (db, version) async {
-        await db.execute('''
-          CREATE TABLE synced_records (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            kind TEXT NOT NULL,
-            item_code TEXT,
-            rfid TEXT,
-            barcode TEXT,
-            name TEXT,
-            payload TEXT NOT NULL
-          )
-        ''');
-        await db.execute(
-          'CREATE INDEX idx_synced_kind ON synced_records(kind)',
-        );
-        await db.execute(
-          'CREATE INDEX idx_synced_item_code ON synced_records(item_code)',
-        );
-        await db.execute(
-          'CREATE INDEX idx_synced_rfid ON synced_records(rfid)',
-        );
-        await db.execute(
-          'CREATE INDEX idx_synced_barcode ON synced_records(barcode)',
-        );
-        await db.execute('''
-          CREATE TABLE sync_meta (
-            kind TEXT PRIMARY KEY,
-            saved_at TEXT NOT NULL,
-            record_count INTEGER NOT NULL
-          )
-        ''');
-      },
-    );
-    _database = database;
-    return database;
-  }
+  Future<Database> _open() => ProductDatabase.open();
 }

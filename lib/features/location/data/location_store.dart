@@ -13,7 +13,8 @@ class LocationStore {
 
   Future<Database> _open() async {
     final existing = _db;
-    if (existing != null) return existing;
+    if (existing != null && existing.isOpen) return existing;
+    _db = null;
     final folder = await getDatabasesPath();
     final separator = Platform.pathSeparator;
     final path = folder.endsWith(separator) ? '${folder}sparkle_locations.db' : '$folder${separator}sparkle_locations.db';

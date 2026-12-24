@@ -230,7 +230,7 @@ class _QuotationPrintPageState extends State<QuotationPrintPage> {
               _column('Gr Wt', _pick(item, const ['grosswt', 'grossweight'], item.gross.isEmpty ? '0' : item.gross)),
               _column(
                 'Stone Wt',
-                '${_pick(item, const ['stonewt', 'stoneweight'], '0.000')} cts',
+                '${_pick(item, const ['stonewt', 'stoneweight'], '0.000')} g',
                 align: CrossAxisAlignment.center,
               ),
               _column(

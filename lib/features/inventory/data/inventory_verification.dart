@@ -21,7 +21,7 @@ class InventoryVerification {
     required int branchId,
     required String branchName,
   }) async {
-    final rows = _rows(items, reads, branchId, branchName);
+    final rows = await _rows(items, reads, branchId, branchName);
     if (rows.isEmpty) return;
     try {
       final file = await _write(clientCode, rows);
@@ -52,15 +52,18 @@ class InventoryVerification {
     }
   }
 
-  List<Map<String, Object>> _rows(
+  Future<List<Map<String, Object>>> _rows(
     List<InventoryPiece> items,
     Set<String> reads,
     int branchId,
     String branchName,
-  ) {
+  ) async {
     final seen = <String>{};
     final rows = <Map<String, Object>>[];
+    var built = 0;
     for (final item in items) {
+      built++;
+      if (built % 1500 == 0) await Future<void>.delayed(Duration.zero);
       final code = item.id.trim();
       if (code.isEmpty) continue;
       final key = ((item.epc ?? '').trim().isNotEmpty ? item.epc! : code).trim().toUpperCase();

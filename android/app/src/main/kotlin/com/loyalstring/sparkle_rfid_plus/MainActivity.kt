@@ -36,6 +36,7 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         ScanSound(this, flutterEngine.dartExecutor.binaryMessenger).attach()
+        BluetoothPrinter(this, flutterEngine.dartExecutor.binaryMessenger).attach()
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "com.loyalstring.sparkle_rfid_plus/permissions",

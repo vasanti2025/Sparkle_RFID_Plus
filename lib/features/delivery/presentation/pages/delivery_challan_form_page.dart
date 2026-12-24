@@ -12,6 +12,7 @@ import '../../../quotation/domain/entities/customer_record.dart';
 import '../../../quotation/domain/entities/stock_item.dart';
 import '../../data/page_layout.dart';
 import '../challan_theme.dart';
+import '../challan_print.dart';
 import '../../../../core/theme/app_haptics.dart';
 
 class DeliveryChallanFormPage extends StatefulWidget {
@@ -587,6 +588,14 @@ class _DeliveryChallanFormPageState extends State<DeliveryChallanFormPage> {
       'amount': item.extras['totalitemamount'] ?? item.extras['amount'] ?? '',
       'itemCode': item.itemCode,
       'lineRfid': item.rfid,
+      'DesignName': item.design,
+      'design': item.design,
+      'ProductName': item.name,
+      'Pieces': item.extras['pieces'] ?? item.extras['qty'] ?? '1',
+      'Quantity': item.extras['qty'] ?? '1',
+      'TotalStoneWeight': item.extras['stonewt'] ?? '',
+      'StoneAmount': item.extras['stoneamt'] ?? '',
+      'ItemAmount': item.extras['totalitemamount'] ?? item.extras['amount'] ?? '',
     };
     for (final column in _columns) {
       line[column.key] = _valueFor(column, item, code);
@@ -633,6 +642,21 @@ class _DeliveryChallanFormPageState extends State<DeliveryChallanFormPage> {
       );
       if (!mounted) return;
       _toast(message);
+      final companyName = await loadChallanCompanyName();
+      if (!mounted) return;
+      await showChallanPrintDialog(
+        context,
+        data: ChallanPrintData(
+          customerName: _customer.text.trim(),
+          phone: _customerRecord?.mobile ?? '',
+          createdDateTime: _values['date']?.text.trim() ?? '',
+          branchName: _values['branch']?.text.trim() ?? '',
+          items: [for (final line in _lines) challanPrintItem(line)],
+          totalNetAmount: _amount().toStringAsFixed(2),
+        ),
+        companyName: companyName,
+      );
+      if (!mounted) return;
       Navigator.pop(context, true);
     } catch (error) {
       _toast('$error'.replaceFirst('Bad state: ', '').replaceFirst('StateError: ', ''));
@@ -725,6 +749,7 @@ String _valueFor(PageControl control, StockItem? item, String code) {
     if (name.contains('code') || name.contains('rfid')) return code;
     return '';
   }
+  if (name.contains('design')) return item.design;
   if (name.contains('name')) return item.name;
   if (name.contains('code')) return item.itemCode;
   if (name.contains('gross')) return item.gross;

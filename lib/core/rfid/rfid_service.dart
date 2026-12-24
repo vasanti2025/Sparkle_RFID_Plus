@@ -542,17 +542,19 @@ class RfidTrayScan {
     final done = Completer<void>();
     final started = DateTime.now();
     var seenTags = 0;
+    final seenKeys = <String>{};
     _tags = service.tagStream.listen((tags) {
       if (session != _session) return;
       var added = false;
       for (final tag in tags) {
         final epc = tag.epc.trim();
         final tid = tag.tid.trim();
-        final known = (epc.isNotEmpty && codes.contains(epc)) || (tid.isNotEmpty && codes.contains(tid));
+        final known = (epc.isNotEmpty && seenKeys.contains(epc)) || (tid.isNotEmpty && seenKeys.contains(tid));
         final values = <String>[];
         for (final value in [epc, tid]) {
           if (value.isEmpty) continue;
           values.add(value);
+          seenKeys.add(value);
           if (codes.add(value)) added = true;
         }
         if (values.isEmpty) continue;
