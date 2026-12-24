@@ -22,7 +22,8 @@ class OrderRemoteDataSource {
     try {
       final body = await _api.post(AppConstants.getAllDailyRate, {'ClientCode': clientCode});
       final rates = <String, double>{};
-      for (final row in _rateRows(body)) {
+      final rows = _todayRateRows(_rateRows(body));
+      for (final row in rows) {
         final name = _text(row, const ['PurityName', 'Purity', 'Name']).trim().toLowerCase();
         final purityId = _text(row, const ['PurityId', 'Id']).trim();
         final rate = double.tryParse(_text(row, const ['Rate', 'TodaysRate', 'TodayRate']));
@@ -34,6 +35,44 @@ class OrderRemoteDataSource {
     } catch (_) {
       return const {};
     }
+  }
+
+  /// Keep today's rate rows. An earlier day's rate is ignored, and a purity
+  /// with no rate set today is left out so the form can show 0.
+  List<Map<String, dynamic>> _todayRateRows(List<Map<String, dynamic>> rows) {
+    final dated = rows.where((row) => _rateDate(row) != null).toList();
+    if (dated.isEmpty) return rows;
+    final today = DateTime.now();
+    return [
+      for (final row in dated)
+        if (_sameDay(_rateDate(row)!, today)) row,
+    ];
+  }
+
+  DateTime? _rateDate(Map<String, dynamic> row) {
+    for (final key in const ['UpdatedDate', 'LastUpdated', 'CreatedOn', 'Date', 'RateDate']) {
+      final parsed = _parseRateDate(_text(row, [key]));
+      if (parsed != null) return parsed;
+    }
+    return null;
+  }
+
+  DateTime? _parseRateDate(String raw) {
+    final text = raw.trim();
+    if (text.isEmpty || text.startsWith('0001-01-01')) return null;
+    final iso = DateTime.tryParse(text);
+    if (iso != null) return iso.toLocal();
+    final match = RegExp(r'^(\d{1,2})[/-](\d{1,2})[/-](\d{4})').firstMatch(text);
+    if (match == null) return null;
+    final day = int.tryParse(match.group(1)!);
+    final month = int.tryParse(match.group(2)!);
+    final year = int.tryParse(match.group(3)!);
+    if (day == null || month == null || year == null) return null;
+    return DateTime(year, month, day);
+  }
+
+  bool _sameDay(DateTime left, DateTime right) {
+    return left.year == right.year && left.month == right.month && left.day == right.day;
   }
 
   List<Map<String, dynamic>> _rateRows(dynamic body) {

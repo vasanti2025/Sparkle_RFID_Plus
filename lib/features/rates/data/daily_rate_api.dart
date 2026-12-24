@@ -65,8 +65,10 @@ class DailyRateApi {
           _fromPurity(purity, _matchRate(rates, purity), code, employee),
       ];
     }
+    final dated = rates.where((rate) => _rateDate(rate) != null).toList();
+    final current = dated.isEmpty ? rates : dated.where((rate) => _isToday(_rateDate(rate)!)).toList();
     return [
-      for (final rate in rates) _fromRate(rate, code, employee),
+      for (final rate in current) _fromRate(rate, code, employee),
     ];
   }
 
@@ -120,10 +122,39 @@ class DailyRateApi {
 
   Map<String, dynamic>? _matchRate(List<Map<String, dynamic>> rates, Map<String, dynamic> purity) {
     final id = _int(purity['Id'] ?? purity['PurityId']);
-    for (final rate in rates) {
+    final dated = rates.where((rate) => _rateDate(rate) != null).toList();
+    final pool = dated.isEmpty ? rates : dated.where((rate) => _isToday(_rateDate(rate)!)).toList();
+    for (final rate in pool) {
       if (_int(rate['PurityId']) == id) return rate;
     }
     return null;
+  }
+
+  DateTime? _rateDate(Map<String, dynamic> row) {
+    for (final key in const ['UpdatedDate', 'LastUpdated', 'CreatedOn', 'Date', 'RateDate']) {
+      final parsed = _parseRateDate(_text(row[key]));
+      if (parsed != null) return parsed;
+    }
+    return null;
+  }
+
+  DateTime? _parseRateDate(String raw) {
+    final text = raw.trim();
+    if (text.isEmpty || text.startsWith('0001-01-01')) return null;
+    final iso = DateTime.tryParse(text);
+    if (iso != null) return iso.toLocal();
+    final match = RegExp(r'^(\d{1,2})[/-](\d{1,2})[/-](\d{4})').firstMatch(text);
+    if (match == null) return null;
+    final day = int.tryParse(match.group(1)!);
+    final month = int.tryParse(match.group(2)!);
+    final year = int.tryParse(match.group(3)!);
+    if (day == null || month == null || year == null) return null;
+    return DateTime(year, month, day);
+  }
+
+  bool _isToday(DateTime value) {
+    final today = DateTime.now();
+    return value.year == today.year && value.month == today.month && value.day == today.day;
   }
 
   List<Map<String, dynamic>> _rows(dynamic body) {

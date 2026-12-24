@@ -1020,6 +1020,9 @@ class QuotationRemoteDataSource {
     _copyAlias(extras, 'totaldiamondamount', 'diamondamt');
     _copyAlias(extras, 'diamondsellrate', 'diamondrate');
     _copyAlias(extras, 'diamondsellamount', 'diamondamt');
+    _copyAlias(extras, 'diamondweight', 'diamondwt');
+    _copyAlias(extras, 'totaldiamondweight', 'diamondwt');
+    _copyAlias(extras, 'diawt', 'diamondwt');
     extras.removeWhere((_, value) => value.isEmpty);
     return StockItem(
       itemCode: itemCode,

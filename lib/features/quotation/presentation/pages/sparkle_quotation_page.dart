@@ -550,23 +550,13 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
 
   StockItem _withTodayRate(StockItem item) {
     final extras = Map<String, String>.from(item.extras);
-    double read(List<String> keys) {
-      for (final key in keys) {
-        final value = double.tryParse((extras[key] ?? '').replaceAll(',', '').trim()) ?? 0;
-        if (value > 0) return value;
-      }
-      return 0;
-    }
-
-    var rate = _purityRate(item);
-    if (rate <= 0) rate = read(const ['rate', 'metalrate', 'goldrate']);
-    if (rate <= 0) rate = read(const ['todaysrate', 'ratepergram']);
-    if (rate <= 0) return item;
-    final rateText = rate.toStringAsFixed(2);
+    final rate = _purityRate(item);
+    final rateText = rate > 0 ? rate.toStringAsFixed(2) : '0.00';
     extras['rate'] = rateText;
     extras['metalrate'] = rateText;
     extras['goldrate'] = rateText;
-    if ((extras['todaysrate'] ?? '').trim().isEmpty) extras['todaysrate'] = rateText;
+    extras['ratepergram'] = rateText;
+    extras['todaysrate'] = rateText;
     return StockItem(
       itemCode: item.itemCode,
       name: item.name,
@@ -1498,7 +1488,9 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
         itemCode: item.itemCode,
         name: fields['product']!.text.trim().isEmpty ? item.name : fields['product']!.text.trim(),
         rfid: item.rfid,
-        gross: fields['gross']!.text.trim(),
+        gross: fields['gross']!.text.trim().isNotEmpty
+            ? fields['gross']!.text.trim()
+            : fields['total']!.text.trim(),
         net: fields['net']!.text.trim(),
         design: fields['design']!.text.trim(),
         extras: extras,
@@ -1511,7 +1503,24 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
       final purityId = (item.extras['purityid'] ?? '').trim();
       final idRate = purityId.isEmpty || purityId == '0' ? 0.0 : (purityRates['id:$purityId'] ?? 0);
       final purityRate = purityChanged ? (idRate > 0 ? idRate : (purityRates[purity] ?? 0)) : 0.0;
-      final draft = keepDiamondAmt ? draftItem() : withDiamondAmount(draftItem());
+      var draft = keepDiamondAmt ? draftItem() : withDiamondAmount(draftItem());
+      if (purityChanged && purityRate <= 0) {
+        final extras = Map<String, String>.from(draft.extras);
+        extras['rate'] = '0.00';
+        extras['metalrate'] = '0.00';
+        extras['goldrate'] = '0.00';
+        extras['ratepergram'] = '0.00';
+        extras['todaysrate'] = '0.00';
+        draft = StockItem(
+          itemCode: draft.itemCode,
+          name: draft.name,
+          rfid: draft.rfid,
+          gross: draft.gross,
+          net: draft.net,
+          design: draft.design,
+          extras: extras,
+        );
+      }
       var priced = priceQuotationEdit(draft, lockNet: lockNet, purityRate: purityRate);
       final line = priceLine(priced, applyGst: false, gstFraction: 0);
       var making = keepMaking
@@ -1537,6 +1546,7 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
               ? net * ((finePer > 0 ? finePer : 100) + wastage) / 100
               : typedFine);
       write('net', priced.net);
+      if (purityChanged) write('rate', purityRate > 0 ? purityRate.toStringAsFixed(2) : '0.00');
       if (!keepMaking) write('making', making.toStringAsFixed(2));
       if (!keepAmount) write('amount', amount.toStringAsFixed(2));
       if (!keepFine) write('fine', fine.toStringAsFixed(3));
@@ -1633,7 +1643,10 @@ class _SparkleQuotationPageState extends State<SparkleQuotationPage> {
                               onChanged: (_) {
                                 if (writing) return;
                                 if (entry.$1 == 'net') lockNet = true;
-                                if (entry.$1 == 'gross' || entry.$1 == 'stone' || entry.$1 == 'diamond') {
+                                if (entry.$1 == 'gross' ||
+                                    entry.$1 == 'total' ||
+                                    entry.$1 == 'stone' ||
+                                    entry.$1 == 'diamond') {
                                   lockNet = false;
                                 }
                                 if (entry.$1 == 'making') {

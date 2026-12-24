@@ -39,15 +39,15 @@ LinePrice priceLine(
   required bool applyGst,
   required double gstFraction,
 }) {
-  final gross = _firstNum(item.gross, _num(item, const ['grosswt', 'grossweight']));
-  final stoneWeight = _num(item, const ['stonewt', 'stoneweight']);
-  final diamondWeight = _num(item, const ['diamondwt', 'diamondweight']);
+  final gross = _pieceWeight(item);
+  final stoneWeight = _num(item, const ['stonewt', 'stoneweight', 'totalstoneweight']);
+  final diamondCarats = _diamondCarats(item);
   var net = _num(item, const ['netwt', 'netweight']);
   if (net <= 0 && item.net.trim().isNotEmpty) {
-    net = double.tryParse(item.net.replaceAll(',', '').trim()) ?? 0;
+    net = _parseWeight(item.net) ?? 0;
   }
   if (net <= 0) {
-    net = gross - stoneWeight - diamondWeight;
+    net = gross - stoneWeight - diamondCaratGrams(diamondCarats);
   }
   if (net < 0) net = 0;
 
@@ -106,8 +106,11 @@ LinePrice priceLine(
 
 /// Fills net weight and the line amounts for a quotation item.
 ///
-/// Net weight is gross minus stone weight minus diamond weight when a gross
-/// weight is present, unless the user is editing net weight itself.
+/// 1 diamond carat is 0.2 gram. 0.2 carat is 0.04 gram.
+double diamondCaratGrams(double carats) => carats * 0.2;
+
+/// Net weight is the piece weight minus stone grams minus diamond carats
+/// converted at 1 carat = 0.2 gram, unless the user is editing net weight.
 /// A purity rate is used only when one is supplied.
 StockItem priceQuotationEdit(
   StockItem item, {
@@ -115,15 +118,15 @@ StockItem priceQuotationEdit(
   double purityRate = 0,
 }) {
   final extras = Map<String, String>.from(item.extras);
-  final gross = _firstNum(item.gross, _num(item, const ['grosswt', 'grossweight']));
+  final gross = _pieceWeight(item);
   final stoneWeight = _num(item, const ['stonewt', 'stoneweight', 'totalstoneweight']);
-  final diamondWeight = _num(item, const ['diamondwt', 'diamondweight', 'totaldiamondweight']);
+  final diamondCarats = _diamondCarats(item);
   var net = _num(item, const ['netwt', 'netweight', 'nwt', 'netwtgm']);
   if (net <= 0 && item.net.trim().isNotEmpty) {
-    net = double.tryParse(item.net.replaceAll(',', '').trim()) ?? 0;
+    net = _parseWeight(item.net) ?? 0;
   }
   if (!lockNet && gross > 0) {
-    net = gross - stoneWeight - diamondWeight;
+    net = gross - stoneWeight - diamondCaratGrams(diamondCarats);
   }
   if (net < 0) net = 0;
   final netText = net.toStringAsFixed(3);
@@ -176,14 +179,43 @@ double _num(StockItem item, List<String> keys) {
   for (final key in keys) {
     final raw = item.extras[key];
     if (raw == null) continue;
-    final value = double.tryParse(raw.replaceAll(',', '').trim());
+    final value = _parseWeight(raw);
     if (value != null) return value;
   }
   return 0;
 }
 
 double _firstNum(String raw, double fallback) {
-  final value = double.tryParse(raw.replaceAll(',', '').trim());
+  final value = _parseWeight(raw);
   if (value != null && value != 0) return value;
   return fallback;
+}
+
+double _pieceWeight(StockItem item) {
+  final gross = _firstNum(item.gross, _num(item, const ['grosswt', 'grossweight']));
+  if (gross > 0) return gross;
+  return _num(item, const ['totalwt', 'totalweight']);
+}
+
+double _diamondCarats(StockItem item) {
+  double? zero;
+  for (final key in const ['diamondwt', 'diamondweight', 'totaldiamondweight', 'diawt']) {
+    final raw = item.extras[key];
+    if (raw == null) continue;
+    final value = _parseWeight(raw);
+    if (value == null) continue;
+    if (value > 0) return value;
+    zero ??= value;
+  }
+  return zero ?? 0;
+}
+
+double? _parseWeight(String raw) {
+  final cleaned = raw.replaceAll(',', '').trim();
+  if (cleaned.isEmpty) return null;
+  final direct = double.tryParse(cleaned);
+  if (direct != null) return direct;
+  final match = RegExp(r'-?\d+(?:\.\d+)?').firstMatch(cleaned);
+  if (match == null) return null;
+  return double.tryParse(match.group(0)!);
 }

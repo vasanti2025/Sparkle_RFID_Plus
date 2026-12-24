@@ -387,20 +387,24 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
     return fields;
   }
 
-  String get _gstLabel {
+  double get _gstPercent {
     for (final field in _layout) {
       if (!field.isGstLabel) continue;
-      final label = field.label.trim();
-      if (label.isNotEmpty) return label;
+      final match = RegExp(r'(\d+(?:\.\d+)?)').firstMatch(field.label);
+      final parsed = match == null ? null : double.tryParse(match.group(1)!);
+      if (parsed != null && parsed > 0) return parsed;
     }
-    return tr('GST 3%');
+    return 3;
   }
 
-  double get _gstRate {
-    final match = RegExp(r'(\d+(?:\.\d+)?)').firstMatch(_gstLabel);
-    final percent = match == null ? 3.0 : (double.tryParse(match.group(1)!) ?? 3);
-    return percent / 100;
+  String get _gstLabel {
+    final percent = _gstPercent;
+    final text = percent == percent.roundToDouble() ? '${percent.round()}' : '$percent';
+    if (text == '3') return tr('GST 3%');
+    return 'GST $text%';
   }
+
+  double get _gstRate => _gstPercent / 100;
 
   @override
   void initState() {
@@ -824,23 +828,13 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
 
   StockItem _withTodayRate(StockItem item) {
     final extras = Map<String, String>.from(item.extras);
-    double read(List<String> keys) {
-      for (final key in keys) {
-        final value = double.tryParse((extras[key] ?? '').replaceAll(',', '').trim()) ?? 0;
-        if (value > 0) return value;
-      }
-      return 0;
-    }
-
-    var rate = _purityRate(item);
-    if (rate <= 0) rate = read(const ['rate', 'metalrate', 'goldrate']);
-    if (rate <= 0) rate = read(const ['todaysrate', 'ratepergram']);
-    if (rate <= 0) return item;
-    final rateText = rate.toStringAsFixed(2);
+    final rate = _purityRate(item);
+    final rateText = rate > 0 ? rate.toStringAsFixed(2) : '0.00';
     extras['rate'] = rateText;
     extras['metalrate'] = rateText;
     extras['goldrate'] = rateText;
-    if ((extras['todaysrate'] ?? '').trim().isEmpty) extras['todaysrate'] = rateText;
+    extras['ratepergram'] = rateText;
+    extras['todaysrate'] = rateText;
     return StockItem(
       itemCode: item.itemCode,
       name: item.name,
@@ -875,7 +869,7 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
       'finewastagewt': ['finepluswt', 'finewastagewt', 'fixedwt'],
       'grosswt': ['grosswt', 'grossweight', 'gross'],
       'stonewt': ['stonewt', 'stoneweight', 'stone'],
-      'diamondwt': ['diamondwt', 'diamondweight', 'diamond'],
+      'diamondwt': ['diamondwt', 'diamondweight', 'totaldiamondweight', 'diawt', 'diamond'],
       'netwt': ['netwt', 'netweight', 'netwtgm', 'net', 'nwt'],
       'netweight': ['netwt', 'netweight', 'netwtgm', 'net', 'nwt'],
       'nwt': ['netwt', 'netweight', 'net', 'nwt'],
@@ -1114,6 +1108,10 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
       'stoneweight': 'stonewt',
       'diamondwt': 'diamondwt',
       'diamondweight': 'diamondwt',
+      'totaldiamondweight': 'diamondwt',
+      'diawt': 'diamondwt',
+      'diawtct': 'diamondwt',
+      'diamondwtct': 'diamondwt',
       'net': 'netwt',
       'nwt': 'netwt',
       'netwt': 'netwt',
@@ -1257,11 +1255,12 @@ class _PosQuotationPageState extends State<PosQuotationPage> {
     }
     final index = _items.indexWhere(_isFormItem);
     if (index < 0) return;
-    final current = _withGrid(_items[index]);
+    var current = _withGrid(_items[index]);
     final editedToken = edited == null ? '' : '${edited.keyToken} ${edited.labelToken}';
     final editedKey = edited == null
         ? ''
         : (_inputKey(edited.labelToken) ?? _inputKey(edited.keyToken) ?? edited.keyToken);
+    if (editedToken.contains('purity')) current = _withTodayRate(current);
     var priced = priceQuotationEdit(
       withDiamondAmount(current, keepAmount: editedKey == 'diamondamt'),
       lockNet: edited != null &&

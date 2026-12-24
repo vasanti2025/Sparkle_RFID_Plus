@@ -653,6 +653,7 @@ class _RoleHomeState extends State<RoleHome> {
       'wallet' => Icons.account_balance_wallet_outlined,
       'inventory' => Icons.inventory_2_outlined,
       'receipt' => Icons.receipt_long_outlined,
+      'invoice' => Icons.receipt_outlined,
       'bag' => Icons.shopping_bag_outlined,
       'check' => Icons.fact_check_outlined,
       'chart' => Icons.show_chart,
